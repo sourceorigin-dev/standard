@@ -31,6 +31,10 @@ skill: never work around it.
   `docs/` names, update that page (`docs` skill). Don't reword `///`
   comments or CLI help that feed generated references.
 - Stop and report anything that needs a design decision.
+- **Do the work yourself.** Start no subagents or background agents: each
+  one multiplies your memory on a machine that runs every lane. Don't end
+  your turn while a command, check or review you started is still running:
+  ending your turn ends your task, and that work is lost.
 
 ## Checks
 
