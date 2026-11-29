@@ -1,13 +1,22 @@
 //! `string_literal_logic`: program logic on string literals and constants.
 
-use clippy_utils::is_lang_item_or_ctor;
+use std::ops::ControlFlow;
+
+use clippy_utils::higher::ForLoop;
+use clippy_utils::res::MaybeResPath;
+use clippy_utils::visitors::for_each_expr;
+use clippy_utils::{find_binding_init, get_parent_expr, is_lang_item_or_ctor};
 use rustc_ast::LitKind;
+use rustc_hir::Safety;
 use rustc_hir::attrs::lang_items::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
-use rustc_hir::{Arm, BinOpKind, Expr, ExprKind, HirId, Pat, PatExpr, PatExprKind, PatKind, QPath};
+use rustc_hir::{
+    Arm, BinOpKind, BindingMode, Block, BodyId, Expr, ExprKind, HirId, LetStmt, MatchSource,
+    Mutability, Node, Pat, PatExpr, PatExprKind, PatField, PatKind, QPath,
+};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
-use rustc_middle::ty::{self, Clause, Ty};
+use rustc_middle::ty::{self, Clause, Ty, Unnormalized};
 use rustc_span::{Span, sym};
 
 use crate::code::Code;
@@ -20,8 +29,9 @@ dylint_linting::declare_lint! {
     /// `strip_prefix`, `strip_suffix`, `find` or `split_once` with one.
     /// Parse the string into a type (an enum, a newtype) where it enters.
     ///
-    /// Not flagged: parsing and display code (see `Exemption`), test code,
-    /// empty literals, and what the crate's own macros write.
+    /// Not flagged: parsing, validating and display code, values of URLs
+    /// and HTTP headers (see `Exemption`), test code, empty literals, and
+    /// what the crate's own macros write.
     pub STRING_LITERAL_LOGIC,
     Warn,
     "program logic that compares a value against a string literal"
@@ -50,9 +60,11 @@ impl<'tcx> LateLintPass<'tcx> for StringLiteralLogic {
             ExprKind::Binary(op, left, right)
                 if matches!(op.node, BinOpKind::Eq | BinOpKind::Ne) =>
             {
-                [left, right]
+                [(left, right), (right, left)]
                     .into_iter()
-                    .find_map(|operand| Self::constant(cx, operand))
+                    .find_map(|(string, value)| {
+                        Self::constant(cx, string).map(|string| (value, string))
+                    })
             }
             ExprKind::MethodCall(method, receiver, [argument], _)
                 if METHODS.contains(&method.ident.name.as_str())
@@ -62,14 +74,15 @@ impl<'tcx> LateLintPass<'tcx> for StringLiteralLogic {
                         .peel_refs()
                         .is_str() =>
             {
-                Self::constant(cx, argument)
+                Self::constant(cx, argument).map(|string| (receiver, string))
             }
             _ => None,
         };
-        if let Some((span, what)) = compared {
+        if let Some((value, (span, what))) = compared {
             Self::lint(
                 cx,
                 expr.hir_id,
+                value,
                 span,
                 format!("comparing a value against {what}"),
             );
@@ -79,10 +92,17 @@ impl<'tcx> LateLintPass<'tcx> for StringLiteralLogic {
     fn check_arm(&mut self, cx: &LateContext<'tcx>, arm: &'tcx Arm<'tcx>) {
         let local_macro =
             arm.span.from_expansion() && !arm.span.in_external_macro(cx.sess().source_map());
-        if !local_macro && let Some((span, what)) = Self::pattern(cx, arm.pat) {
+        if !local_macro
+            && let Some((span, what)) = Self::pattern(cx, arm.pat)
+            && let Node::Expr(Expr {
+                kind: ExprKind::Match(value, ..),
+                ..
+            }) = cx.tcx.parent_hir_node(arm.hir_id)
+        {
             Self::lint(
                 cx,
                 arm.hir_id,
+                value,
                 span,
                 format!("matching a value against {what}"),
             );
@@ -91,10 +111,11 @@ impl<'tcx> LateLintPass<'tcx> for StringLiteralLogic {
 }
 
 impl StringLiteralLogic {
-    /// Reports `span`, a string the code at `hir_id` tests a value against,
-    /// unless that code parses or displays values, or is a test.
-    fn lint(cx: &LateContext<'_>, hir_id: HirId, span: Span, message: String) {
-        if span.from_expansion() || cx.in_tests(hir_id) || Exemption::covers(cx, hir_id) {
+    /// Reports `span`, a string the code at `hir_id` tests `value` against,
+    /// unless `span` comes from a macro, the code is a test, or `Exemption`
+    /// covers the code or `value`.
+    fn lint(cx: &LateContext<'_>, hir_id: HirId, value: &Expr<'_>, span: Span, message: String) {
+        if span.from_expansion() || cx.in_tests(hir_id) || Exemption::covers(cx, hir_id, value) {
             return;
         }
         Report::new(
@@ -174,25 +195,142 @@ impl StringLiteralLogic {
     }
 }
 
-/// The code that turns strings into values and back, where comparing them
-/// is the point: impls of `Display`, `Debug`, `FromStr`, `TryFrom<&str>`,
+/// Where comparing a value against a string is the point: code that turns
+/// strings into values and back, and the values of URLs and HTTP headers.
+///
+/// That code is impls of `Display`, `Debug`, `FromStr`, `TryFrom<&str>`,
 /// `TryFrom<String>`, `From<&str>`, `From<String>` and serde's traits;
-/// functions bounded by a serde trait (`deserialize_with`); inherent
-/// functions that take a `&str` or `String` and return `Self`,
-/// `Option<Self>` or `Result<Self, _>`; and `main`, which reads arguments.
+/// functions bounded by a serde trait (`deserialize_with`) or named as
+/// `PARSERS` says; inherent functions that take a `&str` or `String` and
+/// return `Self`, `Option<Self>` or `Result<Self, _>`; and `main`, which
+/// reads arguments. `from_web` says which values are a URL's or a header's.
 struct Exemption;
 
+/// The types of URLs and HTTP headers, by crate and name.
+const WEB_TYPES: [(&str, &str); 8] = [
+    ("url", "Url"),
+    ("http", "Uri"),
+    ("http", "Scheme"),
+    ("http", "Authority"),
+    ("http", "PathAndQuery"),
+    ("http", "HeaderMap"),
+    ("http", "HeaderName"),
+    ("http", "HeaderValue"),
+];
+
+/// The methods that take a `Result`'s error, which isn't the value of a URL
+/// or a header when its success is.
+const ERRORS: [&str; 3] = ["err", "expect_err", "unwrap_err"];
+
+/// The first words of the names of functions that parse or validate
+/// strings, whatever they take and return: `parse`, `parse_line`, but not
+/// `parsed` or `from_stream`.
+const PARSERS: [&str; 5] = ["parse", "valid", "validate", "is_valid", "from_str"];
+
+/// What the function a method call takes does to the value the call is on.
+enum Effect {
+    /// It tests or inspects the value, doesn't take it (`ok_or_else`,
+    /// `unwrap_or_else`), takes the error instead (`map_err`), or returns
+    /// another type while the call keeps the value's: the call is a web
+    /// value when its receiver is.
+    Keeps,
+    /// It turns the value into one of another type (`map`, `and_then` to a
+    /// new type): the call is a web value when the function returns one, or
+    /// is a web type's method (`HeaderValue::to_str`).
+    Replaces,
+    /// It takes the value and returns one of the same type
+    /// (`map(|s| s.trim())`, `and_then` from `&str` to `&str`): the call is
+    /// a web value when its receiver is and the function is a closure
+    /// returning one.
+    Joins,
+}
+
+impl Effect {
+    /// The effect of `function` in the method call `call` on `receiver`.
+    fn of(cx: &LateContext<'_>, call: &Expr<'_>, receiver: &Expr<'_>, function: &Expr<'_>) -> Self {
+        let typeck = cx.typeck_results();
+        let (inputs, returned) = if let Some(body) = Exemption::closure_body(cx, function) {
+            let body = cx.tcx.hir_body(body);
+            let inputs = body
+                .params
+                .iter()
+                .map(|param| typeck.pat_ty(param.pat))
+                .collect();
+            (inputs, typeck.expr_ty(body.value))
+        } else {
+            let ty = typeck.expr_ty(function);
+            let sig = match *ty.kind() {
+                ty::Closure(_, args) => cx
+                    .tcx
+                    .signature_unclosure(args.as_closure().sig(), Safety::Safe),
+                _ => ty.fn_sig(cx.tcx),
+            };
+            let sig = cx.tcx.instantiate_bound_regions_with_erased(sig);
+            let output = cx
+                .tcx
+                .try_normalize_erasing_regions(cx.typing_env(), Unnormalized::new_wip(sig.output()))
+                .unwrap_or(sig.output());
+            (sig.inputs().to_vec(), output)
+        };
+        let receiver = typeck.expr_ty(receiver);
+        let value = Self::value_type(cx, receiver);
+        let takes_value = inputs
+            .first()
+            .is_some_and(|input| Some(input.peel_refs()) != Self::error_type(cx, receiver));
+        if returned.is_bool() || returned.is_unit() || !takes_value {
+            Self::Keeps
+        } else if Self::value_type(cx, typeck.expr_ty(call)) != value {
+            Self::Replaces
+        } else if Self::value_type(cx, returned) == value {
+            Self::Joins
+        } else {
+            Self::Keeps
+        }
+    }
+
+    /// The error type of `ty` when it is a `Result`, behind references.
+    fn error_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        match ty.peel_refs().kind() {
+            ty::Adt(adt, args) if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) => {
+                Some(args.type_at(1).peel_refs())
+            }
+            _ => None,
+        }
+    }
+
+    /// `ty` behind references and the value of an `Option` or `Result`,
+    /// with `String` as `str`.
+    fn value_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
+        let ty = ty.peel_refs();
+        match ty.kind() {
+            ty::Adt(adt, args)
+                if [sym::Option, sym::Result]
+                    .into_iter()
+                    .any(|wrapper| cx.tcx.is_diagnostic_item(wrapper, adt.did())) =>
+            {
+                Self::value_type(cx, args.type_at(0))
+            }
+            ty::Adt(adt, _) if is_lang_item_or_ctor(cx, adt.did(), LangItem::String) => {
+                cx.tcx.types.str_
+            }
+            _ => ty,
+        }
+    }
+}
+
 impl Exemption {
-    /// Whether the code at `hir_id` sits in such code.
-    fn covers(cx: &LateContext<'_>, hir_id: HirId) -> bool {
+    /// Whether the code at `hir_id`, which compares `value` against a
+    /// string, sits in such code or compares such a value.
+    fn covers(cx: &LateContext<'_>, hir_id: HirId, value: &Expr<'_>) -> bool {
+        if Self::from_web(cx, value) {
+            return true;
+        }
         let mut item = Some(cx.tcx.hir_enclosing_body_owner(hir_id).to_def_id());
         while let Some(def_id) = item {
             let exempt = match cx.tcx.def_kind(def_id) {
                 DefKind::Impl { of_trait: true } => Self::parses_or_displays(cx, def_id),
-                DefKind::Fn => Self::is_main(cx, def_id) || Self::bounded_by_serde(cx, def_id),
-                DefKind::AssocFn => {
-                    Self::constructor(cx, def_id) || Self::bounded_by_serde(cx, def_id)
-                }
+                DefKind::Fn => Self::is_main(cx, def_id) || Self::parses(cx, def_id),
+                DefKind::AssocFn => Self::constructor(cx, def_id) || Self::parses(cx, def_id),
                 _ => false,
             };
             if exempt {
@@ -256,14 +394,282 @@ impl Exemption {
                 .any(|&input| StringLiteralLogic::is_string(cx, input))
     }
 
-    /// Whether `fn_id` has a bound on a serde trait.
-    fn bounded_by_serde(cx: &LateContext<'_>, fn_id: DefId) -> bool {
-        cx.tcx
+    /// Whether `fn_id` parses or validates strings: its name is one of
+    /// `PARSERS` or starts with one and a `_`, or it has a bound on a serde
+    /// trait.
+    fn parses(cx: &LateContext<'_>, fn_id: DefId) -> bool {
+        let name = cx.tcx.item_name(fn_id);
+        PARSERS.iter().any(|prefix| {
+            name.as_str()
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+        }) || cx
+            .tcx
             .param_env(fn_id)
             .caller_bounds()
             .iter()
             .filter_map(Clause::as_trait_clause)
             .any(|bound| Self::is_serde(cx, bound.def_id()))
+    }
+
+    /// Whether `expr` is the value of a URL or an HTTP header:
+    /// - its type is one (see `web_type`);
+    /// - a `?` of, index into, borrow or dereference of, tuple field of,
+    ///   block ending in, or binding (see `binds_web`) of such a value;
+    /// - a method call on one, but not taking its error (`ERRORS`), as its
+    ///   function's `Effect` says, or taking a standard library function;
+    /// - a `match` or `if` whose every arm that returns gives one;
+    /// - a call taking only such values, or of a closure returning one;
+    /// - a tuple holding one, whose other values hold no string.
+    fn from_web(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
+        Self::web_type(cx, cx.typeck_results().expr_ty(expr))
+            || match expr.kind {
+                ExprKind::MethodCall(method, receiver, arguments, _) => {
+                    let method = method.ident.name.as_str();
+                    if ERRORS.contains(&method) {
+                        return false;
+                    }
+                    match arguments.iter().find(|argument| {
+                        matches!(
+                            cx.typeck_results().expr_ty(argument).kind(),
+                            ty::Closure(..) | ty::FnDef(..) | ty::FnPtr(..)
+                        )
+                    }) {
+                        Some(function) if Self::from_std(cx, function) => {
+                            Self::from_web(cx, receiver)
+                        }
+                        Some(function) => match Effect::of(cx, expr, receiver, function) {
+                            Effect::Keeps => Self::from_web(cx, receiver),
+                            Effect::Replaces => {
+                                Self::closure_from_web(cx, function)
+                                    || Self::web_method(cx, function)
+                            }
+                            Effect::Joins => {
+                                Self::from_web(cx, receiver) && Self::closure_from_web(cx, function)
+                            }
+                        },
+                        None => Self::from_web(cx, receiver),
+                    }
+                }
+                ExprKind::Field(inner, _) => {
+                    matches!(
+                        cx.typeck_results().expr_ty(inner).peel_refs().kind(),
+                        ty::Tuple(_)
+                    ) && Self::from_web(cx, inner)
+                }
+                ExprKind::Index(inner, _, _)
+                | ExprKind::AddrOf(_, _, inner)
+                | ExprKind::Unary(_, inner) => Self::from_web(cx, inner),
+                ExprKind::Match(scrutinee, _, MatchSource::TryDesugar(_)) => {
+                    matches!(scrutinee.kind, ExprKind::Call(_, [inner]) if Self::from_web(cx, inner))
+                }
+                ExprKind::Block(
+                    Block {
+                        expr: Some(tail), ..
+                    },
+                    _,
+                ) => Self::from_web(cx, tail),
+                ExprKind::Match(_, arms, MatchSource::Normal) => {
+                    Self::all_from_web(cx, arms.iter().map(|arm| arm.body))
+                }
+                ExprKind::If(_, then, Some(otherwise)) => {
+                    Self::all_from_web(cx, [then, otherwise].into_iter())
+                }
+                ExprKind::Call(callee, arguments) => {
+                    Self::all_from_web(cx, arguments.iter()) || Self::closure_from_web(cx, callee)
+                }
+                ExprKind::Tup(values) => {
+                    values.iter().any(|value| Self::from_web(cx, value))
+                        && values.iter().all(|value| {
+                            Self::from_web(cx, value) || !Self::holds_string(cx, value)
+                        })
+                }
+                _ => expr
+                    .res_local_id()
+                    .is_some_and(|binding| Self::binds_web(cx, binding)),
+            }
+    }
+
+    /// Whether `values` has a value that returns, and each one that returns
+    /// is the value of a URL or an HTTP header.
+    fn all_from_web<'hir>(
+        cx: &LateContext<'_>,
+        values: impl Iterator<Item = &'hir Expr<'hir>>,
+    ) -> bool {
+        let mut values = values
+            .filter(|value| !cx.typeck_results().expr_ty(value).is_never())
+            .peekable();
+        values.peek().is_some() && values.all(|value| Self::from_web(cx, value))
+    }
+
+    /// Whether the type of `value` holds a string anywhere.
+    fn holds_string(cx: &LateContext<'_>, value: &Expr<'_>) -> bool {
+        cx.typeck_results().expr_ty(value).walk().any(|part| {
+            part.as_type()
+                .is_some_and(|ty| StringLiteralLogic::is_string(cx, ty))
+        })
+    }
+
+    /// Whether the body that declares `binding` assigns to it.
+    fn reassigned(cx: &LateContext<'_>, binding: HirId) -> bool {
+        let body = cx
+            .tcx
+            .hir_body_owned_by(cx.tcx.hir_enclosing_body_owner(binding));
+        for_each_expr(cx.tcx, body.value, |expr| match expr.kind {
+            ExprKind::Assign(place, ..) | ExprKind::AssignOp(_, place, _)
+                if place.res_local_id() == Some(binding) =>
+            {
+                ControlFlow::Break(())
+            }
+            _ => ControlFlow::Continue(()),
+        })
+        .is_some()
+    }
+
+    /// Whether `callee` is a closure, or a binding of one, that returns the
+    /// value of a URL or an HTTP header.
+    fn closure_from_web(cx: &LateContext<'_>, callee: &Expr<'_>) -> bool {
+        Self::closure_body(cx, callee)
+            .is_some_and(|body| Self::from_web(cx, cx.tcx.hir_body(body).value))
+    }
+
+    /// Whether `function` names a function of the standard library, such as
+    /// `str::trim`, `String::from` or `char::is_whitespace`. Most transform
+    /// or test the value they are given, so the call is judged by its
+    /// receiver.
+    fn from_std(cx: &LateContext<'_>, function: &Expr<'_>) -> bool {
+        match *cx.typeck_results().expr_ty(function).kind() {
+            ty::FnDef(def_id, _) => matches!(
+                cx.tcx.crate_name(def_id.krate).as_str(),
+                "core" | "alloc" | "std"
+            ),
+            _ => false,
+        }
+    }
+
+    /// Whether `function` names a method of a URL or HTTP header type, such
+    /// as `HeaderValue::to_str`.
+    fn web_method(cx: &LateContext<'_>, function: &Expr<'_>) -> bool {
+        match *cx.typeck_results().expr_ty(function).kind() {
+            ty::FnDef(def_id, _) => {
+                let owner = cx.tcx.parent(def_id);
+                matches!(cx.tcx.def_kind(owner), DefKind::Impl { .. })
+                    && Self::web_type(
+                        cx,
+                        cx.tcx.type_of(owner).instantiate_identity().skip_norm_wip(),
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    /// The body of the closure `expr` is, or that the binding `expr` names
+    /// holds.
+    fn closure_body(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<BodyId> {
+        if let ExprKind::Closure(closure) = expr.kind {
+            return Some(closure.body);
+        }
+        match find_binding_init(cx, expr.res_local_id()?)?.kind {
+            ExprKind::Closure(closure) => Some(closure.body),
+            _ => None,
+        }
+    }
+
+    /// Whether `ty`, behind references and the value of an `Option` or
+    /// `Result`, is one of `WEB_TYPES`.
+    fn web_type(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
+        match ty.peel_refs().kind() {
+            ty::Adt(adt, args)
+                if [sym::Option, sym::Result]
+                    .into_iter()
+                    .any(|wrapper| cx.tcx.is_diagnostic_item(wrapper, adt.did())) =>
+            {
+                Self::web_type(cx, args.type_at(0))
+            }
+            ty::Adt(adt, _) => {
+                let web_type = (
+                    cx.tcx.crate_name(adt.did().krate),
+                    cx.tcx.item_name(adt.did()),
+                );
+                WEB_TYPES.iter().any(|&(krate, name)| {
+                    web_type.0.as_str() == krate && web_type.1.as_str() == name
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `binding` holds the value of a URL or an HTTP header: a
+    /// binding the body never assigns to, of a `let`, `if let`, `match` or
+    /// `for` pattern on one and outside an `Err(…)`, or a parameter of a
+    /// closure passed to a method called on one.
+    fn binds_web(cx: &LateContext<'_>, binding: HirId) -> bool {
+        if let Some(init) = find_binding_init(cx, binding) {
+            return Self::from_web(cx, init);
+        }
+        if !matches!(
+            cx.tcx.hir_node(binding),
+            Node::Pat(Pat {
+                kind: PatKind::Binding(BindingMode(_, Mutability::Not), ..),
+                ..
+            })
+        ) && Self::reassigned(cx, binding)
+        {
+            return false;
+        }
+        let mut parents = cx.tcx.hir_parent_iter(binding).map(|(_, node)| node);
+        let mut parent = parents.next();
+        while let Some(Node::Pat(pat) | Node::PatField(&PatField { pat, .. })) = parent {
+            if let PatKind::TupleStruct(path, ..) = &pat.kind
+                && cx
+                    .qpath_res(path, pat.hir_id)
+                    .opt_def_id()
+                    .is_some_and(|ctor| is_lang_item_or_ctor(cx, ctor, LangItem::ResultErr))
+            {
+                return false;
+            }
+            parent = parents.next();
+        }
+        match parent {
+            Some(Node::LetStmt(LetStmt {
+                init: Some(init), ..
+            })) => Self::from_web(cx, init),
+            Some(Node::Expr(Expr {
+                kind: ExprKind::Let(let_expr),
+                ..
+            })) => Self::from_web(cx, let_expr.init),
+            Some(Node::Arm(_)) => match parents.next() {
+                Some(Node::Expr(Expr {
+                    kind: ExprKind::Match(_, _, MatchSource::ForLoopDesugar),
+                    ..
+                })) => parents
+                    .find_map(|node| match node {
+                        Node::Expr(expr) => ForLoop::hir(expr),
+                        _ => None,
+                    })
+                    .is_some_and(|for_loop| Self::from_web(cx, for_loop.arg)),
+                Some(Node::Expr(Expr {
+                    kind: ExprKind::Match(scrutinee, ..),
+                    ..
+                })) => Self::from_web(cx, scrutinee),
+                _ => false,
+            },
+            Some(Node::Param(_)) => {
+                if let Some(Node::Expr(closure)) =
+                    parents.find(|node| matches!(node, Node::Expr(_)))
+                    && matches!(closure.kind, ExprKind::Closure(_))
+                    && let Some(Expr {
+                        kind: ExprKind::MethodCall(_, receiver, ..),
+                        ..
+                    }) = get_parent_expr(cx, closure)
+                {
+                    Self::from_web(cx, receiver)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        }
     }
 
     /// Whether `def_id` is serde's, which re-exports `serde_core`'s traits.
