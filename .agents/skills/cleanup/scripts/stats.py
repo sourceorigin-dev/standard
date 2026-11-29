@@ -1,6 +1,6 @@
 """Line statistics for a repository's checkout, for the audit step of a cleanup pass.
 
-Usage: python3 -I stats.py [REPO] [--json OUT]
+Usage: python3 -I stats.py [REPO] [--since REV] [--json OUT]
 
 Prints a summary and, with --json, writes every per-file record and the
 history to OUT for charts. Generated files are the ones .gitattributes marks
@@ -16,16 +16,33 @@ test code is files under a test/ or tests/ directory and *.spec.ts or
 *.test.ts files. Areas are a workspace member (apps/x, crates/x, packages/x,
 tools/x, tests/x) or another top-level directory. Other languages are counted
 by cloc.
+
+Duplication counts the code lines of hand-written source files that sit in a
+run of 6 or more lines appearing elsewhere too, after collapsing whitespace
+and skipping blank, comment, import and brace-only lines. It reads HEAD's
+tree, not uncommitted changes. With --since, it measures REV's tree the same
+way and prints the change, such as since the commit the last cleanup pass
+started from.
 """
 import bisect, csv, io, json, os, re, subprocess, sys
 from collections import defaultdict
 
 args = sys.argv[1:]
-out = None
-if "--json" in args:
-    i = args.index("--json")
-    out = os.path.abspath(args[i + 1])
+
+
+def option(name):
+    """The value given to --name, removed from args, or None."""
+    if name not in args:
+        return None
+    i = args.index(name)
+    value = args[i + 1]
     del args[i:i + 2]
+    return value
+
+
+out = option("--json")
+out = out and os.path.abspath(out)
+since = option("--since")
 os.chdir(args[0] if args else ".")
 
 
@@ -35,12 +52,22 @@ def git(*a):
 
 if git("rev-parse", "--is-shallow-repository").strip() == "true":
     print("warning: shallow clone, so the growth history starts at its boundary", file=sys.stderr)
+if since and subprocess.run(["git", "rev-parse", "--verify", "--quiet", since + "^{commit}"],
+                            capture_output=True).returncode:
+    sys.exit(f"--since {since}: no such commit here")
 files = git("ls-files", "-z").split("\0")[:-1]
-attrs = git("check-attr", "-z", "linguist-generated", "--", *files).split("\0")
-marked = {attrs[i] for i in range(0, len(attrs) - 2, 3) if attrs[i + 2] in ("set", "true")}
 LOCKFILE = re.compile(r"(^|/)(Cargo\.lock|flake\.lock|pnpm-lock\.yaml)$")
+
+
+def marked_generated(paths, *source):
+    """The paths .gitattributes marks linguist-generated, at the commit in
+    source (`--source=REV`) or in the checkout."""
+    attrs = git("check-attr", *source, "-z", "linguist-generated", "--", *paths).split("\0")
+    return {attrs[i] for i in range(0, len(attrs) - 2, 3) if attrs[i + 2] in ("set", "true")}
+
+
 LOCKFILES = {p for p in files if LOCKFILE.search(p)}
-GENERATED = marked - LOCKFILES
+GENERATED = marked_generated(files) - LOCKFILES
 ROOT = "root & CI"
 # An attribute compiling its item only for tests, or for other crates' tests
 # through the `test-util` feature.
@@ -241,6 +268,72 @@ for p in files:
     records.append(rec)
 
 
+# Duplication: runs of CLONE_LINES or more significant lines that appear more
+# than once, in hand-written source files.
+CLONE_LINES = 6
+SOURCE_EXT = (".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh", ".nix", ".go")
+IMPORT = re.compile(r"(pub(\([a-z]+\))?\s+)?use\s|import\s|from\s+\S+\s+import\s")
+NOT_RUST_CODE = re.compile(r"//|/\*|\*|#(?!\[)")
+
+
+def significant(p, text):
+    """The normalized lines of p that the clone search compares."""
+    code = lex_rust(text)[0] if p.endswith(".rs") else None
+    kept = []
+    for i, line in enumerate(text.split("\n")):
+        s = " ".join(line.split())
+        if not re.search(r"[A-Za-z0-9]", s) or IMPORT.match(s):
+            continue
+        if not code[i] if code else NOT_RUST_CODE.match(s):
+            continue
+        kept.append(s)
+    return kept
+
+
+def sources_at(rev):
+    """The text of each hand-written source file in rev's tree. A file is
+    generated if rev's .gitattributes or the checkout's marks it, since an old
+    tree may predate the mark."""
+    blobs = [l.split("\t", 1) for l in git("ls-tree", "-r", "-z", rev).split("\0")[:-1]]
+    blobs = [(meta.split()[2], p) for meta, p in blobs if meta.split()[1] == "blob"]
+    paths = [p for _, p in blobs]
+    generated = marked_generated(paths, f"--source={rev}") | marked_generated(paths)
+    blobs = [(sha, p) for sha, p in blobs if p.endswith(SOURCE_EXT) and p not in generated]
+    data = subprocess.run(["git", "cat-file", "--batch"], input="".join(f"{sha}\n" for sha, _ in blobs).encode(),
+                          capture_output=True, check=True).stdout
+    texts, i = {}, 0
+    for _, p in blobs:
+        header = data.index(b"\n", i)
+        size = int(data[i:header].split()[2])
+        i = header + 2 + size
+        try:
+            texts[p] = data[header + 1:header + 1 + size].decode("utf-8")
+        except UnicodeDecodeError:
+            pass
+    return texts
+
+
+def duplication(rev):
+    """Per file at rev, its duplicated and its significant lines."""
+    lines = {p: significant(p, t) for p, t in sources_at(rev).items()}
+    runs = defaultdict(list)
+    for p, ls in lines.items():
+        for k in range(len(ls) - CLONE_LINES + 1):
+            runs[hash(tuple(ls[k:k + CLONE_LINES]))].append((p, k))
+    dup = defaultdict(set)
+    for found in runs.values():
+        (p0, k0), rest = found[0], found[1:]
+        if all(p == p0 and abs(k - k0) < CLONE_LINES for p, k in rest):
+            continue
+        for p, k in found:
+            dup[p].update(range(k, k + CLONE_LINES))
+    return {p: (len(dup[p]), len(ls)) for p, ls in lines.items()}
+
+
+dup_now = duplication("HEAD")
+dup_then = duplication(since) if since else {}
+
+
 def total(r):
     return sum(r[k] for k in ("blank", "code", "doc", "comment", "test_code", "test_comment"))
 
@@ -322,6 +415,41 @@ if ignored:
 print("Outside tests:", ", ".join(f"{v} {k}" for k, v in facts.items()))
 print("(regex counts: close, not exact)")
 
+def dup_sum(per_file):
+    dup = sum(d for d, _ in per_file.values())
+    return dup, sum(n for _, n in per_file.values())
+
+
+def dup_share(per_file):
+    dup, n = dup_sum(per_file)
+    return f"{dup:,} of {n:,} lines ({dup / n if n else 0:.1%})"
+
+
+print(f"\nDuplication, code lines in a run of {CLONE_LINES}+ that appears elsewhere too:")
+print(f"  HEAD {dup_share(dup_now)}")
+if since:
+    label = git("log", "-1", "--format=%h %as", since).strip()
+    print(f"  {label} {dup_share(dup_then)}, so {dup_sum(dup_now)[0] - dup_sum(dup_then)[0]:+,} since")
+    by_area = defaultdict(lambda: [0, 0])
+    for p, (d, _) in dup_now.items():
+        by_area[area(p)][0] += d
+    for p, (d, _) in dup_then.items():
+        by_area[area(p)][1] += d
+    print("  By area (HEAD / then / change):")
+    for a, (now, then) in sorted(by_area.items(), key=lambda kv: kv[1][1] - kv[1][0]):
+        if now or then:
+            print(f"    {a:<24} {now:>7,} {then:>7,} {now - then:>+7,}")
+    grown = sorted(((d - dup_then.get(p, (0, 0))[0], p) for p, (d, _) in dup_now.items()), reverse=True)
+    print("  Files whose duplicated lines grew most:")
+    for change, p in grown[:15]:
+        if change > 0:
+            print(f"    {change:>+6,}  {p}")
+else:
+    print("  Files with the most duplicated lines:")
+    for p, (d, _) in sorted(dup_now.items(), key=lambda kv: -kv[1][0])[:15]:
+        if d:
+            print(f"    {d:>6,}  {p}")
+
 # `foo.rs` next to `foo/` is caught by clippy::self_named_module_files. The
 # other half of the layout rule is that a `mod.rs` needs children, a tests.rs
 # at least. An integration test's shared `tests/<name>/mod.rs` is exempt.
@@ -335,5 +463,7 @@ if lonely:
 if out:
     with open(out, "w") as f:
         json.dump({"files": records, "facts": facts, "tests": tests, "ignored": ignored, "history": history,
-                   "generated": sorted(GENERATED), "lockfiles": sorted(LOCKFILES)}, f, indent=1)
+                   "generated": sorted(GENERATED), "lockfiles": sorted(LOCKFILES),
+                   "duplication": {"run_lines": CLONE_LINES, "head": dup_now, "since": since,
+                                   "then": dup_then}}, f, indent=1)
     print(f"\nWrote {out}")
