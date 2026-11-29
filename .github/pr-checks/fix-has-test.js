@@ -6,6 +6,10 @@ const prTitle = require('./pr-title.js');
  * and the `_test`, `.test` and `.spec` files of other languages. */
 const TEST_PATH = /(^|\/)(tests?|__tests__)\/|(^|\/)tests\.rs$|[._-](test|spec)\.\w+$|(^|\/)test_\w+\.py$/;
 
+/** A Dylint lint's UI test case: a file in `lints/ui/`, its `.rs` source
+ * or the `.stderr` output expected of it. */
+const UI_CASE = /^lints\/ui\//;
+
 /** An added line holding a test attribute, such as `#[test]` or
  * `#[tokio::test]`, for a test beside the code it tests. */
 const TEST_ATTRIBUTE = /^\+\s*#\[(\w+::)*\w*test(_case)?\b/m;
@@ -41,7 +45,7 @@ const fixHasTest = {
       {
         message:
           `this \`fix\` changes no test: add one that fails without the fix, in a \`tests.rs\`, ` +
-          `a \`tests/\` directory or a \`#[test]\` beside the code. A visual fix carries the ` +
+          `a \`tests/\` directory, a \`lints/ui/\` case or a \`#[test]\` beside the code. A visual fix carries the ` +
           `\`${VISUAL}\` label and screenshots from before and after in its description instead.`,
       },
     ];
@@ -96,7 +100,7 @@ const fixHasTest = {
   /** Whether a changed file is, or adds, a test. */
   isTest({ path, status, patch }) {
     if (status === 'removed') return false;
-    return TEST_PATH.test(path) || TEST_ATTRIBUTE.test(patch ?? '');
+    return TEST_PATH.test(path) || UI_CASE.test(path) || TEST_ATTRIBUTE.test(patch ?? '');
   },
 };
 
