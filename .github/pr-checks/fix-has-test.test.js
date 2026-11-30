@@ -18,6 +18,15 @@ test('a fix changing a test file passes', async () => {
   }
 });
 
+test('a fix changing a lint\'s UI test case passes, another ui/ directory not', async () => {
+  for (const path of ['lints/ui/a.rs', 'lints/ui/a.stderr']) {
+    assert.deepEqual(await findings({ title: 'fix: a' }, [file('lints/src/a.rs'), file(path)]), [], path);
+  }
+  for (const path of ['src/ui/mod.rs', 'crates/tui/src/ui/view.rs', 'web/ui/button.tsx', 'crates/ui/build.rs']) {
+    assert.equal((await findings({ title: 'fix: a' }, [file(path)])).length, 1, path);
+  }
+});
+
 test('a fix adding a test beside the code passes', async () => {
   for (const attribute of ['#[test]', '#[tokio::test]', '#[rstest]', '#[test_case(1)]']) {
     const patch = `@@ -1,1 +1,3 @@\n fn a() {}\n+    ${attribute}\n+fn b() {}`;
