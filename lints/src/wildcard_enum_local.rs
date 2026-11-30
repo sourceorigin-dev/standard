@@ -1,18 +1,27 @@
 //! `wildcard_enum_local`: catch-all arms on the workspace's own enums.
 
+use std::ops::ControlFlow;
+
+use clippy_utils::res::MaybeResPath;
+use clippy_utils::visitors::{Descend, for_each_expr};
 use clippy_utils::{is_refutable, peel_hir_pat_refs, recurse_or_patterns};
 use rustc_hir::def::{CtorKind, DefKind, Res};
-use rustc_hir::{Arm, Expr, ExprKind, MatchSource, Pat, PatExpr, PatExprKind, PatKind};
+use rustc_hir::{
+    Arm, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind, PatKind,
+};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, AdtDef, VariantDef};
-use rustc_span::FileName;
+use rustc_span::{ExpnKind, FileName};
 
 use crate::report::Report;
 
 dylint_linting::declare_lint! {
-    /// Flags a `_` or catch-all binding arm (`other`, `other @ _`) in a
-    /// `match` on an enum defined in this workspace. Name the remaining
-    /// variants instead (`Kind::B | Kind::C =>`).
+    /// Flags a `_` arm, or a catch-all binding arm (`other`, `other @ _`)
+    /// whose body doesn't forward its binding, in a `match` on an enum
+    /// defined in this workspace. A use inside a macro
+    /// (`eprintln!("{other:?}")`, `unreachable!`), a `let _ =` or a
+    /// `let _name =` doesn't forward it.
+    /// Name the remaining variants instead (`Kind::B | Kind::C =>`).
     ///
     /// Not flagged: enums of other crates (`std::io::ErrorKind`, serde,
     /// Docker types), `#[non_exhaustive]` enums of another workspace crate,
@@ -98,13 +107,63 @@ impl<'a, 'tcx> EnumMatch<'a, 'tcx> {
         }
     }
 
-    /// The first catch-all arm, unless every arm is one.
+    /// The first catch-all arm, unless every arm is one or that arm's body
+    /// uses its binding.
     fn catch_all(&self) -> Option<&'tcx Arm<'tcx>> {
         let catch_all = self.arms.iter().find(|arm| Self::is_catch_all(arm))?;
-        self.arms
-            .iter()
-            .any(|arm| !Self::is_catch_all(arm))
-            .then_some(catch_all)
+        (self.arms.iter().any(|arm| !Self::is_catch_all(arm))
+            && !self.uses_binding(catch_all.body, catch_all.pat))
+        .then_some(catch_all)
+    }
+
+    /// Whether `pat` binds the value it matches (`other`, `outer @ other @ _`)
+    /// and `body` forwards one of those bindings.
+    fn uses_binding(&self, body: &'tcx Expr<'tcx>, pat: &'tcx Pat<'tcx>) -> bool {
+        match peel_hir_pat_refs(pat).0.kind {
+            PatKind::Binding(_, binding, _, inner) => {
+                self.forwards(body, binding)
+                    || inner.is_some_and(|inner| self.uses_binding(body, inner))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `body` uses `binding` outside a macro's expansion and a
+    /// `let _ =`.
+    fn forwards(&self, body: &'tcx Expr<'tcx>, binding: HirId) -> bool {
+        for_each_expr(self.cx.tcx, body, |expr| {
+            if matches!(expr.span.ctxt().outer_expn_data().kind, ExpnKind::Macro(..)) {
+                ControlFlow::Continue(Descend::No)
+            } else if expr.res_local_id() == Some(binding) && !self.discarded(expr) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(Descend::Yes)
+            }
+        })
+        .is_some()
+    }
+
+    /// Whether `expr`, or a borrow of it, initialises a `let _ =` or a
+    /// `let _name =`.
+    fn discarded(&self, expr: &Expr<'_>) -> bool {
+        let mut id = expr.hir_id;
+        loop {
+            match self.cx.tcx.parent_hir_node(id) {
+                Node::Expr(Expr {
+                    kind: ExprKind::AddrOf(..),
+                    hir_id,
+                    ..
+                }) => id = *hir_id,
+                Node::LetStmt(LetStmt { pat, .. }) => {
+                    return match pat.kind {
+                        PatKind::Wild => true,
+                        PatKind::Binding(_, _, name, None) => name.as_str().starts_with('_'),
+                        _ => false,
+                    };
+                }
+                _ => return false,
+            }
+        }
     }
 
     /// Whether `arm` matches every value, with no guard.
