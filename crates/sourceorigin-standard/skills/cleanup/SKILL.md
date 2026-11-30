@@ -41,12 +41,13 @@ finish.
 
 1. Measure: `python3 -I .agents/skills/cleanup/scripts/stats.py .
    --since <commit> --json <scratchpad>/stats.json`, where `<commit>` is
-   the one `origin/main` was at when the last cleanup pass started (its
-   issue's date, or a month back without one): `git rev-list -1
-   --before=<date> origin/main`. It needs `cloc`. It prints the duplicated
-   lines then and now, and the files where they grew most. Chart the result
-   with `html_preview` and `html_render`, including growth over time from
-   the JSON.
+   where the last cleanup pass ended: the merge of its last PR, which its
+   issue links. Without one, take `origin/main` a month back: `git rev-list
+   -1 --first-parent --before=<date> origin/main`. Not where the last pass
+   started, which still holds what that pass removed. It needs `cloc`. It
+   prints the duplicated lines then and now, and the files where they grew
+   most. Chart the result with `html_preview` and `html_render`, including
+   growth over time from the JSON.
 2. Measure the standard's friction: `cargo xtask standard report >
    <scratchpad>/report.json`. Rank the rules by their deviations (a
    whole-repository one above one scoped to `paths` or `crates`) and
@@ -65,8 +66,9 @@ finish.
    - unused code and dependencies, with `just unused`
    - generated files missing from `.gitattributes`
    - which `expect` calls can really panic
-   - what the files where duplication grew most repeat, and whether one
-     helper or type should own it
+   - the code repeated in the files whose duplication grew most, and
+     whether one helper or type should own it. A renamed file shows its
+     whole duplication as growth.
    - the judgement checks in `references/checks.md`, sampled across the
      repository, to rank where the pass should look first
 5. Send the owner the charts, the friction ranking with the mistake classes

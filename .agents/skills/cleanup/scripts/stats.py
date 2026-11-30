@@ -18,8 +18,9 @@ tools/x, tests/x) or another top-level directory. Other languages are counted
 by cloc.
 
 Duplication counts the code lines of hand-written source files that sit in a
-run of 6 or more lines appearing elsewhere too, after collapsing whitespace
-and skipping blank, comment, import and brace-only lines. It reads HEAD's
+run of 6 or more lines, with 100 or more non-space characters, appearing
+elsewhere too, after collapsing whitespace and skipping blank, comment,
+import and brace-only lines. It reads HEAD's
 tree, not uncommitted changes. With --since, it measures REV's tree the same
 way and prints the change, such as since the commit the last cleanup pass
 started from.
@@ -271,22 +272,29 @@ for p in files:
 # Duplication: runs of CLONE_LINES or more significant lines that appear more
 # than once, in hand-written source files.
 CLONE_LINES = 6
+CLONE_CHARS = 100
 SOURCE_EXT = (".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh", ".nix", ".go")
-IMPORT = re.compile(r"(pub(\([a-z]+\))?\s+)?use\s|import\s|from\s+\S+\s+import\s")
-NOT_RUST_CODE = re.compile(r"//|/\*|\*|#(?!\[)")
+IMPORT = re.compile(r"(pub(\([^)]*\))?\s+)?use\s|import\s|from\s+\S+\s+import\s")
+COMMENT = re.compile(r"//|/\*|\*|#(?!\[)")
 
 
 def significant(p, text):
-    """The normalized lines of p that the clone search compares."""
+    """The normalized lines of p that the clone search compares: code lines
+    with a letter or digit, outside imports, whitespace collapsed."""
     code = lex_rust(text)[0] if p.endswith(".rs") else None
-    kept = []
+    kept, in_use = [], False
     for i, line in enumerate(text.split("\n")):
         s = " ".join(line.split())
-        if not re.search(r"[A-Za-z0-9]", s) or IMPORT.match(s):
+        if code:
+            if in_use or (code[i] and IMPORT.match(s)):
+                in_use = ";" not in s
+                continue
+            if not code[i]:
+                continue
+        elif COMMENT.match(s) or IMPORT.match(s):
             continue
-        if not code[i] if code else NOT_RUST_CODE.match(s):
-            continue
-        kept.append(s)
+        if re.search(r"[A-Za-z0-9]", s):
+            kept.append(s)
     return kept
 
 
@@ -295,10 +303,11 @@ def sources_at(rev):
     generated if rev's .gitattributes or the checkout's marks it, since an old
     tree may predate the mark."""
     blobs = [l.split("\t", 1) for l in git("ls-tree", "-r", "-z", rev).split("\0")[:-1]]
-    blobs = [(meta.split()[2], p) for meta, p in blobs if meta.split()[1] == "blob"]
+    blobs = [(meta.split()[2], p) for meta, p in blobs
+             if meta.split()[1] == "blob" and meta.split()[0] != "120000" and p.endswith(SOURCE_EXT)]
     paths = [p for _, p in blobs]
     generated = marked_generated(paths, f"--source={rev}") | marked_generated(paths)
-    blobs = [(sha, p) for sha, p in blobs if p.endswith(SOURCE_EXT) and p not in generated]
+    blobs = [(sha, p) for sha, p in blobs if p not in generated]
     data = subprocess.run(["git", "cat-file", "--batch"], input="".join(f"{sha}\n" for sha, _ in blobs).encode(),
                           capture_output=True, check=True).stdout
     texts, i = {}, 0
@@ -314,19 +323,28 @@ def sources_at(rev):
 
 
 def duplication(rev):
-    """Per file at rev, its duplicated and its significant lines."""
+    """Per file at rev, its duplicated and its significant lines. A run of
+    CLONE_LINES lines with CLONE_CHARS or more non-space characters is
+    duplicated where another copy of it sits in another file, or in the same
+    file without overlapping it."""
     lines = {p: significant(p, t) for p, t in sources_at(rev).items()}
     runs = defaultdict(list)
     for p, ls in lines.items():
+        chars = [len(l) - l.count(" ") for l in ls]
         for k in range(len(ls) - CLONE_LINES + 1):
-            runs[hash(tuple(ls[k:k + CLONE_LINES]))].append((p, k))
+            if sum(chars[k:k + CLONE_LINES]) >= CLONE_CHARS:
+                runs[tuple(ls[k:k + CLONE_LINES])].append((p, k))
     dup = defaultdict(set)
     for found in runs.values():
-        (p0, k0), rest = found[0], found[1:]
-        if all(p == p0 and abs(k - k0) < CLONE_LINES for p, k in rest):
+        if len(found) < 2:
             continue
+        by_file = defaultdict(list)
         for p, k in found:
-            dup[p].update(range(k, k + CLONE_LINES))
+            by_file[p].append(k)
+        for p, ks in by_file.items():
+            for k in ks:
+                if len(by_file) > 1 or ks[-1] - k >= CLONE_LINES or k - ks[0] >= CLONE_LINES:
+                    dup[p].update(range(k, k + CLONE_LINES))
     return {p: (len(dup[p]), len(ls)) for p, ls in lines.items()}
 
 
@@ -415,6 +433,7 @@ if ignored:
 print("Outside tests:", ", ".join(f"{v} {k}" for k, v in facts.items()))
 print("(regex counts: close, not exact)")
 
+
 def dup_sum(per_file):
     dup = sum(d for d, _ in per_file.values())
     return dup, sum(n for _, n in per_file.values())
@@ -425,7 +444,7 @@ def dup_share(per_file):
     return f"{dup:,} of {n:,} lines ({dup / n if n else 0:.1%})"
 
 
-print(f"\nDuplication, code lines in a run of {CLONE_LINES}+ that appears elsewhere too:")
+print(f"\nDuplication, code lines in a run of {CLONE_LINES}+ lines and {CLONE_CHARS}+ characters that appears elsewhere too:")
 print(f"  HEAD {dup_share(dup_now)}")
 if since:
     label = git("log", "-1", "--format=%h %as", since).strip()
