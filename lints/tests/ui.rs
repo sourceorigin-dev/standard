@@ -55,3 +55,10 @@ fn error_logged_with_debug_configured() {
     .dylint_toml("[error_logged_with_debug]\nchain_helper = \"ErrorChain\"")
     .run();
 }
+
+#[test]
+fn wildcard_enum_local_tests() {
+    ui("wildcard_enum_local", "wildcard_enum_local_tests")
+        .rustc_flags(["--test"])
+        .run();
+}

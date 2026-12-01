@@ -16,6 +16,10 @@ name = "wildcard_enum_local"
 path = "ui/wildcard_enum_local.rs"
 
 [[example]]
+name = "wildcard_enum_local_tests"
+path = "ui/wildcard_enum_local_tests.rs"
+
+[[example]]
 name = "string_literal_logic"
 path = "ui/string_literal_logic.rs"
 
