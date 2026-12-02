@@ -7,7 +7,7 @@ and how to challenge the lint when it is wrong.
 
 | Lint | Flags |
 | --- | --- |
-| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace |
+| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests |
 | [`string_literal_logic`](src/string_literal_logic.rs) | comparing or matching a value against a string literal or constant outside parsing, validating, display and tests, unless the value is a URL's or an HTTP header's |
 | [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]` or `#[from]` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
@@ -67,6 +67,7 @@ warnings denied. It runs in CI only, as it needs the pinned nightly and
 
 Each lint's UI cases are an example, `ui/<lint>.rs`, with flagged and
 allowed cases, and `ui/<lint>.stderr` the diagnostics they produce with the
-library's other lints allowed; `tests/ui.rs` runs one test per lint. When a
-test fails, compiletest saves the actual output, and its path is in the
-failure.
+library's other lints allowed; `tests/ui.rs` runs one test per lint. A case
+that needs other flags or a `dylint.toml` has its own example and test,
+`ui/<lint>_<case>.rs`. When a test fails, compiletest saves the actual
+output, and its path is in the failure.

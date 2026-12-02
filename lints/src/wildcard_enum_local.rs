@@ -13,6 +13,7 @@ use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, AdtDef, VariantDef};
 use rustc_span::{ExpnKind, FileName};
 
+use crate::code::Code;
 use crate::report::Report;
 
 dylint_linting::declare_lint! {
@@ -20,12 +21,13 @@ dylint_linting::declare_lint! {
     /// whose body doesn't forward its binding, in a `match` on an enum
     /// defined in this workspace. A use inside a macro
     /// (`eprintln!("{other:?}")`, `unreachable!`), a `let _ =` or a
-    /// `let _name =` doesn't forward it.
-    /// Name the remaining variants instead (`Kind::B | Kind::C =>`).
+    /// `let _name =` doesn't forward it. Name the remaining variants instead
+    /// (`Kind::B | Kind::C =>`).
     ///
     /// Not flagged: enums of other crates (`std::io::ErrorKind`, serde,
     /// Docker types), `#[non_exhaustive]` enums of another workspace crate,
-    /// guarded arms, and matches a macro expands to.
+    /// guarded arms, matches a macro expands to, and test code (`#[test]`
+    /// functions, `#[cfg(test)]` items and integration tests).
     pub WILDCARD_ENUM_LOCAL,
     Warn,
     "a catch-all arm in a `match` on an enum defined in this workspace"
@@ -38,6 +40,7 @@ impl<'tcx> LateLintPass<'tcx> for WildcardEnumLocal {
         if let Some(enum_match) = EnumMatch::of(cx, expr)
             && enum_match.in_workspace()
             && let Some(catch_all) = enum_match.catch_all()
+            && !cx.in_tests(expr.hir_id)
         {
             let remaining = enum_match.remaining();
             if remaining.is_empty() {

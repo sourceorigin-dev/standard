@@ -1,5 +1,7 @@
 //! The UI tests: each lint's `ui/<lint>.rs` example produces the
-//! diagnostics in its `.stderr`, with the library's other lints allowed.
+//! diagnostics in its `.stderr`, with the library's other lints allowed. A
+//! case that needs other flags or a `dylint.toml` has its own example,
+//! `ui/<lint>_<case>.rs`.
 
 use dylint_testing::ui::Test;
 
@@ -54,4 +56,11 @@ fn error_logged_with_debug_configured() {
     )
     .dylint_toml("[error_logged_with_debug]\nchain_helper = \"ErrorChain\"")
     .run();
+}
+
+#[test]
+fn wildcard_enum_local_tests() {
+    ui("wildcard_enum_local", "wildcard_enum_local_tests")
+        .rustc_flags(["--test"])
+        .run();
 }
