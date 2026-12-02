@@ -7,7 +7,7 @@ use rustc_lint::{LateContext, LintContext};
 /// What a lint asks of the code around a node.
 pub(crate) trait Code {
     /// Whether `hir_id` is test code: a `#[test]` function, a
-    /// `#[cfg(test)]` module, or an integration test (a test crate whose root
+    /// `#[cfg(test)]` item, or an integration test (a test crate whose root
     /// is `tests/<name>.rs` or `tests/<name>/main.rs`). A library's or binary's own test build is not, so
     /// its other code reads as in its normal build.
     fn in_tests(&self, hir_id: HirId) -> bool;

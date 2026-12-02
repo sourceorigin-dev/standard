@@ -67,6 +67,7 @@ warnings denied. It runs in CI only, as it needs the pinned nightly and
 
 Each lint's UI cases are an example, `ui/<lint>.rs`, with flagged and
 allowed cases, and `ui/<lint>.stderr` the diagnostics they produce with the
-library's other lints allowed; `tests/ui.rs` runs one test per lint. When a
-test fails, compiletest saves the actual output, and its path is in the
-failure.
+library's other lints allowed; `tests/ui.rs` runs one test per lint. A case
+that needs other flags or a `dylint.toml` has its own example and test,
+`ui/<lint>_<case>.rs`. When a test fails, compiletest saves the actual
+output, and its path is in the failure.

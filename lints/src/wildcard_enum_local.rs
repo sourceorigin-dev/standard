@@ -27,7 +27,7 @@ dylint_linting::declare_lint! {
     /// Not flagged: enums of other crates (`std::io::ErrorKind`, serde,
     /// Docker types), `#[non_exhaustive]` enums of another workspace crate,
     /// guarded arms, matches a macro expands to, and test code (`#[test]`
-    /// functions, `#[cfg(test)]` modules and integration tests).
+    /// functions, `#[cfg(test)]` items and integration tests).
     pub WILDCARD_ENUM_LOCAL,
     Warn,
     "a catch-all arm in a `match` on an enum defined in this workspace"
