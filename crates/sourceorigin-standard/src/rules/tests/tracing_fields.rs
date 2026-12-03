@@ -6,8 +6,8 @@ use crate::rules::Rule;
 fn records_arguments(line: usize) -> String {
     format!(
         "crates/core/src/lib.rs:{line}: `#[instrument]` records each argument it doesn't skip, \
-         which can hold a secret its name doesn't show: add `skip_all`, and record what the \
-         span needs in `fields(…)` (tracing-fields)"
+         which can hold a secret its name doesn't show: use `skip_all` (in place of any \
+         `skip(…)`), and record what the span needs in `fields(…)` (tracing-fields)"
     )
 }
 
