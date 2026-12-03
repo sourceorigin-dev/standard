@@ -83,7 +83,7 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
 }
 
 #[test]
-fn each_instrument_needs_skip_all_and_another_crates_doesnt_count() {
+fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         "crates/core/src/lib.rs",
@@ -91,7 +91,8 @@ fn each_instrument_needs_skip_all_and_another_crates_doesnt_count() {
          #[tracing::instrument(skip_all, fields(id))]\nfn single(id: u8) {}\n\
          fn logs(token: &str) {\n    log::info!(token = token);\n}\n\
          #[tracing::instrument(skip_all)]\n#[instrument]\nfn stacked(id: u8) {}\n\
-         #[other::instrument]\nfn other(token: &str) {}\n",
+         #[other::instrument]\nfn other(token: &str) {}\n\
+         #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n",
     );
     assert_eq!(
         fixture.violations(Rule::TracingFields),
