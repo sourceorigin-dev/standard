@@ -92,10 +92,18 @@ fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count(
          fn logs(token: &str) {\n    log::info!(token = token);\n}\n\
          #[tracing::instrument(skip_all)]\n#[instrument]\nfn stacked(id: u8) {}\n\
          #[other::instrument]\nfn other(token: &str) {}\n\
-         #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n",
+         #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n\
+         #[tracing_attributes::instrument]\nfn canonical(id: u8) {}\n\
+         #[cfg_attr(feature = \"spans\", tracing::instrument)]\nfn conditional(id: u8) {}\n\
+         #[cfg_attr(feature = \"spans\", tracing::instrument(skip_all))]\nfn skipped(id: u8) {}\n",
     );
     assert_eq!(
         fixture.violations(Rule::TracingFields),
-        [records_arguments(1), records_arguments(9)]
+        [
+            records_arguments(1),
+            records_arguments(9),
+            records_arguments(18),
+            records_arguments(20)
+        ]
     );
 }

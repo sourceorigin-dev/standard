@@ -61,36 +61,54 @@ impl Inspect for Fields<'_> {
         if scope.test {
             return;
         }
-        for attribute in function.attributes.iter().filter(|attribute| {
-            Self::from_tracing(attribute.path())
-                && attribute
-                    .path()
-                    .segments
-                    .last()
-                    .is_some_and(|segment| segment.ident == "instrument")
-        }) {
-            self.instrument(attribute);
+        for attribute in function.attributes {
+            self.attribute(&attribute.meta);
         }
     }
 }
 
 impl Fields<'_> {
-    /// Whether `path` names a `tracing` item: `tracing::…`, or a bare name
-    /// imported from it, not another crate's `other::…`.
+    /// Whether `path` names a `tracing` item: `tracing::…`,
+    /// `tracing_attributes::…`, or a bare name imported from them, not another
+    /// crate's `other::…`.
     fn from_tracing(path: &syn::Path) -> bool {
         path.segments.len() == 1
-            || path
-                .segments
-                .first()
-                .is_some_and(|first| first.ident == "tracing")
+            || path.segments.first().is_some_and(|first| {
+                first.ident == "tracing" || first.ident == "tracing_attributes"
+            })
     }
 
-    /// Records the denied fields `attribute`, an `#[instrument]`, names in
+    /// Checks `meta` when it is a tracing `#[instrument]`, and each attribute
+    /// a `cfg_attr(…)` applies when its condition holds, such as
+    /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`.
+    fn attribute(&mut self, meta: &syn::Meta) {
+        match meta {
+            syn::Meta::List(list) if list.path.is_ident("cfg_attr") => {
+                for tokens in Self::arguments(list.tokens.clone()).into_iter().skip(1) {
+                    if let Ok(applied) = syn::parse2(tokens.into_iter().collect()) {
+                        self.attribute(&applied);
+                    }
+                }
+            }
+            _ if Self::from_tracing(meta.path())
+                && meta
+                    .path()
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.ident == "instrument") =>
+            {
+                self.instrument(meta);
+            }
+            _ => {}
+        }
+    }
+
+    /// Records the denied fields `meta`, an `#[instrument]`, names in
     /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
-    fn instrument(&mut self, attribute: &syn::Attribute) {
-        let line = attribute.span().start().line;
+    fn instrument(&mut self, meta: &syn::Meta) {
+        let line = meta.span().start().line;
         let mut skip_all = false;
-        if let syn::Meta::List(list) = &attribute.meta {
+        if let syn::Meta::List(list) = meta {
             for argument in Self::arguments(list.tokens.clone()) {
                 match argument.as_slice() {
                     [TokenTree::Ident(ident)] if ident == "skip_all" => skip_all = true,
