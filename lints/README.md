@@ -14,6 +14,35 @@ and how to challenge the lint when it is wrong.
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`) in a library's public API |
 
+## Fixing `string_literal_logic`
+
+Take the first that applies, at each place it flags:
+
+1. **A type already exists** for the value, such as `http::Method`, a
+   `mime` type, `url::Url`, a dependency's enum or `std::io::ErrorKind`:
+   convert to it where the value enters and compare typed values.
+2. **The domain has a closed set**, such as a webhook's events or git's
+   object kinds: model all of it as an enum, parsed where the value enters
+   in `FromStr`, `TryFrom<&str>`, serde or a function named `parse_*`, which
+   the lint doesn't flag; the same `match` in an ordinary helper, such as a
+   handler or a `classify_mode` function, is flagged again.
+   A catch-all variant is only for values the outside world sends that the
+   code doesn't know, and it holds the raw value if anything reads it.
+3. **The text is free text**, not a domain value, such as a word in a log
+   line or an argument passed through: the comparison is the honest code.
+   Keep it, with an exception on the smallest item whose reason says why it
+   is free text. It raises the crate's `[expect]` count in `budget.toml`,
+   and the pull request needs the owner's `approved-exception` label, as
+   every exception does:
+
+   ```rust
+   #[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]
+   ```
+
+An enum of one name and a catch-all (`Get | Other`), whose `From<&str>`
+holds the comparison the lint flagged, is not a fix: it moves the comparison
+and adds code.
+
 ## In a repository
 
 The workspace's `Cargo.toml` loads the library at a commit, so a new lint or
@@ -35,8 +64,9 @@ exits 0 otherwise; it needs `cargo install cargo-dylint dylint-link`:
 DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --all-targets
 ```
 
-An exception names the lint and says why it is wrong there, and compiles
-without Dylint too:
+An exception names the lint and says why it is wrong there (or, for
+`string_literal_logic`, why the value is free text), and compiles without
+Dylint too:
 
 ```rust
 #[cfg_attr(dylint_lib = "standard_lints", expect(wildcard_enum_local, reason = "..."))]

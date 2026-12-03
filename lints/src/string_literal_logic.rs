@@ -26,8 +26,10 @@ dylint_linting::declare_lint! {
     /// Flags comparing a value against a string literal or a `&str`/`String`
     /// `const` or `static`: `==`/`!=` (also `== Some("…")`), `match` arms,
     /// and `starts_with`, `ends_with`, `contains`, `eq_ignore_ascii_case`,
-    /// `strip_prefix`, `strip_suffix`, `find` or `split_once` with one.
-    /// Parse the string into a type (an enum, a newtype) where it enters.
+    /// `strip_prefix`, `strip_suffix`, `find` or `split_once` with one. Convert
+    /// the value where it enters to a type that already exists for it, else to
+    /// an enum of its domain's whole closed set, not one name and a catch-all.
+    /// Free text keeps the comparison under an `#[expect]` exception.
     ///
     /// Not flagged: parsing, validating and display code, values of URLs
     /// and HTTP headers (see `Exemption`), test code, empty literals, and
@@ -121,8 +123,11 @@ impl StringLiteralLogic {
         Report::new(
             STRING_LITERAL_LOGIC,
             message,
-            "parse the string into a type (an enum, a newtype) where it enters, in `FromStr`, \
-             `TryFrom<&str>`, `From<&str>` or serde, and compare that",
+            "convert to a type that already exists (`http::Method`, a dependency's enum) where \
+             the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a \
+             `parse_*` function, into an enum of the domain's whole closed set; for free text, \
+             keep the comparison under the exception below. An enum of one name and a catch-all \
+             is not a fix: it only moves this comparison",
         )
         .emit(cx, hir_id, span);
     }
