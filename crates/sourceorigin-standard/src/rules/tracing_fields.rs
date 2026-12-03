@@ -1,5 +1,5 @@
 //! `tracing-fields`: telemetry never records the fields `standard.toml`
-//! denies.
+//! denies, nor an `#[instrument]` function's arguments.
 
 use std::path::Path;
 
@@ -27,7 +27,8 @@ const MACROS: &[&str] = &[
 ];
 
 /// The denied fields outside test code that one file's events, spans and
-/// `#[instrument]` functions record.
+/// `#[instrument]` functions record, and its `#[instrument]` functions that
+/// record their arguments.
 struct Fields<'a> {
     path: &'a Path,
     denied: &'a [Listed],
@@ -76,20 +77,11 @@ impl Inspect for Fields<'_> {
             return;
         }
         let line = attribute.span().start().line;
-        let mut skipped = Vec::new();
         let mut skip_all = false;
         if let syn::Meta::List(list) = &attribute.meta {
             for argument in Self::arguments(list.tokens.clone()) {
                 match argument.as_slice() {
                     [TokenTree::Ident(ident)] if ident == "skip_all" => skip_all = true,
-                    [TokenTree::Ident(ident), TokenTree::Group(group)] if ident == "skip" => {
-                        skipped.extend(group.stream().into_iter().filter_map(
-                            |token| match token {
-                                TokenTree::Ident(ident) => Some(ident.to_string()),
-                                _ => None,
-                            },
-                        ));
-                    }
                     [TokenTree::Ident(ident), TokenTree::Group(group)] if ident == "fields" => {
                         for field in Self::arguments(group.stream()) {
                             if let Some(field) = Self::field(&field) {
@@ -101,32 +93,16 @@ impl Inspect for Fields<'_> {
                 }
             }
         }
-        if skip_all {
-            return;
+        if !skip_all {
+            self.findings.push(Finding {
+                path: self.path.to_owned(),
+                line,
+                message: "`#[instrument]` records each argument it doesn't skip, as its \
+                          `Debug`, which can hold a secret its name doesn't show: add \
+                          `skip_all`, and record what the span needs in `fields(…)`"
+                    .to_owned(),
+            });
         }
-        for input in &function.signature.inputs {
-            let syn::FnArg::Typed(typed) = input else {
-                continue;
-            };
-            let mut bindings = Bindings(Vec::new());
-            syn::visit::Visit::visit_pat(&mut bindings, &typed.pat);
-            for binding in bindings.0 {
-                if !skipped.contains(&binding) {
-                    self.check(&binding, "`#[instrument]` records the argument", line);
-                }
-            }
-        }
-    }
-}
-
-/// The names an argument's pattern binds, each of which `#[instrument]`
-/// records: `token` for `token: &str`, and both of `(token, id): (_, _)`.
-struct Bindings(Vec<String>);
-
-impl<'ast> syn::visit::Visit<'ast> for Bindings {
-    fn visit_pat_ident(&mut self, pattern: &'ast syn::PatIdent) {
-        self.0.push(pattern.ident.to_string());
-        syn::visit::visit_pat_ident(self, pattern);
     }
 }
 
@@ -200,12 +176,10 @@ impl Fields<'_> {
 impl Repository {
     /// Each field outside test code a `tracing` event, span or
     /// `#[instrument]` function records whose name, or a run of its dotted
-    /// parts, `denied-fields` lists.
+    /// parts, `denied-fields` lists, and each `#[instrument]` function outside
+    /// test code without `skip_all`.
     pub(super) fn tracing_fields(&self) -> Vec<Finding> {
         let denied = &self.config.denied_fields;
-        if denied.is_empty() {
-            return Vec::new();
-        }
         let mut findings = Vec::new();
         for source in self.sources.iter().filter(|source| !source.generated) {
             let mut fields = Fields {
