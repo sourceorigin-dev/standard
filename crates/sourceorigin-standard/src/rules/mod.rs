@@ -360,7 +360,9 @@ rules! {
     /// `db.query.text`, `url.query` only `url.query` and `http.url.query`.
     /// Nor does an `#[instrument]` function in its `fields(…)`, and each one
     /// outside tests has `skip_all`: it records each argument it doesn't skip,
-    /// which can hold a secret its name doesn't show.
+    /// which can hold a secret its name doesn't show. Any attribute named
+    /// `instrument` counts, since an alias hides whose it is: another crate's
+    /// needs a deviation.
     TracingFields = "tracing-fields" => tracing_fields,
     /// Each skill in `.agents/skills` that comes from sourceorigin-standard
     /// (`standard`, `cleanup` and `docs`, and any other whose `SKILL.md`
