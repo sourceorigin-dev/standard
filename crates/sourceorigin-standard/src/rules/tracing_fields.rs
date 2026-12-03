@@ -112,9 +112,10 @@ impl Fields<'_> {
         }
     }
 
-    /// Records the denied fields `meta`, an `#[instrument]` of any crate's,
-    /// names in `fields(…)`, and that it records arguments when it is
-    /// tracing's and lacks `skip_all`.
+    /// Records the denied fields `meta`, an `#[instrument]`, names in
+    /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
+    /// Any path ending in `instrument` counts, since an alias such as
+    /// `use tracing as trace;` hides whose it is.
     fn instrument(&mut self, meta: &syn::Meta) {
         let line = meta.span().start().line;
         let mut skip_all = false;
@@ -133,7 +134,7 @@ impl Fields<'_> {
                 }
             }
         }
-        if !skip_all && Self::from_tracing(meta.path()) {
+        if !skip_all {
             self.findings.push(Finding {
                 path: self.path.to_owned(),
                 line,

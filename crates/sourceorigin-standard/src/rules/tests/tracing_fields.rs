@@ -87,7 +87,7 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
 }
 
 #[test]
-fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count() {
+fn each_instrument_outside_tests_needs_skip_all_whatever_its_path() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         "crates/core/src/lib.rs",
@@ -95,7 +95,7 @@ fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count(
          #[tracing::instrument(skip_all, fields(id))]\nfn single(id: u8) {}\n\
          fn logs(token: &str) {\n    log::info!(token = token);\n}\n\
          #[tracing::instrument(skip_all)]\n#[instrument]\nfn stacked(id: u8) {}\n\
-         #[other::instrument]\nfn other(token: &str) {}\n\
+         #[trace::instrument]\nfn aliased(token: &str) {}\n\
          #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n\
          #[tracing_attributes::instrument]\nfn canonical(id: u8) {}\n\
          #[cfg_attr(feature = \"spans\", tracing::instrument)]\nfn conditional(id: u8) {}\n\
@@ -108,6 +108,7 @@ fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count(
         [
             records_arguments(1),
             records_arguments(9),
+            records_arguments(11),
             records_arguments(18),
             records_arguments(20)
         ]
