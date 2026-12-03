@@ -1,8 +1,19 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
 
+/// The violation of an `#[instrument]` at `line` of `crates/core/src/lib.rs`
+/// without `skip_all`.
+fn records_arguments(line: usize) -> String {
+    format!(
+        "crates/core/src/lib.rs:{line}: `#[instrument]` records each argument it doesn't skip, \
+         which can hold a secret its name doesn't show: use `skip_all` (in place of any \
+         `skip(…)`), and record what the span needs in `fields(…)` (tracing-fields)"
+    )
+}
+
 /// Events, spans and `#[instrument]` functions, recording denied fields on
-/// lines 2, 3, 6 to 10, 12 and 14.
+/// lines 2, 3, 6 to 10, 14 and 22 (through a `use tracing as trace;` alias),
+/// and arguments on lines 12 and 14.
 const LIB: &str = r#"fn serve(token: &str, request: &Request) {
     tracing::info!(token = %token, "signed in");
     info!(?request.path, "request");
@@ -24,6 +35,8 @@ fn quiet(token: &str) {}
 fn logs() {
     info!(token = 1);
 }
+#[trace::instrument(skip_all, fields(token = %token))]
+fn aliased(token: &str) {}
 "#;
 
 #[test]
@@ -39,7 +52,7 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
     let message = |line: usize, what: &str, field: &str, denied: &str| {
         format!(
             "crates/core/src/lib.rs:{line}: {what} `{field}`, and telemetry never holds a \
-             `{denied}` (`denied-fields` in standard.toml): leave it out, or skip it \
+             `{denied}` (`denied-fields` in standard.toml): leave it out \
              (tracing-fields)"
         )
     };
@@ -59,35 +72,45 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
                 "url.query",
                 "url.query"
             ),
-            message(12, "`#[instrument]` records the argument", "token", "token"),
+            records_arguments(12),
             message(14, "`#[instrument]` records the field", "path", "path"),
+            records_arguments(14),
+            message(22, "`#[instrument]` records the field", "token", "token"),
         ]
     );
 
     fixture.write("standard.toml", "");
     assert_eq!(
         fixture.violations(Rule::TracingFields),
-        Vec::<String>::new()
+        [records_arguments(12), records_arguments(14)]
     );
 }
 
 #[test]
-fn a_destructured_argument_counts_and_another_crates_macro_doesnt() {
+fn each_instrument_outside_tests_needs_skip_all_whatever_its_path() {
     let fixture = Fixture::new();
-    fixture
-        .add_crate("core", INHERITS)
-        .write("standard.toml", "denied-fields = [\"token\"]\n")
-        .write(
-            "crates/core/src/lib.rs",
-            "#[instrument]\nfn pair((token, id): (&str, u8)) {}\nfn logs(token: &str) {\n    \
-             log::info!(token = token);\n}\n",
-        );
+    fixture.add_crate("core", INHERITS).write(
+        "crates/core/src/lib.rs",
+        "#[instrument]\nfn pair((token, id): (&str, u8)) {}\n\
+         #[tracing::instrument(skip_all, fields(id))]\nfn single(id: u8) {}\n\
+         fn logs(token: &str) {\n    log::info!(token = token);\n}\n\
+         #[tracing::instrument(skip_all)]\n#[instrument]\nfn stacked(id: u8) {}\n\
+         #[trace::instrument]\nfn aliased(token: &str) {}\n\
+         #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n\
+         #[tracing_attributes::instrument]\nfn canonical(id: u8) {}\n\
+         #[cfg_attr(feature = \"spans\", tracing::instrument)]\nfn conditional(id: u8) {}\n\
+         #[cfg_attr(feature = \"spans\", tracing::instrument(skip_all))]\nfn skipped(id: u8) {}\n\
+         #[cfg_attr(test, tracing::instrument)]\nfn tested(token: &str) {}\n\
+         #[cfg_attr(all(test, unix), tracing::instrument)]\nfn tested_on_unix(token: &str) {}\n",
+    );
     assert_eq!(
         fixture.violations(Rule::TracingFields),
         [
-            "crates/core/src/lib.rs:1: `#[instrument]` records the argument `token`, and telemetry \
-          never holds a `token` (`denied-fields` in standard.toml): leave it out, or skip it \
-          (tracing-fields)"
+            records_arguments(1),
+            records_arguments(9),
+            records_arguments(11),
+            records_arguments(18),
+            records_arguments(20)
         ]
     );
 }

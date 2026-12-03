@@ -41,7 +41,7 @@ impl TestAttributes for [Attribute] {
 }
 
 /// A `cfg` predicate.
-trait Predicate {
+pub(super) trait Predicate {
     /// Whether it holds only when `test` or a feature named for tests
     /// does.
     fn requires_test(&self) -> bool;

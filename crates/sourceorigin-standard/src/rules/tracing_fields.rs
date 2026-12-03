@@ -1,11 +1,12 @@
 //! `tracing-fields`: telemetry never records the fields `standard.toml`
-//! denies.
+//! denies, nor an `#[instrument]` function's arguments.
 
 use std::path::Path;
 
 use proc_macro2::{Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
 
+use super::test_code::Predicate;
 use super::walk::{Function, Inspect, Scope, Walk};
 use super::{Finding, Repository};
 use crate::config::{self, Listed};
@@ -27,7 +28,8 @@ const MACROS: &[&str] = &[
 ];
 
 /// The denied fields outside test code that one file's events, spans and
-/// `#[instrument]` functions record.
+/// `#[instrument]` functions record, and its `#[instrument]` functions that
+/// record their arguments.
 struct Fields<'a> {
     path: &'a Path,
     denied: &'a [Listed],
@@ -40,13 +42,7 @@ impl Inspect for Fields<'_> {
             return;
         };
         let name = last.ident.to_string();
-        let other_crate = call.path.segments.len() > 1
-            && call
-                .path
-                .segments
-                .first()
-                .is_some_and(|first| first.ident != "tracing");
-        if scope.test || other_crate || !MACROS.contains(&name.as_str()) {
+        if scope.test || !Self::from_tracing(&call.path) || !MACROS.contains(&name.as_str()) {
             return;
         }
         let line = last.ident.span().start().line;
@@ -63,33 +59,70 @@ impl Inspect for Fields<'_> {
     }
 
     fn function(&mut self, function: Function<'_>, scope: Scope) {
-        let Some(attribute) = function.attributes.iter().find(|attribute| {
-            attribute
-                .path()
-                .segments
-                .last()
-                .is_some_and(|segment| segment.ident == "instrument")
-        }) else {
-            return;
-        };
         if scope.test {
             return;
         }
-        let line = attribute.span().start().line;
-        let mut skipped = Vec::new();
+        for attribute in function.attributes {
+            self.attribute(&attribute.meta);
+        }
+    }
+}
+
+impl Fields<'_> {
+    /// Whether `path` names a `tracing` item: `tracing::…`,
+    /// `tracing_attributes::…`, or a bare name imported from them, not another
+    /// crate's `other::…`.
+    fn from_tracing(path: &syn::Path) -> bool {
+        path.segments.len() == 1
+            || path.segments.first().is_some_and(|first| {
+                first.ident == "tracing" || first.ident == "tracing_attributes"
+            })
+    }
+
+    /// Checks `meta` when it is an `#[instrument]`, and each attribute
+    /// a `cfg_attr(…)` outside tests applies when its condition holds, such as
+    /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`
+    /// but not in `cfg_attr(test, tracing::instrument)` or another condition
+    /// that holds only in tests.
+    fn attribute(&mut self, meta: &syn::Meta) {
+        match meta {
+            syn::Meta::List(list) if list.path.is_ident("cfg_attr") => {
+                let mut arguments = Self::arguments(list.tokens.clone()).into_iter();
+                let condition = arguments
+                    .next()
+                    .and_then(|tokens| syn::parse2::<syn::Meta>(tokens.into_iter().collect()).ok());
+                if condition.is_some_and(|condition| condition.requires_test()) {
+                    return;
+                }
+                for tokens in arguments {
+                    if let Ok(applied) = syn::parse2(tokens.into_iter().collect()) {
+                        self.attribute(&applied);
+                    }
+                }
+            }
+            _ if meta
+                .path()
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "instrument") =>
+            {
+                self.instrument(meta);
+            }
+            _ => {}
+        }
+    }
+
+    /// Records the denied fields `meta`, an `#[instrument]`, names in
+    /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
+    /// Any path ending in `instrument` counts, since an alias such as
+    /// `use tracing as trace;` hides whose it is.
+    fn instrument(&mut self, meta: &syn::Meta) {
+        let line = meta.span().start().line;
         let mut skip_all = false;
-        if let syn::Meta::List(list) = &attribute.meta {
+        if let syn::Meta::List(list) = meta {
             for argument in Self::arguments(list.tokens.clone()) {
                 match argument.as_slice() {
                     [TokenTree::Ident(ident)] if ident == "skip_all" => skip_all = true,
-                    [TokenTree::Ident(ident), TokenTree::Group(group)] if ident == "skip" => {
-                        skipped.extend(group.stream().into_iter().filter_map(
-                            |token| match token {
-                                TokenTree::Ident(ident) => Some(ident.to_string()),
-                                _ => None,
-                            },
-                        ));
-                    }
                     [TokenTree::Ident(ident), TokenTree::Group(group)] if ident == "fields" => {
                         for field in Self::arguments(group.stream()) {
                             if let Some(field) = Self::field(&field) {
@@ -101,36 +134,18 @@ impl Inspect for Fields<'_> {
                 }
             }
         }
-        if skip_all {
-            return;
-        }
-        for input in &function.signature.inputs {
-            let syn::FnArg::Typed(typed) = input else {
-                continue;
-            };
-            let mut bindings = Bindings(Vec::new());
-            syn::visit::Visit::visit_pat(&mut bindings, &typed.pat);
-            for binding in bindings.0 {
-                if !skipped.contains(&binding) {
-                    self.check(&binding, "`#[instrument]` records the argument", line);
-                }
-            }
+        if !skip_all {
+            self.findings.push(Finding {
+                path: self.path.to_owned(),
+                line,
+                message: "`#[instrument]` records each argument it doesn't skip, which \
+                          can hold a secret its name doesn't show: use `skip_all` (in place of \
+                          any `skip(…)`), and record what the span needs in `fields(…)`"
+                    .to_owned(),
+            });
         }
     }
-}
 
-/// The names an argument's pattern binds, each of which `#[instrument]`
-/// records: `token` for `token: &str`, and both of `(token, id): (_, _)`.
-struct Bindings(Vec<String>);
-
-impl<'ast> syn::visit::Visit<'ast> for Bindings {
-    fn visit_pat_ident(&mut self, pattern: &'ast syn::PatIdent) {
-        self.0.push(pattern.ident.to_string());
-        syn::visit::visit_pat_ident(self, pattern);
-    }
-}
-
-impl Fields<'_> {
     /// `tokens` split at their top-level commas.
     fn arguments(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
         let tokens: Vec<TokenTree> = tokens.into_iter().collect();
@@ -156,7 +171,7 @@ impl Fields<'_> {
                 line,
                 message: format!(
                     "{what} `{field}`, and telemetry never holds a `{denied}` \
-                     (`denied-fields` in {}): leave it out, or skip it",
+                     (`denied-fields` in {}): leave it out",
                     config::PATH
                 ),
             });
@@ -200,12 +215,10 @@ impl Fields<'_> {
 impl Repository {
     /// Each field outside test code a `tracing` event, span or
     /// `#[instrument]` function records whose name, or a run of its dotted
-    /// parts, `denied-fields` lists.
+    /// parts, `denied-fields` lists, and each `#[instrument]` function outside
+    /// test code without `skip_all`.
     pub(super) fn tracing_fields(&self) -> Vec<Finding> {
         let denied = &self.config.denied_fields;
-        if denied.is_empty() {
-            return Vec::new();
-        }
         let mut findings = Vec::new();
         for source in self.sources.iter().filter(|source| !source.generated) {
             let mut fields = Fields {
