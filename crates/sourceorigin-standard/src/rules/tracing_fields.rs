@@ -6,6 +6,7 @@ use std::path::Path;
 use proc_macro2::{Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
 
+use super::test_code::Predicate;
 use super::walk::{Function, Inspect, Scope, Walk};
 use super::{Finding, Repository};
 use crate::config::{self, Listed};
@@ -81,13 +82,16 @@ impl Fields<'_> {
     /// Checks `meta` when it is a tracing `#[instrument]`, and each attribute
     /// a `cfg_attr(…)` outside tests applies when its condition holds, such as
     /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`
-    /// but not in `cfg_attr(test, tracing::instrument)`.
+    /// but not in `cfg_attr(test, tracing::instrument)` or another condition
+    /// that holds only in tests.
     fn attribute(&mut self, meta: &syn::Meta) {
         match meta {
             syn::Meta::List(list) if list.path.is_ident("cfg_attr") => {
                 let mut arguments = Self::arguments(list.tokens.clone()).into_iter();
-                if matches!(arguments.next().as_deref(), Some([TokenTree::Ident(condition)]) if condition == "test")
-                {
+                let condition = arguments
+                    .next()
+                    .and_then(|tokens| syn::parse2::<syn::Meta>(tokens.into_iter().collect()).ok());
+                if condition.is_some_and(|condition| condition.requires_test()) {
                     return;
                 }
                 for tokens in arguments {
