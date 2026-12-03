@@ -239,6 +239,9 @@ written once and can't drift apart:
   doc comments, and the brief of the doc comment review a fresh subagent
   runs before a pull request opens.
 
+Each opens with a short scope rule that points at the "Scope" section of
+the repository's `AGENTS.md`.
+
 `cargo xtask standard skills` writes each into `.agents/skills/<name>/`,
 its `SKILL.md` saying it is synced and where to change it. The
 `skills-synced` rule fails while a copy is missing or differs from the
