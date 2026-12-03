@@ -41,13 +41,7 @@ impl Inspect for Fields<'_> {
             return;
         };
         let name = last.ident.to_string();
-        let other_crate = call.path.segments.len() > 1
-            && call
-                .path
-                .segments
-                .first()
-                .is_some_and(|first| first.ident != "tracing");
-        if scope.test || other_crate || !MACROS.contains(&name.as_str()) {
+        if scope.test || !Self::from_tracing(&call.path) || !MACROS.contains(&name.as_str()) {
             return;
         }
         let line = last.ident.span().start().line;
@@ -64,18 +58,36 @@ impl Inspect for Fields<'_> {
     }
 
     fn function(&mut self, function: Function<'_>, scope: Scope) {
-        let Some(attribute) = function.attributes.iter().find(|attribute| {
-            attribute
-                .path()
-                .segments
-                .last()
-                .is_some_and(|segment| segment.ident == "instrument")
-        }) else {
-            return;
-        };
         if scope.test {
             return;
         }
+        for attribute in function.attributes.iter().filter(|attribute| {
+            Self::from_tracing(attribute.path())
+                && attribute
+                    .path()
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.ident == "instrument")
+        }) {
+            self.instrument(attribute);
+        }
+    }
+}
+
+impl Fields<'_> {
+    /// Whether `path` names a `tracing` item: `tracing::…`, or a bare name
+    /// imported from it, not another crate's `other::…`.
+    fn from_tracing(path: &syn::Path) -> bool {
+        path.segments.len() == 1
+            || path
+                .segments
+                .first()
+                .is_some_and(|first| first.ident == "tracing")
+    }
+
+    /// Records the denied fields `attribute`, an `#[instrument]`, names in
+    /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
+    fn instrument(&mut self, attribute: &syn::Attribute) {
         let line = attribute.span().start().line;
         let mut skip_all = false;
         if let syn::Meta::List(list) = &attribute.meta {
@@ -97,16 +109,14 @@ impl Inspect for Fields<'_> {
             self.findings.push(Finding {
                 path: self.path.to_owned(),
                 line,
-                message: "`#[instrument]` records each argument it doesn't skip, as its \
-                          `Debug`, which can hold a secret its name doesn't show: add \
-                          `skip_all`, and record what the span needs in `fields(…)`"
+                message: "`#[instrument]` records each argument it doesn't skip, which \
+                          can hold a secret its name doesn't show: add `skip_all`, and \
+                          record what the span needs in `fields(…)`"
                     .to_owned(),
             });
         }
     }
-}
 
-impl Fields<'_> {
     /// `tokens` split at their top-level commas.
     fn arguments(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
         let tokens: Vec<TokenTree> = tokens.into_iter().collect();

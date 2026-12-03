@@ -6,8 +6,8 @@ use crate::rules::Rule;
 fn records_arguments(line: usize) -> String {
     format!(
         "crates/core/src/lib.rs:{line}: `#[instrument]` records each argument it doesn't skip, \
-         as its `Debug`, which can hold a secret its name doesn't show: add `skip_all`, and \
-         record what the span needs in `fields(…)` (tracing-fields)"
+         which can hold a secret its name doesn't show: add `skip_all`, and record what the \
+         span needs in `fields(…)` (tracing-fields)"
     )
 }
 
@@ -83,16 +83,18 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
 }
 
 #[test]
-fn instrument_needs_skip_all_and_another_crates_macro_doesnt_count() {
+fn each_instrument_needs_skip_all_and_another_crates_doesnt_count() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         "crates/core/src/lib.rs",
         "#[instrument]\nfn pair((token, id): (&str, u8)) {}\n\
          #[tracing::instrument(skip_all, fields(id))]\nfn single(id: u8) {}\n\
-         fn logs(token: &str) {\n    log::info!(token = token);\n}\n",
+         fn logs(token: &str) {\n    log::info!(token = token);\n}\n\
+         #[tracing::instrument(skip_all)]\n#[instrument]\nfn stacked(id: u8) {}\n\
+         #[other::instrument]\nfn other(token: &str) {}\n",
     );
     assert_eq!(
         fixture.violations(Rule::TracingFields),
-        [records_arguments(1)]
+        [records_arguments(1), records_arguments(9)]
     );
 }
