@@ -160,7 +160,7 @@ impl Fields<'_> {
                 line,
                 message: format!(
                     "{what} `{field}`, and telemetry never holds a `{denied}` \
-                     (`denied-fields` in {}): leave it out, or skip it",
+                     (`denied-fields` in {}): leave it out",
                     config::PATH
                 ),
             });

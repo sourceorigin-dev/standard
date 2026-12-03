@@ -49,7 +49,7 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
     let message = |line: usize, what: &str, field: &str, denied: &str| {
         format!(
             "crates/core/src/lib.rs:{line}: {what} `{field}`, and telemetry never holds a \
-             `{denied}` (`denied-fields` in standard.toml): leave it out, or skip it \
+             `{denied}` (`denied-fields` in standard.toml): leave it out \
              (tracing-fields)"
         )
     };
