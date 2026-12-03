@@ -79,7 +79,7 @@ impl Fields<'_> {
             })
     }
 
-    /// Checks `meta` when it is a tracing `#[instrument]`, and each attribute
+    /// Checks `meta` when it is an `#[instrument]`, and each attribute
     /// a `cfg_attr(…)` outside tests applies when its condition holds, such as
     /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`
     /// but not in `cfg_attr(test, tracing::instrument)` or another condition
@@ -100,12 +100,11 @@ impl Fields<'_> {
                     }
                 }
             }
-            _ if Self::from_tracing(meta.path())
-                && meta
-                    .path()
-                    .segments
-                    .last()
-                    .is_some_and(|segment| segment.ident == "instrument") =>
+            _ if meta
+                .path()
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "instrument") =>
             {
                 self.instrument(meta);
             }
@@ -113,8 +112,9 @@ impl Fields<'_> {
         }
     }
 
-    /// Records the denied fields `meta`, an `#[instrument]`, names in
-    /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
+    /// Records the denied fields `meta`, an `#[instrument]` of any crate's,
+    /// names in `fields(…)`, and that it records arguments when it is
+    /// tracing's and lacks `skip_all`.
     fn instrument(&mut self, meta: &syn::Meta) {
         let line = meta.span().start().line;
         let mut skip_all = false;
@@ -133,7 +133,7 @@ impl Fields<'_> {
                 }
             }
         }
-        if !skip_all {
+        if !skip_all && Self::from_tracing(meta.path()) {
             self.findings.push(Finding {
                 path: self.path.to_owned(),
                 line,

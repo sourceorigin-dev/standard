@@ -12,7 +12,8 @@ fn records_arguments(line: usize) -> String {
 }
 
 /// Events, spans and `#[instrument]` functions, recording denied fields on
-/// lines 2, 3, 6 to 10 and 14, and arguments on lines 12 and 14.
+/// lines 2, 3, 6 to 10, 14 and 22 (through a `use tracing as trace;` alias),
+/// and arguments on lines 12 and 14.
 const LIB: &str = r#"fn serve(token: &str, request: &Request) {
     tracing::info!(token = %token, "signed in");
     info!(?request.path, "request");
@@ -34,6 +35,8 @@ fn quiet(token: &str) {}
 fn logs() {
     info!(token = 1);
 }
+#[trace::instrument(skip_all, fields(token = %token))]
+fn aliased(token: &str) {}
 "#;
 
 #[test]
@@ -72,6 +75,7 @@ fn events_spans_and_instrumented_functions_record_no_denied_field() {
             records_arguments(12),
             message(14, "`#[instrument]` records the field", "path", "path"),
             records_arguments(14),
+            message(22, "`#[instrument]` records the field", "token", "token"),
         ]
     );
 
