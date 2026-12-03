@@ -95,7 +95,8 @@ fn each_instrument_outside_tests_needs_skip_all_and_another_crates_doesnt_count(
          #[cfg(test)]\nmod tests {\n    #[instrument]\n    fn recorded(token: &str) {}\n}\n\
          #[tracing_attributes::instrument]\nfn canonical(id: u8) {}\n\
          #[cfg_attr(feature = \"spans\", tracing::instrument)]\nfn conditional(id: u8) {}\n\
-         #[cfg_attr(feature = \"spans\", tracing::instrument(skip_all))]\nfn skipped(id: u8) {}\n",
+         #[cfg_attr(feature = \"spans\", tracing::instrument(skip_all))]\nfn skipped(id: u8) {}\n\
+         #[cfg_attr(test, tracing::instrument)]\nfn tested(token: &str) {}\n",
     );
     assert_eq!(
         fixture.violations(Rule::TracingFields),

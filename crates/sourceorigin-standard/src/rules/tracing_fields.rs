@@ -79,12 +79,18 @@ impl Fields<'_> {
     }
 
     /// Checks `meta` when it is a tracing `#[instrument]`, and each attribute
-    /// a `cfg_attr(…)` applies when its condition holds, such as
-    /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`.
+    /// a `cfg_attr(…)` outside tests applies when its condition holds, such as
+    /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`
+    /// but not in `cfg_attr(test, tracing::instrument)`.
     fn attribute(&mut self, meta: &syn::Meta) {
         match meta {
             syn::Meta::List(list) if list.path.is_ident("cfg_attr") => {
-                for tokens in Self::arguments(list.tokens.clone()).into_iter().skip(1) {
+                let mut arguments = Self::arguments(list.tokens.clone()).into_iter();
+                if matches!(arguments.next().as_deref(), Some([TokenTree::Ident(condition)]) if condition == "test")
+                {
+                    return;
+                }
+                for tokens in arguments {
                     if let Ok(applied) = syn::parse2(tokens.into_iter().collect()) {
                         self.attribute(&applied);
                     }
