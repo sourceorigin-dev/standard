@@ -375,19 +375,44 @@ impl Repository {
                 .any(|other| other.modules.named_by_path(path))
     }
 
-    /// Each crate's count of `count` over the Rust files its targets reach,
-    /// and every one under its `src/`, which a macro's `mod` or an
-    /// `include!` may reach unseen; every crate of the repository included,
-    /// the other workspaces' too, but for a Dylint library's UI cases,
-    /// which are test fixtures.
-    fn per_crate(&self, count: impl Fn(&Source) -> usize) -> BTreeMap<String, Count> {
-        let workspaces = std::iter::once((&self.metadata, &self.modules)).chain(
+    /// Each workspace of the repository, its own first, with its modules.
+    fn workspaces(&self) -> impl Iterator<Item = (&Metadata, &Modules)> {
+        std::iter::once((&self.metadata, &self.modules)).chain(
             self.other_workspaces
                 .iter()
                 .map(|other| (&other.metadata, &other.modules)),
-        );
+        )
+    }
+
+    /// Each Rust file the budget counts, with the name of the crate it
+    /// counts toward: the files each crate's targets reach, and every one
+    /// under its `src/`, which a macro's `mod` or an `include!` may reach
+    /// unseen; every crate of the repository included, the other
+    /// workspaces' too, but for a Dylint library's UI cases, which are test
+    /// fixtures.
+    pub(super) fn budgeted_sources(&self) -> impl Iterator<Item = (&str, &Source)> {
+        self.workspaces().flat_map(|(metadata, modules)| {
+            self.sources.iter().filter_map(move |source| {
+                if metadata.is_ui_case(&source.path) {
+                    return None;
+                }
+                let package = metadata.package_of(&source.path.to_string_lossy())?;
+                let in_src = package.manifest_path.parent().is_some_and(|dir| {
+                    metadata
+                        .workspace_root
+                        .join(&source.path)
+                        .starts_with(dir.join("src"))
+                });
+                (in_src || !modules.of_file(&source.path).is_empty())
+                    .then_some((package.name.as_str(), source))
+            })
+        })
+    }
+
+    /// Each crate's count of `count` over its [`Self::budgeted_sources`].
+    fn per_crate(&self, count: impl Fn(&Source) -> usize) -> BTreeMap<String, Count> {
         let mut counts = BTreeMap::new();
-        for (metadata, modules) in workspaces {
+        for (metadata, _) in self.workspaces() {
             for package in &metadata.packages {
                 let manifest = &package.manifest_path;
                 counts.entry(package.name.clone()).or_insert(Count {
@@ -398,24 +423,10 @@ impl Repository {
                         .to_owned(),
                 });
             }
-            for source in &self.sources {
-                if metadata.is_ui_case(&source.path) {
-                    continue;
-                }
-                let Some(package) = metadata.package_of(&source.path.to_string_lossy()) else {
-                    continue;
-                };
-                let in_src = package.manifest_path.parent().is_some_and(|dir| {
-                    metadata
-                        .workspace_root
-                        .join(&source.path)
-                        .starts_with(dir.join("src"))
-                });
-                if (in_src || !modules.of_file(&source.path).is_empty())
-                    && let Some(entry) = counts.get_mut(&package.name)
-                {
-                    entry.count += count(source);
-                }
+        }
+        for (name, source) in self.budgeted_sources() {
+            if let Some(entry) = counts.get_mut(name) {
+                entry.count += count(source);
             }
         }
         counts
