@@ -68,7 +68,7 @@ impl<'tcx> LateLintPass<'tcx> for ErrorLoggedWithDebug {
             (Self::written(value), "this error is logged through `Debug`")
         } else if Self::is_format_debug(cx, function)
             && Self::in_tracing(cx, expr.span)
-            && error.is_held_error(cx, ty)
+            && error.is_or_holds_error(cx, ty)
         {
             (
                 expr.span.source_callsite(),
