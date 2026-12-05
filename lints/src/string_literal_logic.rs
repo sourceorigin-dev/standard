@@ -380,7 +380,7 @@ impl Exemption {
         if Self::is_serde(cx, trait_id) {
             return true;
         }
-        if !cx.defined_in(trait_id, &["core"]) {
+        if cx.tcx.crate_name(trait_id.krate) != sym::core {
             return false;
         }
         match cx.tcx.item_name(trait_id).as_str() {

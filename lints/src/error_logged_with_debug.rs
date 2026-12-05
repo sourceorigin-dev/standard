@@ -112,7 +112,8 @@ impl ErrorLoggedWithDebug {
     /// Whether `def_id` is `core::fmt::rt::Argument::new_debug`, which a
     /// `{:?}` argument of `format_args!` calls.
     fn is_format_debug(cx: &LateContext<'_>, def_id: DefId) -> bool {
-        cx.defined_in(def_id, &["core"]) && cx.tcx.item_name(def_id) == Symbol::intern("new_debug")
+        cx.tcx.crate_name(def_id.krate) == sym::core
+            && cx.tcx.item_name(def_id) == Symbol::intern("new_debug")
     }
 
     /// Whether `span` comes from a `tracing` macro.

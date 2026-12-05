@@ -22,7 +22,8 @@ pub(crate) trait Code<'tcx> {
     fn declared_type(&self, def_id: impl IntoQueryKey<DefId>) -> Ty<'tcx>;
 
     /// The signature of the function `def_id`, over its own generic
-    /// parameters, with its late-bound lifetimes left unbound.
+    /// parameters, with its outer binder stripped: its late-bound lifetimes
+    /// are escaping bound variables, which the caller must handle.
     fn declared_sig(&self, def_id: impl IntoQueryKey<DefId>) -> FnSig<'tcx>;
 
     /// Whether `def_id` is defined in one of the crates named `crates`.
