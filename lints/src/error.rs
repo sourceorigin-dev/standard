@@ -50,4 +50,15 @@ impl ErrorTrait {
             _ => self.is_error(cx, ty),
         }
     }
+
+    /// Whether `ty` is an error, an `Option` of one, or a `Result` whose
+    /// error is one.
+    pub(crate) fn is_or_holds_error<'tcx>(self, cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
+        match ty.kind() {
+            ty::Adt(adt, args) if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) => {
+                self.is_error(cx, args.type_at(1))
+            }
+            _ => self.is_optional_error(cx, ty),
+        }
+    }
 }
