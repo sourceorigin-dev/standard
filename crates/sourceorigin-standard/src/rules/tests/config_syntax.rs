@@ -49,11 +49,7 @@ fn a_manifest_cargo_cant_read_is_the_one_violation() {
             .collect::<Vec<_>>(),
         [(Rule::ConfigSyntax, "crates/bare/Cargo.toml".into(), 1)]
     );
-    assert!(
-        rules::fix(fixture.0.root())
-            .expect("nothing to fix")
-            .is_empty()
-    );
+    assert_eq!(fixture.fix(), Vec::<String>::new());
 }
 
 #[test]
@@ -319,9 +315,8 @@ fn a_synced_skill_file_that_isnt_utf8_is_one_violation_which_fix_rewrites() {
         [prefix.as_bytes(), b"caf\xe9\n"].concat(),
     )
     .expect("the file is written");
-    rules::fix(fixture.0.root()).expect("the fixes are made");
-    let rewritten = std::fs::read_to_string(fixture.0.root().join(path))
-        .expect("the skill file is UTF-8 text again");
+    fixture.fix();
+    let rewritten = fixture.read(path);
     assert!(rewritten.contains(MARKER), "{rewritten}");
 }
 

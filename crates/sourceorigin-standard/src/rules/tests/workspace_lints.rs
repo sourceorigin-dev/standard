@@ -1,6 +1,16 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
 
+impl Fixture {
+    /// Adds the crate `core`, and makes the workspace's lint block `lints`.
+    fn with_lints(&self, lints: &str) -> &Self {
+        self.add_crate("core", INHERITS).write(
+            "Cargo.toml",
+            &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+        )
+    }
+}
+
 #[test]
 fn crates_inherit_the_workspace_lints() {
     let fixture = Fixture::new();
@@ -33,10 +43,7 @@ fn every_required_lint_warns_and_others_warn_or_allow() {
             "panic = \"warn\"\n",
             "module_name_repetitions = \"allow\"\n",
         );
-    fixture.add_crate("core", INHERITS).write(
-        "Cargo.toml",
-        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
-    );
+    fixture.with_lints(&lints);
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
@@ -64,8 +71,7 @@ fn fix_adds_each_required_lint_the_workspace_lacks() {
         fixture.violations(Rule::WorkspaceLints),
         Vec::<String>::new()
     );
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest
             .contains("\n[workspace.lints.clippy]\nall = { level = \"warn\", priority = -1 }\n"),
@@ -90,8 +96,7 @@ fn a_missing_group_names_the_priority_its_fix_writes() {
     );
     fixture.fix_rule(Rule::WorkspaceLints);
     assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest.contains("\nall = { level = \"warn\", priority = -1 }\n"),
         "{manifest}"
@@ -129,8 +134,7 @@ fn a_group_sits_at_a_negative_priority_which_fix_sets_to_minus_one() {
     );
     fixture.fix_rule(Rule::WorkspaceLints);
     assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest.contains("\npedantic = { level = \"warn\", priority = -1 }\n")
             && manifest
@@ -167,8 +171,7 @@ fn fix_lays_out_a_group_table_it_adds_the_priority_to_and_spares_one_below_minus
     );
     fixture.fix_rule(Rule::WorkspaceLints);
     assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest.contains(
             "\nall = { level = \"warn\", priority = -2 }\npedantic = { level = \"warn\", \
@@ -185,10 +188,7 @@ fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
         "too_many_lines = \"allow\"",
         "too_many_lines = { level = \"warn\", priority = 1 }",
     );
-    fixture.add_crate("core", INHERITS).write(
-        "Cargo.toml",
-        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
-    );
+    fixture.with_lints(&lints);
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
@@ -199,8 +199,7 @@ fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     fixture.fix_rule(Rule::WorkspaceLints);
     assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
     assert_eq!(fixture.violations(Rule::Budget), [] as [&str; 0]);
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest.contains("too_many_lines = { level = \"allow\", priority = 1 }"),
         "{manifest}"
@@ -211,10 +210,7 @@ fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
 fn fix_adds_a_turned_off_lint_at_allow() {
     let fixture = Fixture::new();
     let lints = super::LINTS.replace("too_many_lines = \"allow\"\n", "");
-    fixture.add_crate("core", INHERITS).write(
-        "Cargo.toml",
-        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
-    );
+    fixture.with_lints(&lints);
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
@@ -234,10 +230,7 @@ fn a_workspace_without_dylint_still_turns_off_what_no_dylint_lint_replaces() {
         .replace("[workspace.metadata.dylint]\nlibraries = []\n\n", "")
         .replace("too_many_lines = \"allow\"\n", "")
         .replace("self_named_module_files = \"allow\"\n", "");
-    fixture.add_crate("core", INHERITS).write(
-        "Cargo.toml",
-        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
-    );
+    fixture.with_lints(&lints);
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [

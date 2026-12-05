@@ -23,8 +23,7 @@ fn the_docs_use_the_names_the_repository_prefers() {
         ]
     );
     fixture.fix_rule(Rule::Wording);
-    let guide =
-        std::fs::read_to_string(fixture.0.root().join("docs/guide.md")).expect("the page is read");
+    let guide = fixture.read("docs/guide.md");
     assert!(
         guide.starts_with(
             "# SourceOrigin\n\nSign in with Origin Auth, which `Source Origin` names.\n"
@@ -45,8 +44,7 @@ fn only_words_in_prose_are_rewritten() {
              Clone <https://example.com/repo>, or https://example.com/repo, not `repo`.\n",
         )
         .fix_rule(Rule::Wording);
-    let guide =
-        std::fs::read_to_string(fixture.0.root().join("docs/guide.md")).expect("the page is read");
+    let guide = fixture.read("docs/guide.md");
     assert_eq!(
         guide,
         "See [the repository](https://github.com/org/repo); a repository holds reports.\n\
@@ -66,8 +64,7 @@ fn a_word_joined_to_another_is_left_alone() {
              Mail lib@example.com, visit lib.fr or <a href=\"lib.html\">lib</a>.\n",
         )
         .fix_rule(Rule::Wording);
-    let guide =
-        std::fs::read_to_string(fixture.0.root().join("docs/guide.md")).expect("the page is read");
+    let guide = fixture.read("docs/guide.md");
     assert_eq!(
         guide,
         "The crate, my_lib, crate-foo and Lib.\n\
@@ -92,8 +89,7 @@ fn doc_comments_are_read_as_prose() {
         ]
     );
     fixture.fix_rule(Rule::Wording);
-    let lib = std::fs::read_to_string(fixture.0.root().join("crates/core/src/lib.rs"))
-        .expect("the file is read");
+    let lib = fixture.read("crates/core/src/lib.rs");
     assert!(
         lib.starts_with(
             "//! Also, it parses.\n\n/// We use `utilize`.\n///\n/// ```\n/// utilize();\n"
