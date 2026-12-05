@@ -63,8 +63,8 @@ unused:
 # dylint-link. Run from `cargo xtask`, RUSTUP_TOOLCHAIN would override the
 # nightly; dylint-link names the library for its toolchain. The UI tests run
 # one at a time: on a cold cache, each would build the Dylint driver at once.
-# The Dylint lints: formatting, Clippy with warnings denied, the UI tests and
-# the audit of lints/, then the lints on this repository, warnings denied.
+# The checks of lints/: formatting, Clippy, UI tests and audit, warnings denied.
+# Checks lints/, then runs its Dylint lints on this repository.
 lints:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -80,9 +80,9 @@ lints:
     DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
 
 # tools/xtask/src/ci.rs maps each CI job to its recipes; only `lints` is left
-# to CI, as it needs its own toolchain.
-# CI's checks, for only what changed since the merge base with a branch
-# (origin/main unless named), counting uncommitted and untracked files.
+# to CI, as it needs its own toolchain. The branch is origin/main unless
+# named, and uncommitted and untracked files count as changed.
+# CI's checks, for only what changed since the merge base with a branch.
 [positional-arguments]
 check-changed *ARGS:
     @cargo xtask check-changed "$@"
@@ -92,15 +92,14 @@ check-changed *ARGS:
 readme:
     @cargo xtask readme
 
-# Packages the crate and builds it from its package, as crates.io would, without
-# uploading anything. Publishing needs the owner's permission.
+# Publishing needs the owner's permission, so this stops short of uploading.
+# Packages the crate and builds it from its package, as crates.io would.
 package:
     @cargo publish --locked --dry-run --allow-dirty --package sourceorigin-standard
 
 # T3 Code often creates several worktrees at once, and a full-speed build in
-# each saturates the machine.
-# Builds the workspace and its tests at low priority on half the cores, unless
-# CARGO_BUILD_JOBS is set.
+# each saturates the machine. A CARGO_BUILD_JOBS already set wins.
+# Builds the workspace and its tests at low priority on half the cores.
 setup-worktree:
     #!/usr/bin/env bash
     set -euo pipefail
