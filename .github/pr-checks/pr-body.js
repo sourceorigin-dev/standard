@@ -41,16 +41,17 @@ const prBody = {
 
   /** The template's headings that `body` lacks or leaves empty. */
   missing(template, body) {
-    const sections = prBody.sections(body);
     return prBody
       .sections(template)
       .map(({ heading }) => heading)
-      .filter(
-        (heading) =>
-          !sections.some(
-            (section) => section.heading.toLowerCase() === heading.toLowerCase() && section.text,
-          ),
-      );
+      .filter((heading) => !prBody.filled(body, heading));
+  },
+
+  /** Whether `body` has `heading`, in any case, with text under it. */
+  filled(body, heading) {
+    return prBody
+      .sections(body)
+      .some((section) => section.heading.toLowerCase() === heading.toLowerCase() && section.text);
   },
 
   /** Each heading of `markdown` and the text under it, its subsections'

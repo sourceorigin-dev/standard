@@ -34,10 +34,7 @@ const newDependency = {
   name: 'new-dependency',
 
   async findings(pr) {
-    const justified = prBody
-      .sections(pr.body)
-      .some(({ heading, text }) => heading.toLowerCase() === SECTION.toLowerCase() && text);
-    if (justified) return [];
+    if (prBody.filled(pr.body, SECTION)) return [];
     const changed = new Set((await pr.files()).map(({ path }) => path));
     const added = [];
     for (const [path, read] of [
@@ -45,8 +42,8 @@ const newDependency = {
       [DENY, newDependency.exceptions],
     ]) {
       if (!changed.has(path)) continue;
-      const before = new Set(read(new Toml((await pr.fileAt(pr.base, path)) ?? '')).keys());
-      for (const [item, { line, what }] of read(new Toml((await pr.fileAt(pr.head, path)) ?? ''))) {
+      const before = new Set(read(await pr.tomlAt(pr.base, path)).keys());
+      for (const [item, { line, what }] of read(await pr.tomlAt(pr.head, path))) {
         if (!before.has(item)) added.push({ path, line, what });
       }
     }

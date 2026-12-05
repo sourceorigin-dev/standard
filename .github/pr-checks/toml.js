@@ -39,11 +39,6 @@ class Toml {
     }
   }
 
-  /** The entries of `table`, such as `workspace.dependencies`. */
-  table(name) {
-    return this.entries.filter((entry) => entry.table === name);
-  }
-
   /** The value of a string, or `null` for any other value. */
   static string(value) {
     for (const quote of ['"""', "'''", '"', "'"]) {
