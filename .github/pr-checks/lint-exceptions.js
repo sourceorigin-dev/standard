@@ -71,18 +71,13 @@ const lintExceptions = {
     return RULE_FILES.find((file) => path === file || path.endsWith(`/${file}`));
   },
 
-  /** The file at `path` in commit `sha`, read as TOML; none is empty. */
-  async read(pr, sha, path) {
-    return new Toml((await pr.fileAt(sha, path)) ?? '');
-  },
-
   /** Whether the pull request's change to standard.toml only tightens it:
    * it removes deviations, removes entries from a deviation's `paths` or
    * `crates`, or rewords a reason, and changes nothing else. A side that
    * can't be read as standard.toml loosens it. */
   async tightens(pr) {
-    const before = lintExceptions.standard(await lintExceptions.read(pr, pr.base, PATH));
-    const after = lintExceptions.standard(await lintExceptions.read(pr, pr.head, PATH));
+    const before = lintExceptions.standard(await pr.tomlAt(pr.base, PATH));
+    const after = lintExceptions.standard(await pr.tomlAt(pr.head, PATH));
     if (!before || !after) return false;
     const settings = [...new Set([...before.settings.keys(), ...after.settings.keys()])];
     if (settings.some((key) => before.settings.get(key) !== after.settings.get(key))) return false;
@@ -139,8 +134,8 @@ const lintExceptions = {
    * side holds anything but tables of whole numbers, which can't be
    * compared simply. */
   async raises(pr) {
-    const before = lintExceptions.ceilings(await lintExceptions.read(pr, pr.base, BUDGET));
-    const after = lintExceptions.ceilings(await lintExceptions.read(pr, pr.head, BUDGET));
+    const before = lintExceptions.ceilings(await pr.tomlAt(pr.base, BUDGET));
+    const after = lintExceptions.ceilings(await pr.tomlAt(pr.head, BUDGET));
     if (!before || !after) {
       return [{ path: BUDGET, message: 'this changes budget.toml in a form other than tables of whole numbers, which the check reads as a loosening.' }];
     }

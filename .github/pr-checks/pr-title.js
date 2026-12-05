@@ -10,7 +10,6 @@ const TYPES = ['feat', 'fix', 'refactor', 'docs', 'test', 'chore', 'ci', 'perf',
  */
 const prTitle = {
   name: 'pr-title',
-  TYPES,
 
   async findings(pr, settings) {
     const problem = prTitle.problem(pr.title, settings.scopes);
