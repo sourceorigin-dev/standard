@@ -4,7 +4,6 @@ use clippy_utils::fn_def_id;
 use rustc_hir::def_id::DefId;
 use rustc_hir::{Expr, ExprKind};
 use rustc_lint::{LateContext, LateLintPass};
-use rustc_middle::ty::{self, Ty};
 use rustc_span::{Span, Symbol, sym};
 
 use crate::error::ErrorTrait;
@@ -69,7 +68,7 @@ impl<'tcx> LateLintPass<'tcx> for ErrorLoggedWithDebug {
             (Self::written(value), "this error is logged through `Debug`")
         } else if Self::is_format_debug(cx, function)
             && Self::in_tracing(cx, expr.span)
-            && Self::is_logged_error(cx, error, ty)
+            && error.is_held_error(cx, ty)
         {
             (
                 expr.span.source_callsite(),
@@ -131,15 +130,5 @@ impl ErrorLoggedWithDebug {
             cx.tcx.crate_name(def_id.krate).as_str(),
             "tracing" | "tracing_core"
         )
-    }
-
-    /// Whether `ty` is an error, or an `Option` or `Result` of one.
-    fn is_logged_error<'tcx>(cx: &LateContext<'tcx>, error: ErrorTrait, ty: Ty<'tcx>) -> bool {
-        match ty.kind() {
-            ty::Adt(adt, args) if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) => {
-                error.is_error(cx, args.type_at(1))
-            }
-            _ => error.is_optional_error(cx, ty),
-        }
     }
 }
