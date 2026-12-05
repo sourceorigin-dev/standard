@@ -396,17 +396,8 @@ impl Exemption {
         let Some(impl_id) = cx.tcx.inherent_impl_of_assoc(fn_id) else {
             return false;
         };
-        let owner = cx
-            .tcx
-            .type_of(impl_id)
-            .instantiate_identity()
-            .skip_norm_wip();
-        let sig = cx
-            .tcx
-            .fn_sig(fn_id)
-            .instantiate_identity()
-            .skip_norm_wip()
-            .skip_binder();
+        let owner = cx.declared_type(impl_id);
+        let sig = cx.declared_sig(fn_id);
         let output = sig.output();
         (output == owner || Effect::success_type(cx, output) == Some(owner))
             && sig
@@ -560,10 +551,7 @@ impl Exemption {
     /// receiver.
     fn from_std(cx: &LateContext<'_>, function: &Expr<'_>) -> bool {
         match *cx.typeck_results().expr_ty(function).kind() {
-            ty::FnDef(def_id, _) => matches!(
-                cx.tcx.crate_name(def_id.krate).as_str(),
-                "core" | "alloc" | "std"
-            ),
+            ty::FnDef(def_id, _) => cx.defined_in(def_id, &["core", "alloc", "std"]),
             _ => false,
         }
     }
@@ -575,10 +563,7 @@ impl Exemption {
             ty::FnDef(def_id, _) => {
                 let owner = cx.tcx.parent(def_id);
                 matches!(cx.tcx.def_kind(owner), DefKind::Impl { .. })
-                    && Self::web_type(
-                        cx,
-                        cx.tcx.type_of(owner).instantiate_identity().skip_norm_wip(),
-                    )
+                    && Self::web_type(cx, cx.declared_type(owner))
             }
             _ => false,
         }
@@ -690,9 +675,6 @@ impl Exemption {
 
     /// Whether `def_id` is serde's, which re-exports `serde_core`'s traits.
     fn is_serde(cx: &LateContext<'_>, def_id: DefId) -> bool {
-        matches!(
-            cx.tcx.crate_name(def_id.krate).as_str(),
-            "serde" | "serde_core"
-        )
+        cx.defined_in(def_id, &["serde", "serde_core"])
     }
 }
