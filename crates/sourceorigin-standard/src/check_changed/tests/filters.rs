@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::super::Error;
 use super::super::filters::{Filters, Quantifier};
-use super::{FILTERS, Filter, paths};
+use super::{FILTERS, Filter, set};
 
 /// The filters with `docs` holding `patterns` instead.
 fn docs(patterns: &str, quantifier: Quantifier) -> Filters<Filter> {
@@ -136,7 +136,7 @@ fn quantifiers_combine_negated_patterns_as_paths_filter_does() {
 fn aliases_include_the_filters_they_name() {
     let filters = Filters::parse(FILTERS, Quantifier::Some).expect("the filters parse");
     assert_eq!(
-        filters.matching(&paths(&["Cargo.lock"])),
+        filters.matching(&set(&["Cargo.lock"])),
         BTreeSet::from([Filter::Workspace, Filter::Crates, Filter::Rust])
     );
 }

@@ -4,7 +4,7 @@ use super::super::filters::Quantifier;
 use super::super::modules::Modules;
 use super::super::workflow::Workflow;
 use super::super::{Drift, Error};
-use super::{AUDIT, CI, FMT_CHECK, Filter, UI_CHECK};
+use super::{AUDIT, CI, FMT_CHECK, Filter, UI_CHECK, set};
 use crate::check_changed::{Ci, Job, Recipe, Run, Trigger};
 
 /// A workflow matching [`CI`].
@@ -56,10 +56,6 @@ jobs:
     needs: [changes, checks, rust, ui, docs]
 ";
 
-fn names(names: &[&str]) -> BTreeSet<String> {
-    names.iter().map(ToString::to_string).collect()
-}
-
 #[test]
 fn a_table_matching_the_workflow_has_no_drift() {
     let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
@@ -90,8 +86,8 @@ fn drift_between_the_table_and_the_workflow_is_named() {
             "      - run: just ui-check --fast && just ui-build\n",
             vec![Drift::Recipes {
                 job: "ui",
-                table: names(&["test-playwright", "ui-check"]),
-                workflow: names(&["test-playwright", "ui-build", "ui-check"]),
+                table: set(&["test-playwright", "ui-check"]),
+                workflow: set(&["test-playwright", "ui-build", "ui-check"]),
             }],
         ),
         (
@@ -119,8 +115,8 @@ fn drift_between_the_table_and_the_workflow_is_named() {
             "    if: needs.changes.outputs.rust == 'true'",
             vec![Drift::Trigger {
                 job: "checks",
-                table: names(&["deny", "rust"]),
-                workflow: names(&["rust"]),
+                table: set(&["deny", "rust"]),
+                workflow: set(&["rust"]),
             }],
         ),
         (
@@ -136,8 +132,8 @@ fn drift_between_the_table_and_the_workflow_is_named() {
             "(steps.filter.outputs.ui == 'true' || steps.filter.outputs.docs == 'true')",
             vec![Drift::Trigger {
                 job: "ui",
-                table: names(&["ui"]),
-                workflow: names(&["docs", "ui"]),
+                table: set(&["ui"]),
+                workflow: set(&["docs", "ui"]),
             }],
         ),
     ];
@@ -212,8 +208,8 @@ fn a_module_recipe_compares_by_its_path() {
     let drift = |workflow: &[&str]| {
         vec![Drift::Recipes {
             job: "web",
-            table: names(&["web test"]),
-            workflow: names(workflow),
+            table: set(&["web test"]),
+            workflow: set(workflow),
         }]
     };
     for (run, drifts) in [
