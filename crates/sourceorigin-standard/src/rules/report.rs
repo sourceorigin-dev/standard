@@ -11,8 +11,7 @@ use super::{Repository, Rule, Violation};
 
 /// What `cargo xtask standard report` prints: each rule's violations and
 /// deviation, and the repository's exceptions, counted over the files the
-/// `budget` rule counts, so the cleanup pass can find the rules that cause
-/// the most friction across repositories.
+/// `budget` rule counts.
 #[derive(Debug, Serialize)]
 pub struct Report {
     /// Each rule, by name.

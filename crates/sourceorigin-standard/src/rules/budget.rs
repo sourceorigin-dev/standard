@@ -384,12 +384,10 @@ impl Repository {
         )
     }
 
-    /// Each Rust file the budget counts, with the name of the crate it
-    /// counts toward: the files each crate's targets reach, and every one
-    /// under its `src/`, which a macro's `mod` or an `include!` may reach
-    /// unseen; every crate of the repository included, the other
-    /// workspaces' too, but for a Dylint library's UI cases, which are test
-    /// fixtures.
+    /// Each Rust file the `budget` rule counts, with the name of the crate it
+    /// counts toward: every file a crate's targets reach or that sits under its
+    /// `src/`, in every workspace of the repository, except a Dylint library's
+    /// UI cases.
     pub(super) fn budgeted_sources(&self) -> impl Iterator<Item = (&str, &Source)> {
         self.workspaces().flat_map(|(metadata, modules)| {
             self.sources.iter().filter_map(move |source| {
