@@ -186,8 +186,6 @@ impl OtherWorkspace {
     }
 }
 
-/// A UI case is told apart by the crate it depends on, which Cargo names
-/// by a string, as the rules module's names are.
 impl Metadata {
     /// Whether `path`, from the workspace's root, is a Dylint library's UI
     /// case: the root of an example of a crate depending on
@@ -246,12 +244,7 @@ pub(super) fn manifest_allows(
     paths.extend(others.iter().map(|other| other.manifest.clone()));
     for metadata in std::iter::once(metadata).chain(others.iter().map(|other| &other.metadata)) {
         for package in &metadata.packages {
-            let path = &package.manifest_path;
-            paths.push(
-                path.strip_prefix(&metadata.workspace_root)
-                    .unwrap_or(path)
-                    .to_owned(),
-            );
+            paths.push(metadata.manifest_of(package).to_owned());
         }
     }
     paths.sort();
@@ -389,13 +382,9 @@ impl Repository {
         let mut counts = BTreeMap::new();
         for (metadata, modules) in workspaces {
             for package in &metadata.packages {
-                let manifest = &package.manifest_path;
                 counts.entry(package.name.clone()).or_insert(Count {
                     count: 0,
-                    home: manifest
-                        .strip_prefix(&metadata.workspace_root)
-                        .unwrap_or(manifest)
-                        .to_owned(),
+                    home: metadata.manifest_of(package).to_owned(),
                 });
             }
             for source in &self.sources {

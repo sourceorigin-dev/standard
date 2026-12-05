@@ -603,7 +603,7 @@ impl Repository {
         };
         let (sources, unparsed) = Source::load_all(root)?;
         let mut unreadable = Unreadable::default();
-        let root_manifest = TomlFile::<RootManifest>::load_root(root, &mut unreadable)?;
+        let root_manifest = TomlFile::<RootManifest>::load(root, manifest::ROOT, &mut unreadable)?;
         let manifests = TomlFile::load_all(&metadata, &mut unreadable)?;
         let budget = Budget::load(root, &mut unreadable)?;
         let other_workspaces =

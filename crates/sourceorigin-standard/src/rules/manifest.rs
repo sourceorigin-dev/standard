@@ -11,7 +11,7 @@ use super::Error;
 use super::config_syntax::Unreadable;
 use super::level::Level;
 use super::toml_file::TomlFile;
-use crate::metadata::Metadata;
+use crate::metadata::{self, Metadata};
 
 /// The root manifest, from the repository's root.
 pub(super) const ROOT: &str = "Cargo.toml";
@@ -110,13 +110,12 @@ pub(super) struct Package {
     pub(super) edition: Option<Spanned<toml::Value>>,
 }
 
-impl TomlFile<RootManifest> {
-    /// The root manifest under `root`, if it parses.
-    pub(super) fn load_root(
-        root: &Path,
-        unreadable: &mut Unreadable,
-    ) -> Result<Option<Self>, Error> {
-        Self::load(root, ROOT, unreadable)
+impl Metadata {
+    /// The manifest of `package`, one of its crates, from the workspace's
+    /// root, or its whole path when it lies outside the root.
+    pub(super) fn manifest_of<'a>(&self, package: &'a metadata::Package) -> &'a Path {
+        let path = &package.manifest_path;
+        path.strip_prefix(&self.workspace_root).unwrap_or(path)
     }
 }
 
@@ -128,8 +127,7 @@ impl TomlFile<Manifest> {
     ) -> Result<Vec<Self>, Error> {
         let mut manifests = Vec::new();
         for package in &metadata.packages {
-            let path = &package.manifest_path;
-            let path = path.strip_prefix(&metadata.workspace_root).unwrap_or(path);
+            let path = metadata.manifest_of(package);
             manifests.extend(Self::load(&metadata.workspace_root, path, unreadable)?);
         }
         Ok(manifests)
