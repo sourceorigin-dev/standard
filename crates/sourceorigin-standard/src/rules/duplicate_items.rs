@@ -7,7 +7,7 @@ use std::path::Path;
 use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 
-use super::walk::{Function, Inspect, Scope, Walk};
+use super::walk::{Found, Function, Inspect, Scope};
 use super::{Finding, Repository};
 
 /// The fewest tokens a body holds for a copy of it to count: below 20,
@@ -147,7 +147,7 @@ impl Bodies<'_, '_> {
 }
 
 impl Inspect for Bodies<'_, '_> {
-    fn function(&mut self, function: Function<'_>, scope: Scope) {
+    fn function(&mut self, function: Function<'_>, scope: Scope, _found: &mut Found<'_>) {
         let (signature, block) = (function.signature, function.body);
         if scope.test {
             return;
@@ -224,7 +224,7 @@ impl Repository {
                 tokens: &tokens,
                 by_shape: &mut by_shape,
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut bodies);
+            self.walk(source, &mut bodies);
         }
         by_shape
             .into_values()
