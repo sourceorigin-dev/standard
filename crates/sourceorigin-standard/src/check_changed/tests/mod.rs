@@ -1,5 +1,5 @@
-//! Fixtures shared by the tests of each flow: a repository's filters and
-//! its CI table.
+//! Fixtures shared by the tests of each flow: a repository's filters, its
+//! CI table, and the sets and scopes the tests compare.
 
 mod changed_paths;
 mod filters;
@@ -9,6 +9,7 @@ mod workflow;
 
 use std::collections::BTreeSet;
 
+use super::change::{Crate, Scope};
 use super::{Ci, Job, Recipe, Run, Trigger};
 
 /// A repository's filters.
@@ -120,6 +121,20 @@ const CI: Ci<Filter> = Ci {
     ignored: &["ci"],
 };
 
-fn paths(paths: &[&str]) -> BTreeSet<String> {
-    paths.iter().map(ToString::to_string).collect()
+/// `strings`, such as paths or names, as a set.
+fn set(strings: &[&str]) -> BTreeSet<String> {
+    strings.iter().map(ToString::to_string).collect()
+}
+
+/// A change reaching the crates `names`, each with whether it has a library.
+fn crates(names: &[(&str, bool)]) -> Scope {
+    Scope::Crates(
+        names
+            .iter()
+            .map(|&(name, library)| Crate {
+                name: name.to_owned(),
+                library,
+            })
+            .collect(),
+    )
 }

@@ -1,4 +1,4 @@
-use super::paths;
+use super::set;
 use crate::testing::Repository;
 use crate::workspace::Workspace;
 
@@ -31,7 +31,7 @@ fn changed_paths_count_every_change_since_the_merge_base() {
         .expect("the paths are listed");
     assert_eq!(
         changed,
-        paths(&[
+        set(&[
             "committed",
             "moved",
             "renamed",
