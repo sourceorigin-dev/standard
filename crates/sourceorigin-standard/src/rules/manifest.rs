@@ -112,7 +112,7 @@ pub(super) struct Package {
 
 impl Metadata {
     /// The manifest of `package`, one of its crates, from the workspace's
-    /// root.
+    /// root, or its whole path when it lies outside the root.
     pub(super) fn manifest_of<'a>(&self, package: &'a metadata::Package) -> &'a Path {
         let path = &package.manifest_path;
         path.strip_prefix(&self.workspace_root).unwrap_or(path)

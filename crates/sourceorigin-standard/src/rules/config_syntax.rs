@@ -248,8 +248,8 @@ impl Unparsed {
         })
     }
 
-    /// The path and line of `place`, a `path:line:column`, or `None` when
-    /// it isn't one.
+    /// The path and line of `place`, a `path:line:column` whose column it
+    /// doesn't read, or `None` when it holds no line number.
     fn place(place: &str) -> Option<(&str, usize)> {
         let mut parts = place.rsplitn(3, ':');
         let (_, line, path) = (parts.next()?, parts.next()?, parts.next()?);
