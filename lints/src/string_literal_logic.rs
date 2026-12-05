@@ -132,7 +132,7 @@ impl StringLiteralLogic {
         .emit(cx, hir_id, span);
     }
 
-    /// Where `expr` is a string that isn't empty, and what it is: a literal,
+    /// Where `expr` is a string, and what it is: a literal that isn't empty,
     /// a `&str` or `String` `const` or `static`, or `Some` of either.
     fn constant(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<(Span, &'static str)> {
         match expr.kind {
