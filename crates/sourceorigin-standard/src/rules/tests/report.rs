@@ -77,7 +77,7 @@ fn the_report_counts_the_exceptions_the_budget_counts() {
             "[package]\nname = \"dylint_testing\"\nedition = \"2024\"\n",
         )
         .write("lints/testing/src/lib.rs", "");
-    std::process::Command::new("cargo")
+    let locked = std::process::Command::new("cargo")
         .args([
             "generate-lockfile",
             "--offline",
@@ -86,7 +86,8 @@ fn the_report_counts_the_exceptions_the_budget_counts() {
         ])
         .current_dir(fixture.0.root())
         .status()
-        .expect("cargo locks the lints' workspace");
+        .expect("cargo runs");
+    assert!(locked.success(), "cargo locks the lints' workspace");
     let report = report(fixture.0.root()).expect("the report is made");
     assert_eq!(
         report.expects,

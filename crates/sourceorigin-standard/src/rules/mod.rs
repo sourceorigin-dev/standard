@@ -790,8 +790,9 @@ pub fn fix(root: &Path) -> Result<Vec<Fix>, Error> {
 }
 
 /// The report of the repository at `root`: each rule's violations and
-/// deviation, and the exceptions the `budget` rule counts. `cargo xtask
-/// standard report` prints it as JSON.
+/// deviation, the `#[expect]`s and marked comments the `budget` rule counts,
+/// and the lints `[workspace.lints]` allows. `cargo xtask standard report`
+/// prints it as JSON.
 ///
 /// # Errors
 ///
