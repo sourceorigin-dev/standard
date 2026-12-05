@@ -24,8 +24,9 @@ three ways:
   `standard_lints`. CI runs them, and a warning fails the build.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, no `Co-authored-by` trailers, a test
-  with each fix, a Dependencies section for a new dependency, and approval
-  for each exception it adds and each frozen file it changes.
+  with each fix, a Dependencies section for a new dependency, approval for
+  each exception it adds and each existing frozen file it changes, and a
+  header comment saying what it changes atop each new frozen file.
 
 A repository has two required checks: `ci`, for the code, and
 `standard / pr-checks`, for the pull request. `standard.toml` at its root

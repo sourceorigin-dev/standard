@@ -301,8 +301,8 @@ on `pull_request_target`, so GitHub takes the workflow and its scripts from
 the default branch, the checks read their settings at the pull request's
 base, and a pull request can't loosen the checks it is checked by. That is
 safe: no step checks out or runs the pull request's code, and the token
-only reads. A public repository runs it only once an Actions event policy
-allows `pull_request_target` for `pr.yml`. Labels
+only reads. In a public repository, its `pull_request_target` runs start
+only once an Actions event policy allows that event for `pr.yml`. Labels
 re-run it, as some checks accept one:
 
 ```yaml

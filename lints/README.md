@@ -9,7 +9,7 @@ and how to challenge the lint when it is wrong.
 | --- | --- |
 | [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests |
 | [`string_literal_logic`](src/string_literal_logic.rs) | comparing or matching a value against a string literal or constant outside parsing, validating, display and tests, unless the value is a URL's or an HTTP header's |
-| [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]`, `#[from]` or named `source` |
+| [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field (`Option`-wrapped included) of a `thiserror` struct or variant that has no source and isn't `#[error(transparent)]` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`, `Arc<dyn Error>`) in a library's public API |
@@ -57,8 +57,9 @@ libraries = [{ git = "https://github.com/sourceorigin-dev/standard", rev = "<com
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dylint_lib, values(any()))"] }
 ```
 
-`just lint` runs them with warnings denied, as `cargo dylint` only warns and
-exits 0 otherwise; it needs `cargo install cargo-dylint dylint-link`:
+A repository's `just lint` runs them with warnings denied, as `cargo dylint`
+only warns and exits 0 otherwise; it needs
+`cargo install cargo-dylint dylint-link`:
 
 ```sh
 DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
