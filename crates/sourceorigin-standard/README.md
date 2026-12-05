@@ -1,7 +1,7 @@
 # sourceorigin-standard
 
-The engineering standard of piqueld, sourceorigin and DirkEngine, as code.
-Every rule below is a check that each repository runs with
+The engineering standard of piqueld, sourceorigin, origin and DirkEngine, as
+code. Every rule below is a check that each repository runs with
 `cargo xtask standard`, so the standard is what the checks enforce, not
 prose that drifts beside the code.
 
@@ -205,12 +205,11 @@ piqueld = 1
   keeps it from fixing what its scope excuses, and two fixes that conflict
   on one file stop it before it changes anything.
 - `cargo xtask standard report` prints [`rules::report`] as JSON: each
-  rule's violations and deviation, deviated or not, with the repository's
-  `#[expect]` attributes by lint, its `// INVARIANT:` and `// EXTERNAL:`
-  lines and the lints
-  `[workspace.lints]` allows. The
-  monthly cleanup pass aggregates them across repositories to find the rules
-  causing the most friction.
+  rule's violations and deviation, deviated or not, with how many
+  `#[expect]` attributes name each lint, how many `// INVARIANT:` and
+  `// EXTERNAL:` lines the repository holds, and the lints
+  `[workspace.lints]` allows. The monthly cleanup pass aggregates them
+  across repositories to find the rules causing the most friction.
 - `cargo xtask standard rules` prints [`rules::describe`], the list above.
 - `cargo xtask standard skills` runs [`rules::sync_skills`], which writes
   the crate's [skills](#skills) into `.agents/skills` and prints each file
@@ -302,8 +301,8 @@ on `pull_request_target`, so GitHub takes the workflow and its scripts from
 the default branch, the checks read their settings at the pull request's
 base, and a pull request can't loosen the checks it is checked by. That is
 safe: no step checks out or runs the pull request's code, and the token
-only reads. From December 2, 2026, a public repository runs it only once
-an Actions event policy allows `pull_request_target` for `pr.yml`. Labels
+only reads. A public repository runs it only once an Actions event policy
+allows `pull_request_target` for `pr.yml`. Labels
 re-run it, as some checks accept one:
 
 ```yaml
@@ -390,9 +389,9 @@ agent can hand work back without running the whole suite or guessing.
   every check (passed, FAILED, skipped or left to CI, with the reason), and
   fails if a check failed.
 
-The repository describes its CI as a typed table: a [`Filter`] enum naming
-the filters, and a [`Ci`] of [`Job`]s, each with the filters that start it
-and the [`Recipe`]s it runs. Loading `.github/filters.yml` fails when it names
+The repository describes its CI as a typed table: an enum implementing
+[`Filter`] that names the filters, and a [`Ci`] of [`Job`]s, each with the
+filters that start it and the [`Recipe`]s it runs. Loading `.github/filters.yml` fails when it names
 a filter the enum doesn't, or misses one it does. [`Ci::check_workflow`],
 called from a unit test, fails when the table and
 `.github/workflows/ci.yml` disagree: a job in neither the table nor its

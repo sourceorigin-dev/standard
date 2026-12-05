@@ -23,7 +23,7 @@ three ways:
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, no `Co-authored-by` trailers, a test
   with each fix, a Dependencies section for a new dependency, and approval
-  for each exception it adds.
+  for each exception it adds and each frozen file it changes.
 
 A repository has two required checks: `ci`, for the code, and
 `standard / pr-checks`, for the pull request. `standard.toml` at its root
