@@ -1,21 +1,27 @@
 //! `recipes-only`: T3 Code and CI run the justfile's recipes rather than
 //! repeating their commands.
 
+use super::shell::Command;
 use super::t3;
 use super::{Finding, Repository};
 use crate::config;
 
 impl Repository {
-    /// Each `t3.json` command that isn't a recipe, each line of a workflow's
-    /// or action's `run:` starting with `cargo` that `cargo-in-ci` doesn't
-    /// list, and each listed line no `run:` holds.
+    /// A finding for each `t3.json` script that doesn't run `just` first,
+    /// each line of a workflow's or action's `run:` with a command that runs
+    /// `cargo` unless `cargo-in-ci` lists the whole line, and each listed
+    /// line no `run:` holds.
     pub(super) fn recipes_only(&self) -> Vec<Finding> {
         let mut findings = Vec::new();
         if let Some(t3) = &self.t3 {
             findings.extend(
                 t3.scripts
                     .iter()
-                    .filter(|script| script.command.split_whitespace().next() != Some("just"))
+                    .filter(|script| {
+                        Command::split(&script.command)
+                            .first()
+                            .is_none_or(|command| command.runs("just").is_none())
+                    })
                     .map(|script| Finding {
                         path: t3::PATH.into(),
                         line: t3.line(script),
@@ -32,7 +38,10 @@ impl Repository {
             let runs = workflow.steps().filter_map(|step| step.get("run"));
             for (line, command) in runs.flat_map(|run| run.lines()) {
                 let command = command.trim();
-                if command.split_whitespace().next() != Some("cargo") {
+                if Command::split(command)
+                    .iter()
+                    .all(|command| command.runs("cargo").is_none())
+                {
                     continue;
                 }
                 match allowed.iter().position(|listed| listed.value == command) {
