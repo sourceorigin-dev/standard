@@ -146,12 +146,31 @@ test('each finding says who may approve it', async () => {
   assert.match(finding.message, /needs the `approved-exception` label, added after the latest push by an approver .*: PiquelChips\)/);
 });
 
-test("an approver's label after the latest push, or report-only mode, allows the exceptions", async () => {
-  const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'PiquelChips' }, created_at: '2026-11-23T10:01:00Z' }];
-  const activity = [Fake.push('2026-11-23T10:00:00Z')];
-  const labels = [{ name: 'approved-exception' }];
-  const waiver = async (pr, settings) => lintExceptions.waiver(pr, Fake.settings(settings));
-  assert.match(await waiver(await Fake.pr({ labels }, { events, activity }), 'approvers = ["PiquelChips"]'), /^PiquelChips added the/);
-  assert.equal(await waiver(await Fake.pr(), 'approvers = ["PiquelChips"]'), undefined);
-  assert.match(await waiver(await Fake.pr(), 'enforce-lint-exceptions = false'), /report-only mode/);
+const pushed = [Fake.push('2026-11-23T10:00:00Z')];
+const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, settings = 'approvers = ["PiquelChips"]' } = {}) =>
+  lintExceptions.waiver(await Fake.pr({ labels }, { events, activity }), Fake.settings(settings));
+
+test("an approver's label after the latest push allows the exceptions, in any case", async () => {
+  assert.equal(
+    await waiver({ events: [Fake.labeled('piquelchips', '2026-11-23T10:01:00Z')] }),
+    'piquelchips added the `approved-exception` label after the latest push',
+  );
+});
+
+test("someone else's label, one before the latest push, or none does not", async () => {
+  for (const options of [
+    { events: [Fake.labeled('an-agent', '2026-11-23T10:01:00Z')] },
+    { events: [Fake.labeled('PiquelChips', '2026-11-23T09:59:00Z')] },
+    {
+      events: [Fake.labeled('PiquelChips', '2026-11-23T10:01:00Z')],
+      activity: [...pushed, Fake.push('2026-11-23T10:02:00Z', { activity_type: 'force_push' })],
+    },
+    { events: [Fake.labeled('PiquelChips', '2026-11-23T10:01:00Z')], labels: [] },
+  ]) {
+    assert.equal(await waiver(options), undefined, JSON.stringify(options));
+  }
+});
+
+test('report-only mode allows the exceptions', async () => {
+  assert.match(await waiver({ labels: [], settings: 'enforce-lint-exceptions = false' }), /report-only mode/);
 });

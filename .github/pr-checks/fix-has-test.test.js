@@ -58,3 +58,8 @@ test('a visual fix passes with an image and fails without one', async () => {
   const [finding] = await findings({ title: 'fix: a', labels, body: 'Looks better.' });
   assert.match(finding.message, /the description has no image/);
 });
+
+test('a fix whose files GitHub lists only in part fails closed, even with a test among them', async () => {
+  const pr = await Fake.pr({ title: 'fix: a', changed_files: 3001 }, { changed: [file('tests/a.rs')] });
+  await assert.rejects(fixHasTest.findings(pr), /GitHub lists 1 of the 3001 files/);
+});
