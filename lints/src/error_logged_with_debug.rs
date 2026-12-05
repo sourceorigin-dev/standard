@@ -7,6 +7,7 @@ use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::{self, Ty};
 use rustc_span::{Span, Symbol, sym};
 
+use crate::code::Code;
 use crate::error::ErrorTrait;
 use crate::report::Report;
 
@@ -111,8 +112,7 @@ impl ErrorLoggedWithDebug {
     /// Whether `def_id` is `core::fmt::rt::Argument::new_debug`, which a
     /// `{:?}` argument of `format_args!` calls.
     fn is_format_debug(cx: &LateContext<'_>, def_id: DefId) -> bool {
-        cx.tcx.crate_name(def_id.krate) == sym::core
-            && cx.tcx.item_name(def_id) == Symbol::intern("new_debug")
+        cx.defined_in(def_id, &["core"]) && cx.tcx.item_name(def_id) == Symbol::intern("new_debug")
     }
 
     /// Whether `span` comes from a `tracing` macro.
@@ -127,10 +127,7 @@ impl ErrorLoggedWithDebug {
     /// Whether `def_id` is `tracing`'s, or `tracing_core`'s, which it
     /// re-exports.
     fn is_tracing(cx: &LateContext<'_>, def_id: DefId) -> bool {
-        matches!(
-            cx.tcx.crate_name(def_id.krate).as_str(),
-            "tracing" | "tracing_core"
-        )
+        cx.defined_in(def_id, &["tracing", "tracing_core"])
     }
 
     /// Whether `ty` is an error, or an `Option` or `Result` of one.

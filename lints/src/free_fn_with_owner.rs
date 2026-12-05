@@ -29,14 +29,7 @@ impl<'tcx> LateLintPass<'tcx> for FreeFnWithOwner {
             && ident.name != sym::main
             && !item.span.from_expansion()
             && !cx.in_tests(item.hir_id())
-            && let Some(&first) = cx
-                .tcx
-                .fn_sig(item.owner_id)
-                .instantiate_identity()
-                .skip_norm_wip()
-                .skip_binder()
-                .inputs()
-                .first()
+            && let Some(&first) = cx.declared_sig(item.owner_id).inputs().first()
             && let Some(owner) = Self::owner(first)
             && !Self::is_extractor(cx, owner)
         {
@@ -63,10 +56,7 @@ impl FreeFnWithOwner {
         .flat_map(|path| lookup_path_str(cx.tcx, PathNS::Type, path))
         .flat_map(|extractor| cx.tcx.all_impls(extractor))
         .any(|implementation| {
-            cx.tcx
-                .type_of(implementation)
-                .instantiate_identity()
-                .skip_norm_wip()
+            cx.declared_type(implementation)
                 .ty_adt_def()
                 .is_some_and(|implementer| implementer.did() == adt.did())
         })

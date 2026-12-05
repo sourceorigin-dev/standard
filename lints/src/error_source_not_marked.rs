@@ -4,6 +4,7 @@ use rustc_hir::{Attribute, FieldDef, HirId, Item, ItemKind, VariantData};
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_span::{Symbol, sym};
 
+use crate::code::Code;
 use crate::error::ErrorTrait;
 use crate::report::Report;
 
@@ -52,12 +53,7 @@ impl<'tcx> LateLintPass<'tcx> for ErrorSourceNotMarked {
                 continue;
             }
             for field in data.fields() {
-                let ty = cx
-                    .tcx
-                    .type_of(field.def_id)
-                    .instantiate_identity()
-                    .skip_norm_wip();
-                if error.is_optional_error(cx, ty) {
+                if error.is_optional_error(cx, cx.declared_type(field.def_id)) {
                     Report::new(
                         ERROR_SOURCE_NOT_MARKED,
                         "this error is not marked as the error's source",
