@@ -86,6 +86,12 @@ class Fake {
     return { activity_type: 'push', repo: 'o/r', ref: 'refs/heads/feature', after: 'head', timestamp, ...overrides };
   }
 
+  /** An issue event of `login` adding the `approved-exception` label at
+   * `created_at`. */
+  static labeled(login, created_at) {
+    return { event: 'labeled', label: { name: 'approved-exception' }, actor: { login }, created_at };
+  }
+
   /** The pull request `Fake.github` describes, as a check receives it. */
   static async pr(pr = {}, options = {}) {
     return PullRequest.load(Fake.github(pr, options));
