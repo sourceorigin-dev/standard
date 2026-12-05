@@ -161,6 +161,7 @@ test("someone else's label, one before the latest push, or none does not", async
   for (const options of [
     { events: [Fake.labeled('an-agent', '2026-11-23T10:01:00Z')] },
     { events: [Fake.labeled('PiquelChips', '2026-11-23T09:59:00Z')] },
+    { events: [Fake.labeled('PiquelChips', '2026-11-23T09:00:00Z'), Fake.labeled('an-agent', '2026-11-23T10:01:00Z')] },
     {
       events: [Fake.labeled('PiquelChips', '2026-11-23T10:01:00Z')],
       activity: [...pushed, Fake.push('2026-11-23T10:02:00Z', { activity_type: 'force_push' })],
