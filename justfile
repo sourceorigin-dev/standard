@@ -63,8 +63,8 @@ unused:
 # dylint-link. Run from `cargo xtask`, RUSTUP_TOOLCHAIN would override the
 # nightly; dylint-link names the library for its toolchain. The UI tests run
 # one at a time: on a cold cache, each would build the Dylint driver at once.
-# The checks of lints/: formatting, Clippy, UI tests and audit, warnings denied.
-# Checks lints/, then runs its Dylint lints on this repository.
+# Checking lints/ means formatting, Clippy with warnings denied, UI tests, audit.
+# Checks lints/, then runs its Dylint lints on this repository, warnings denied.
 lints:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -93,13 +93,13 @@ readme:
     @cargo xtask readme
 
 # Publishing needs the owner's permission, so this stops short of uploading.
-# Packages the crate and builds it from its package, as crates.io would.
+# A publish dry run: packages the crate and builds it from its package.
 package:
     @cargo publish --locked --dry-run --allow-dirty --package sourceorigin-standard
 
 # T3 Code often creates several worktrees at once, and a full-speed build in
 # each saturates the machine. A CARGO_BUILD_JOBS already set wins.
-# Builds the workspace and its tests at low priority on half the cores.
+# Builds the workspace and tests at low priority, on half the cores by default.
 setup-worktree:
     #!/usr/bin/env bash
     set -euo pipefail
