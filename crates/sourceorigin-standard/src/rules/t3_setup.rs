@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use super::cargo_locked::Unlocked;
 use super::justfile::Justfile;
+use super::shell::Command;
 use super::t3;
 use super::{Finding, Repository};
 
@@ -32,7 +32,7 @@ impl Justfile {
         let lines: Vec<String> = found.lines().collect();
         let words: Vec<&str> = lines
             .iter()
-            .flat_map(|line| Unlocked::tokens(line))
+            .flat_map(|line| Command::words(line))
             .map(|(_, word)| word)
             .collect();
         let called: Vec<&'a str> = words
