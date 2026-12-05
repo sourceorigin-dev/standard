@@ -140,8 +140,7 @@ impl Fields<'_> {
                 line,
                 "`#[instrument]` records each argument it doesn't skip, which can hold a secret \
                  its name doesn't show: use `skip_all` (in place of any `skip(…)`), and record \
-                 what the span needs in `fields(…)`"
-                    .to_owned(),
+                 what the span needs in `fields(…)`",
             );
         }
     }

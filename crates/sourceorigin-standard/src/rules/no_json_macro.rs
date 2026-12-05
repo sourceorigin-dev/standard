@@ -18,8 +18,7 @@ impl Inspect for JsonMacros {
         }
         found.push(
             last.ident.span().start().line,
-            "`json!` builds a document no type checks: serialize a struct that describes it"
-                .to_owned(),
+            "`json!` builds a document no type checks: serialize a struct that describes it",
         );
     }
 }

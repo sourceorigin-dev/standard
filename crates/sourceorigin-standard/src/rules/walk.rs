@@ -47,11 +47,11 @@ pub(super) struct Found<'a> {
 
 impl Found<'_> {
     /// Records `message` at `line` of the file, from 1.
-    pub(super) fn push(&mut self, line: usize, message: String) {
+    pub(super) fn push(&mut self, line: usize, message: impl Into<String>) {
         self.findings.push(Finding {
             path: self.path.to_owned(),
             line,
-            message,
+            message: message.into(),
         });
     }
 }
@@ -73,8 +73,8 @@ struct Walk<'a, I> {
 
 impl Repository {
     /// Passes the nodes of `source` to `inspect`, the whole file test code
-    /// when its module tree or its inner attributes make it so, and returns
-    /// the findings `inspect` records.
+    /// when only test code reaches it (see `Modules::is_test`) or its inner
+    /// attributes mark it, and returns the findings `inspect` records.
     pub(super) fn walk(&self, source: &Source, inspect: &mut impl Inspect) -> Vec<Finding> {
         let mut walk = Walk {
             inspect,
