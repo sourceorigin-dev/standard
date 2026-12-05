@@ -149,10 +149,8 @@ impl Unreadable {
         let (path, line) = stderr
             .lines()
             .find_map(|line| {
-                let place = line.split_once("▶ ")?.1.trim();
-                let mut parts = place.rsplitn(3, ':');
-                let (_, line, path) = (parts.next()?, parts.next()?, parts.next()?);
-                Some((path.to_owned(), line.parse().ok()?))
+                let (path, line) = Unparsed::place(line.split_once("▶ ")?.1.trim())?;
+                Some((path.to_owned(), line))
             })
             .unwrap_or_else(|| (JUSTFILE.to_owned(), 1));
         self.record(path.into(), line, message);
@@ -212,10 +210,8 @@ impl Unparsed {
         let arrow = error
             .lines()
             .find_map(|line| {
-                let place = line.trim_start().strip_prefix("--> ")?;
-                let mut parts = place.rsplitn(3, ':');
-                let (_, line, path) = (parts.next()?, parts.next()?, parts.next()?);
-                Some((relative(path), line.parse::<usize>().ok()?))
+                let (path, line) = Self::place(line.trim_start().strip_prefix("--> ")?)?;
+                Some((relative(path), line))
             })
             .filter(|(path, _)| root.join(path).is_file());
         let quoted = error
@@ -250,6 +246,14 @@ impl Unparsed {
                 message.to_owned()
             },
         })
+    }
+
+    /// The path and line of `place`, a `path:line:column`, or `None` when
+    /// it isn't one.
+    fn place(place: &str) -> Option<(&str, usize)> {
+        let mut parts = place.rsplitn(3, ':');
+        let (_, line, path) = (parts.next()?, parts.next()?, parts.next()?);
+        Some((path, line.parse().ok()?))
     }
 
     /// The line, from 1, where `path`, from `root`, fails to parse as TOML,
