@@ -102,8 +102,14 @@ impl<'a> Workspace<'a> {
         args.extend(which);
         args.extend(["-z", "--"]);
         args.extend(pathspecs);
-        let files = self.output("git", &args)?;
-        Ok(files
+        self.git_paths(&args)
+    }
+
+    /// The paths `git` prints from the root with `args`, which hold `-z`
+    /// to separate them with NUL.
+    pub(crate) fn git_paths(self, args: &[&str]) -> Result<BTreeSet<String>, CommandError> {
+        Ok(self
+            .output("git", args)?
             .split('\0')
             .filter(|path| !path.is_empty())
             .map(str::to_owned)
