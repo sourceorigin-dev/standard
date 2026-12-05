@@ -12,7 +12,7 @@ use rustc_hir::attrs::lang_items::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{
-    Arm, BinOpKind, BindingMode, Block, BodyId, Expr, ExprKind, HirId, LetStmt, MatchSource,
+    Arm, BinOpKind, BindingMode, Block, BodyId, Expr, ExprKind, HirId, LetStmt, Lit, MatchSource,
     Mutability, Node, Pat, PatExpr, PatExprKind, PatField, PatKind, QPath,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext};
@@ -136,17 +136,13 @@ impl StringLiteralLogic {
     /// a `&str` or `String` `const` or `static`, or `Some` of either.
     fn constant(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<(Span, &'static str)> {
         match expr.kind {
-            ExprKind::Lit(lit) if matches!(lit.node, LitKind::Str(text, _) if !text.is_empty()) => {
-                Some((expr.span, "a string literal"))
-            }
+            ExprKind::Lit(lit) if Self::is_text(&lit) => Some((expr.span, "a string literal")),
             ExprKind::Path(ref path)
-                if matches!(
+                if Self::is_string_constant(
+                    cx,
                     cx.qpath_res(path, expr.hir_id),
-                    Res::Def(
-                        DefKind::Const { .. } | DefKind::AssocConst { .. } | DefKind::Static { .. },
-                        _
-                    )
-                ) && Self::is_string(cx, cx.typeck_results().expr_ty(expr)) =>
+                    cx.typeck_results().expr_ty(expr),
+                ) =>
             {
                 Some((expr.span, "a string constant"))
             }
@@ -169,16 +165,15 @@ impl StringLiteralLogic {
         pat.walk_short(|pat| {
             if let PatKind::Expr(PatExpr { kind, span, hir_id }) = pat.kind {
                 found = match kind {
-                    PatExprKind::Lit { lit, .. }
-                        if matches!(lit.node, LitKind::Str(text, _) if !text.is_empty()) =>
-                    {
+                    PatExprKind::Lit { lit, .. } if Self::is_text(lit) => {
                         Some((*span, "a string literal"))
                     }
                     PatExprKind::Path(path)
-                        if matches!(
+                        if Self::is_string_constant(
+                            cx,
                             cx.qpath_res(path, *hir_id),
-                            Res::Def(DefKind::Const { .. } | DefKind::AssocConst { .. }, _)
-                        ) && Self::is_string(cx, cx.typeck_results().pat_ty(pat)) =>
+                            cx.typeck_results().pat_ty(pat),
+                        ) =>
                     {
                         Some((*span, "a string constant"))
                     }
@@ -188,6 +183,23 @@ impl StringLiteralLogic {
             found.is_none()
         });
         found
+    }
+
+    /// Whether `lit` is a string literal that isn't empty.
+    fn is_text(lit: &Lit) -> bool {
+        matches!(lit.node, LitKind::Str(text, _) if !text.is_empty())
+    }
+
+    /// Whether `res`, of type `ty`, names a `&str` or `String` `const` or
+    /// `static`.
+    fn is_string_constant(cx: &LateContext<'_>, res: Res, ty: Ty<'_>) -> bool {
+        matches!(
+            res,
+            Res::Def(
+                DefKind::Const { .. } | DefKind::AssocConst { .. } | DefKind::Static { .. },
+                _
+            )
+        ) && Self::is_string(cx, ty)
     }
 
     /// Whether `ty` is `str`, `String`, or a reference to either.
@@ -303,18 +315,26 @@ impl Effect {
         }
     }
 
-    /// `ty` behind references and the value of an `Option` or `Result`,
-    /// with `String` as `str`.
-    fn value_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
-        let ty = ty.peel_refs();
+    /// The value type of `ty` when it is an `Option` or `Result`.
+    fn success_type<'tcx>(cx: &LateContext<'_>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
         match ty.kind() {
             ty::Adt(adt, args)
                 if [sym::Option, sym::Result]
                     .into_iter()
                     .any(|wrapper| cx.tcx.is_diagnostic_item(wrapper, adt.did())) =>
             {
-                Self::value_type(cx, args.type_at(0))
+                Some(args.type_at(0))
             }
+            _ => None,
+        }
+    }
+
+    /// `ty` behind references and the value of an `Option` or `Result`,
+    /// with `String` as `str`.
+    fn value_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
+        let ty = ty.peel_refs();
+        match ty.kind() {
+            _ if let Some(value) = Self::success_type(cx, ty) => Self::value_type(cx, value),
             ty::Adt(adt, _) if is_lang_item_or_ctor(cx, adt.did(), LangItem::String) => {
                 cx.tcx.types.str_
             }
@@ -388,11 +408,7 @@ impl Exemption {
             .skip_norm_wip()
             .skip_binder();
         let output = sig.output();
-        let returns_self = output == owner
-            || matches!(output.kind(), ty::Adt(adt, args)
-                if [sym::Option, sym::Result].into_iter().any(|wrapper| cx.tcx.is_diagnostic_item(wrapper, adt.did()))
-                    && args.type_at(0) == owner);
-        returns_self
+        (output == owner || Effect::success_type(cx, output) == Some(owner))
             && sig
                 .inputs()
                 .iter()
@@ -583,14 +599,9 @@ impl Exemption {
     /// Whether `ty`, behind references and the value of an `Option` or
     /// `Result`, is one of `WEB_TYPES`.
     fn web_type(cx: &LateContext<'_>, ty: Ty<'_>) -> bool {
-        match ty.peel_refs().kind() {
-            ty::Adt(adt, args)
-                if [sym::Option, sym::Result]
-                    .into_iter()
-                    .any(|wrapper| cx.tcx.is_diagnostic_item(wrapper, adt.did())) =>
-            {
-                Self::web_type(cx, args.type_at(0))
-            }
+        let ty = ty.peel_refs();
+        match ty.kind() {
+            _ if let Some(value) = Effect::success_type(cx, ty) => Self::web_type(cx, value),
             ty::Adt(adt, _) => {
                 let web_type = (
                     cx.tcx.crate_name(adt.did().krate),
