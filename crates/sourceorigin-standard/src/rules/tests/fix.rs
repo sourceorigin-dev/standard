@@ -2,23 +2,8 @@ use std::path::{Path, PathBuf};
 
 use super::{Fixture, INHERITS, LINTS};
 use crate::rules::fix::Fix;
-use crate::rules::{Error, Rule, fix};
+use crate::rules::{Error, Rule};
 use crate::testing::Repository;
-
-impl Fixture {
-    /// Makes every fix, and returns what each changed.
-    fn fix(&self) -> Vec<String> {
-        fix(self.0.root())
-            .expect("the fixes are made")
-            .iter()
-            .map(ToString::to_string)
-            .collect()
-    }
-
-    fn read(&self, path: &str) -> String {
-        std::fs::read_to_string(self.0.root().join(path)).expect("the file is read")
-    }
-}
 
 #[test]
 fn fix_makes_every_mechanical_fix_and_says_what_it_changed() {

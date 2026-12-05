@@ -34,25 +34,43 @@ jobs:
 const T3: &str = "{\n  \"scripts\": [\n    { \"name\": \"cargo check\", \"command\": \"cargo check \
                   --workspace\" }\n  ]\n}\n";
 
-#[test]
-fn cargo_commands_that_resolve_dependencies_pass_locked() {
+/// The CI workflow, from the fixture's root.
+const CI: &str = ".github/workflows/ci.yml";
+
+/// A fixture holding [`JUSTFILE`], [`WORKFLOW`] as CI and [`T3`].
+fn commands() -> Fixture {
     let fixture = Fixture::new();
     fixture
         .add_crate("core", INHERITS)
         .write("justfile", JUSTFILE)
-        .write(".github/workflows/ci.yml", WORKFLOW)
-        .write("t3.json", T3)
-        .write("scripts/build.sh", "cargo build\n");
-    let unlocked = |path: &str, line: usize, subcommand: &str| {
-        format!(
-            "{path}:{line}: `cargo {subcommand}` without `--locked`: add it, so the command \
-             never updates Cargo.lock (cargo-locked)"
-        )
-    };
+        .write(CI, WORKFLOW)
+        .write("t3.json", T3);
+    fixture
+}
+
+/// A fixture whose CI workflow is `workflow`.
+fn ci(workflow: &str) -> Fixture {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(CI, workflow);
+    fixture
+}
+
+/// The violation of `cargo {subcommand}` at `line` of `path`.
+fn unlocked(path: &str, line: usize, subcommand: &str) -> String {
+    format!(
+        "{path}:{line}: `cargo {subcommand}` without `--locked`: add it, so the command never \
+         updates Cargo.lock (cargo-locked)"
+    )
+}
+
+#[test]
+fn cargo_commands_that_resolve_dependencies_pass_locked() {
+    let fixture = commands();
+    fixture.write("scripts/build.sh", "cargo build\n");
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
         [
-            unlocked(".github/workflows/ci.yml", 8, "run"),
+            unlocked(CI, 8, "run"),
             unlocked("justfile", 2, "build"),
             unlocked("justfile", 2, "test"),
             unlocked("justfile", 6, "doc"),
@@ -64,18 +82,10 @@ fn cargo_commands_that_resolve_dependencies_pass_locked() {
 
 #[test]
 fn fix_adds_locked_after_the_subcommand_and_nowhere_else() {
-    let fixture = Fixture::new();
-    fixture
-        .add_crate("core", INHERITS)
-        .write("justfile", JUSTFILE)
-        .write(".github/workflows/ci.yml", WORKFLOW)
-        .write("t3.json", T3)
-        .fix_rule(Rule::CargoLocked);
-    let read = |path: &str| {
-        std::fs::read_to_string(fixture.0.root().join(path)).expect("the file is read")
-    };
+    let fixture = commands();
+    fixture.fix_rule(Rule::CargoLocked);
     assert_eq!(
-        read("justfile").lines().collect::<Vec<_>>(),
+        fixture.read("justfile").lines().collect::<Vec<_>>(),
         [
             "build:",
             "    @cargo build --locked --workspace && cargo test --locked",
@@ -91,11 +101,11 @@ fn fix_adds_locked_after_the_subcommand_and_nowhere_else() {
         ]
     );
     assert_eq!(
-        read(".github/workflows/ci.yml"),
+        fixture.read(CI),
         WORKFLOW.replace("cargo run --package", "cargo run --locked --package")
     );
     assert_eq!(
-        read("t3.json"),
+        fixture.read("t3.json"),
         T3.replace("check --workspace", "check --locked --workspace")
     );
     assert_eq!(fixture.violations(Rule::CargoLocked), Vec::<String>::new());
@@ -122,29 +132,18 @@ jobs:
 
 #[test]
 fn only_a_command_word_is_cargo_and_folded_blocks_are_one_command() {
-    let fixture = Fixture::new();
-    fixture
-        .add_crate("core", INHERITS)
-        .write(".github/workflows/ci.yml", SHAPES);
-    let unlocked = |line: usize, subcommand: &str| {
-        format!(
-            ".github/workflows/ci.yml:{line}: `cargo {subcommand}` without `--locked`: add it, \
-             so the command never updates Cargo.lock (cargo-locked)"
-        )
-    };
+    let fixture = ci(SHAPES);
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
         [
-            unlocked(12, "doc"),
-            unlocked(13, "clippy"),
-            unlocked(14, "check")
+            unlocked(CI, 12, "doc"),
+            unlocked(CI, 13, "clippy"),
+            unlocked(CI, 14, "check")
         ]
     );
     fixture.fix_rule(Rule::CargoLocked);
-    let fixed = std::fs::read_to_string(fixture.0.root().join(".github/workflows/ci.yml"))
-        .expect("the workflow is read");
     assert_eq!(
-        fixed,
+        fixture.read(CI),
         SHAPES
             .replace("cargo doc", "cargo doc --locked")
             .replace("clippy --workspace", "clippy --locked --workspace")
@@ -152,70 +151,54 @@ fn only_a_command_word_is_cargo_and_folded_blocks_are_one_command() {
     );
 }
 
-/// The violation of `cargo {subcommand}` at `line` of the CI workflow.
-fn unlocked_in_ci(line: usize, subcommand: &str) -> String {
-    format!(
-        ".github/workflows/ci.yml:{line}: `cargo {subcommand}` without `--locked`: add it, so the \
-         command never updates Cargo.lock (cargo-locked)"
-    )
-}
-
 #[test]
 fn a_command_after_a_shell_keyword_is_one() {
-    let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS).write(
-        ".github/workflows/ci.yml",
+    let fixture = ci(
         "jobs:\n  rust:\n    steps:\n      - run: |\n          if cargo build; then\n            \
          echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
         [
-            unlocked_in_ci(5, "build"),
-            unlocked_in_ci(8, "test"),
-            unlocked_in_ci(9, "check")
+            unlocked(CI, 5, "build"),
+            unlocked(CI, 8, "test"),
+            unlocked(CI, 9, "check")
         ]
     );
 }
 
 #[test]
 fn a_shift_opens_no_heredoc() {
-    let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS).write(
-        ".github/workflows/ci.yml",
+    let fixture = ci(
         "jobs:\n  rust:\n    steps:\n      - run: |\n          echo $((1 << 2))\n          cargo run\n          \
          x=$((1 << n))\n          cargo test\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
-        [unlocked_in_ci(6, "run"), unlocked_in_ci(8, "test")]
+        [unlocked(CI, 6, "run"), unlocked(CI, 8, "test")]
     );
 }
 
 #[test]
 fn a_folded_block_ends_its_command_at_its_last_line() {
-    let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS).write(
-        ".github/workflows/ci.yml",
+    let fixture = ci(
         "jobs:\n  rust:\n    steps:\n      - run: >\n          cargo build\n          --locked\n      \
          - run: cargo check\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
-        [unlocked_in_ci(7, "check")]
+        [unlocked(CI, 7, "check")]
     );
 }
 
 #[test]
 fn a_blank_line_ends_a_folded_blocks_command() {
-    let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS).write(
-        ".github/workflows/ci.yml",
+    let fixture = ci(
         "jobs:\n  rust:\n    steps:\n      - run: >\n          cargo test\n\n          \
          cargo doc --locked\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
-        [unlocked_in_ci(5, "test")]
+        [unlocked(CI, 5, "test")]
     );
 }

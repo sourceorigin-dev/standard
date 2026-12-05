@@ -64,8 +64,7 @@ fn fix_adds_each_required_lint_the_workspace_lacks() {
         fixture.violations(Rule::WorkspaceLints),
         Vec::<String>::new()
     );
-    let manifest =
-        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    let manifest = fixture.read("Cargo.toml");
     assert!(
         manifest
             .contains("\n[workspace.lints.clippy]\nall = { level = \"warn\", priority = -1 }\n"),

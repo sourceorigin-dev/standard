@@ -1,5 +1,5 @@
 use super::{Fixture, INHERITS};
-use crate::rules::{Rule, fix};
+use crate::rules::Rule;
 
 /// `count` test functions, indented by `indent`, each on three lines.
 fn tests(count: usize, indent: &str) -> String {
@@ -102,11 +102,8 @@ fn inline_tests_over_30_percent_of_their_file_move_to_a_file_of_their_own() {
         Vec::<String>::new()
     );
 
-    fix(fixture.0.root()).expect("the fixes are made");
-    let read = |path: &str| {
-        std::fs::read_to_string(fixture.0.root().join("crates/core/src").join(path))
-            .expect("the file is read")
-    };
+    fixture.fix();
+    let read = |path: &str| fixture.read(&format!("crates/core/src/{path}"));
     assert_eq!(
         read("big/mod.rs"),
         "pub fn one() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests;\n"
@@ -140,9 +137,8 @@ fn every_include_a_moved_module_holds_reads_one_directory_up() {
             "crates/core/src/foo.rs",
             &format!("pub fn f() {{}}\n{}", module(20, includes)),
         );
-    fix(fixture.0.root()).expect("the fixes are made");
-    let moved = std::fs::read_to_string(fixture.0.root().join("crates/core/src/foo/tests.rs"))
-        .expect("the tests moved");
+    fixture.fix();
+    let moved = fixture.read("crates/core/src/foo/tests.rs");
     assert!(
         moved.ends_with(
             "const RAW: &str = include_str!(r#\"../data.txt\"#);\nconst SPLIT: &[u8] = \

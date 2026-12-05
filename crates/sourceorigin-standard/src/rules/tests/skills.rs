@@ -3,8 +3,24 @@ use std::path::Path;
 
 use super::{Fixture, INHERITS};
 use crate::rules::skills::{DIR, MARKER, SKILLS};
-use crate::rules::{Rule, fix, sync_skills};
+use crate::rules::{Rule, sync_skills};
 use crate::workspace::Workspace;
+
+impl Fixture {
+    /// Removes the skills [`Fixture::new`] synced.
+    fn without_skills(&self) -> &Self {
+        std::fs::remove_dir_all(self.0.root().join(DIR)).expect("the skills are removed");
+        self
+    }
+
+    /// Makes every fix, and returns those under `.claude/skills`.
+    fn claude_skills_fixes(&self) -> Vec<String> {
+        self.fix()
+            .into_iter()
+            .filter(|fix| fix.contains(".claude/skills"))
+            .collect()
+    }
+}
 
 #[test]
 fn every_file_of_the_skills_directory_is_embedded_and_named_for_its_skill() {
@@ -48,8 +64,7 @@ fn every_file_of_the_skills_directory_is_embedded_and_named_for_its_skill() {
 #[test]
 fn sync_writes_every_skill_with_its_marker_after_the_frontmatter() {
     let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS);
-    std::fs::remove_dir_all(fixture.0.root().join(DIR)).expect("the skills are removed");
+    fixture.add_crate("core", INHERITS).without_skills();
     let missing = fixture.violations(Rule::SkillsSynced);
     assert_eq!(missing.len(), 8, "{missing:#?}");
     assert_eq!(
@@ -61,8 +76,7 @@ fn sync_writes_every_skill_with_its_marker_after_the_frontmatter() {
 
     let written = sync_skills(fixture.0.root()).expect("the skills are synced");
     assert_eq!(written.len(), 8);
-    let standard = std::fs::read_to_string(fixture.0.root().join(DIR).join("standard/SKILL.md"))
-        .expect("the skill is read");
+    let standard = fixture.read(".agents/skills/standard/SKILL.md");
     let (frontmatter, body) = standard
         .split_once(&format!("\n\n{MARKER}\n\n"))
         .expect("a marker");
@@ -75,10 +89,11 @@ fn sync_writes_every_skill_with_its_marker_after_the_frontmatter() {
 fn an_edited_copy_fails_at_its_first_changed_line_and_fix_restores_it_keeping_untracked_files() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS);
-    let docs = fixture.0.root().join(DIR).join("docs/SKILL.md");
-    let edited = std::fs::read_to_string(&docs)
-        .expect("the skill is read")
-        .replacen("# Write the documentation", "# Write docs", 1);
+    let edited = fixture.read(".agents/skills/docs/SKILL.md").replacen(
+        "# Write the documentation",
+        "# Write docs",
+        1,
+    );
     fixture
         .write(".agents/skills/docs/SKILL.md", &edited)
         .write(".agents/skills/docs/notes.md", "mine\n")
@@ -93,12 +108,7 @@ fn an_edited_copy_fails_at_its_first_changed_line_and_fix_restores_it_keeping_un
             ".agents/skills/repo-dev/SKILL.md",
             "---\nname: repo-dev\n---\n",
         );
-    let added = std::process::Command::new("git")
-        .args(["add", ".agents/skills/old"])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("git runs");
-    assert!(added.success(), "git tracks the old skill");
+    fixture.0.git(&["add", ".agents/skills/old"]);
     let sync = "run `cargo xtask standard skills`, and change the skill in \
                 sourceorigin-standard instead (skills-synced)";
     assert_eq!(
@@ -120,7 +130,7 @@ fn an_edited_copy_fails_at_its_first_changed_line_and_fix_restores_it_keeping_un
         ]
     );
 
-    fix(fixture.0.root()).expect("the fixes are made");
+    fixture.fix();
     assert_eq!(fixture.violations(Rule::SkillsSynced).len(), 1);
     let skills = fixture.0.root().join(DIR);
     assert!(!skills.join("old").exists());
@@ -150,21 +160,20 @@ fn a_directory_of_the_repositorys_own_named_for_a_skill_is_reported_and_left_alo
         ]
     );
 
-    fix(fixture.0.root()).expect("the fixes are made");
-    let read = |path: &str| {
-        std::fs::read_to_string(fixture.0.root().join(DIR).join(path)).expect("the file is kept")
-    };
-    assert_eq!(read("docs/SKILL.md"), "---\nname: docs\n---\n\nOurs.\n");
-    assert_eq!(read("docs/book.md"), "ours\n");
+    fixture.fix();
+    assert_eq!(
+        fixture.read(".agents/skills/docs/SKILL.md"),
+        "---\nname: docs\n---\n\nOurs.\n"
+    );
+    assert_eq!(fixture.read(".agents/skills/docs/book.md"), "ours\n");
 }
 
 #[test]
 fn an_old_synced_copy_under_claude_skills_is_deleted_rather_than_moved_but_untracked_files_stay() {
     let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS);
-    std::fs::remove_dir_all(fixture.0.root().join(DIR)).expect("the skills are removed");
-    std::fs::remove_file(fixture.0.root().join(".claude/skills")).ok();
     fixture
+        .add_crate("core", INHERITS)
+        .without_skills()
         .write(
             ".claude/skills/standard/SKILL.md",
             &format!("---\nname: standard\n---\n\n{MARKER}\nOld.\n"),
@@ -173,21 +182,10 @@ fn an_old_synced_copy_under_claude_skills_is_deleted_rather_than_moved_but_untra
             ".claude/skills/mine/SKILL.md",
             "---\nname: mine\n---\nMine.\n",
         );
-    let added = std::process::Command::new("git")
-        .args(["add", ".claude/skills/standard/SKILL.md"])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("git runs");
-    assert!(added.success(), "git tracks the old copy");
+    fixture.0.git(&["add", ".claude/skills/standard/SKILL.md"]);
     fixture.write(".claude/skills/standard/my-notes.md", "Mine.\n");
-    let fixes: Vec<String> = fix(fixture.0.root())
-        .expect("the fixes are made")
-        .iter()
-        .map(ToString::to_string)
-        .filter(|fix| fix.contains(".claude/skills"))
-        .collect();
     assert_eq!(
-        fixes,
+        fixture.claude_skills_fixes(),
         [
             ".claude/skills/mine/SKILL.md: move it to .agents/skills/mine/SKILL.md",
             ".claude/skills/standard/SKILL.md: delete the old copy of the `standard` skill",
@@ -208,31 +206,17 @@ fn an_old_synced_copy_under_claude_skills_is_deleted_rather_than_moved_but_untra
 #[test]
 fn an_old_synced_copy_with_uncommitted_changes_is_reported_and_kept() {
     let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS);
-    std::fs::remove_dir_all(fixture.0.root().join(DIR)).expect("the skills are removed");
-    std::fs::remove_file(fixture.0.root().join(".claude/skills")).ok();
     let old = ".claude/skills/standard/SKILL.md";
-    fixture.write(
+    fixture.add_crate("core", INHERITS).without_skills().write(
         old,
         &format!("---\nname: standard\n---\n\n{MARKER}\nOld.\n"),
     );
-    let added = std::process::Command::new("git")
-        .args(["add", old])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("git runs");
-    assert!(added.success(), "git tracks the old copy");
+    fixture.0.git(&["add", old]);
     fixture.write(
         old,
         &format!("---\nname: standard\n---\n\n{MARKER}\nEdited.\n"),
     );
-    let fixes: Vec<String> = fix(fixture.0.root())
-        .expect("the fixes are made")
-        .iter()
-        .map(ToString::to_string)
-        .filter(|fix| fix.contains(".claude/skills"))
-        .collect();
-    assert_eq!(fixes, Vec::<String>::new());
+    assert_eq!(fixture.claude_skills_fixes(), Vec::<String>::new());
     assert!(
         fixture.0.root().join(old).exists(),
         "the edited copy is kept"
