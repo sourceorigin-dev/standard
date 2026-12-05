@@ -41,21 +41,22 @@ const prBody = {
 
   /** The template's headings that `body` lacks or leaves empty. */
   missing(template, body) {
+    const sections = prBody.sections(body);
     return prBody
       .sections(template)
       .map(({ heading }) => heading)
-      .filter((heading) => !prBody.filled(body, heading));
+      .filter((heading) => !prBody.filled(sections, heading));
   },
 
-  /** Whether `body` has `heading`, in any case, with text under it. */
-  filled(body, heading) {
-    return prBody
-      .sections(body)
-      .some((section) => section.heading.toLowerCase() === heading.toLowerCase() && section.text);
+  /** Whether `sections`, as `sections` reads a body, hold `heading`, in
+   * any case, with text under it. */
+  filled(sections, heading) {
+    return sections.some((section) => section.heading.toLowerCase() === heading.toLowerCase() && section.text);
   },
 
   /** Each heading of `markdown` and the text under it, its subsections'
-   * included, without HTML comments or lines in code fences. */
+   * included, without HTML comments. A line in a code fence is text, never
+   * a heading. */
   sections(markdown) {
     const sections = [];
     let fenced = false;

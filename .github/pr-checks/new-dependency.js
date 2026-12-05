@@ -34,7 +34,7 @@ const newDependency = {
   name: 'new-dependency',
 
   async findings(pr) {
-    if (prBody.filled(pr.body, SECTION)) return [];
+    if (prBody.filled(prBody.sections(pr.body), SECTION)) return [];
     const changed = new Set((await pr.files()).map(({ path }) => path));
     const added = [];
     for (const [path, read] of [
