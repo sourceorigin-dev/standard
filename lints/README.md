@@ -8,10 +8,10 @@ and how to challenge the lint when it is wrong.
 | Lint | Flags |
 | --- | --- |
 | [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum `dylint.toml` lists, outside tests; an entry that names no enum is flagged at the root of the crate it names |
-| [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]` or `#[from]` |
+| [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]`, `#[from]` or named `source` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate defined in the function's own module, which should be its method |
-| [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`) in a library's public API |
+| [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`, `Arc<dyn Error>`) in a library's public API |
 | [`map_err_ignore`](src/map_err_ignore.rs) | a `map_err(\|_\| …)` on a `Result` whose error carries something, outside tests; an error whose type is zero-sized, such as tokio's `Elapsed`, passes; it replaces Clippy's lint of that name |
 
 ## In a repository
@@ -32,7 +32,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dylint_lib, values(any()))
 exits 0 otherwise; it needs `cargo install cargo-dylint dylint-link`:
 
 ```sh
-DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --all-targets
+DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
 ```
 
 An exception names the lint and says why it is wrong there, and compiles
