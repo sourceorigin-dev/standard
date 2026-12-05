@@ -6,8 +6,12 @@
 pub(super) struct Command<'a>(Vec<&'a str>);
 
 impl<'a> Command<'a> {
-    /// The commands of `line`, as [`Command::words`] reads it.
+    /// The commands of `line`, as [`Command::words`] reads it: none when it
+    /// is a comment, starting with `#`.
     pub(super) fn split(line: &'a str) -> Vec<Self> {
+        if line.trim_start().starts_with('#') {
+            return Vec::new();
+        }
         Self::words(line)
             .split(|&(_, word)| word == ";")
             .map(|command| command.iter().map(|&(_, word)| word).collect())

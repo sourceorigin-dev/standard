@@ -55,7 +55,7 @@ fn the_command_word_counts_not_the_first_word() {
             "on: push\njobs:\n  rust:\n    steps:\n      - run: just lint\n      \
              - run: FOO=1 cargo test\n      - run: if cargo build; then echo ok; fi\n      \
              - run: \"! cargo check\"\n      - run: env RUSTFLAGS=-Dwarnings cargo clippy\n      \
-             - run: FOO=1 cargo xtask dist\n",
+             - run: FOO=1 cargo xtask dist\n      - run: |\n          # build; cargo test\n",
         )
         .write("standard.toml", "cargo-in-ci = [\"FOO=1 cargo xtask dist\"]\n");
     let runs_cargo = |line: usize, command: &str| {
