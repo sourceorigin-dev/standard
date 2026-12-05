@@ -80,6 +80,20 @@ impl Fixture {
         self
     }
 
+    /// The text of the file at `path`, from the root.
+    fn read(&self, path: &str) -> String {
+        std::fs::read_to_string(self.0.root().join(path)).expect("the file is read")
+    }
+
+    /// Makes every fix, and returns what each changed.
+    fn fix(&self) -> Vec<String> {
+        super::fix(self.0.root())
+            .expect("the fixes are made")
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
     /// Removes the file at `path`, such as one of [`CONFIG`].
     fn remove(&self, path: &str) -> &Self {
         std::fs::remove_file(self.0.root().join(path)).expect("the file is removed");
