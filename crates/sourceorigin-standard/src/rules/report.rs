@@ -4,23 +4,26 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::comments::{EXTERNAL, INVARIANT};
+use super::comments::{EXTERNAL, INVARIANT, WALL_CLOCK};
 use super::level::Level;
 use super::workspace_lints::LintLevel;
 use super::{Repository, Rule, Violation};
 
 /// What `cargo xtask standard report` prints: each rule's violations and
-/// deviation, and the repository's exceptions, so the cleanup pass can find
-/// the rules that cause the most friction across repositories.
+/// deviation, the `#[expect]`s and marked comments the `budget` rule counts,
+/// and the lints `[workspace.lints]` allows.
 #[derive(Debug, Serialize)]
 pub struct Report {
     /// Each rule, by name.
     pub rules: BTreeMap<&'static str, RuleReport>,
-    /// Each lint `#[expect]` attributes name, with how many name it.
+    /// Each lint an `#[expect]` names in the files the `budget` rule counts,
+    /// with how many name it.
     pub expects: BTreeMap<String, usize>,
-    /// How many `// INVARIANT:` lines the repository holds.
+    /// How many `// INVARIANT:` lines the files the `budget` rule counts hold.
     pub invariants: usize,
-    /// How many `// EXTERNAL:` lines the repository holds.
+    /// How many `// wall-clock:` lines the files the `budget` rule counts hold.
+    pub wall_clocks: usize,
+    /// How many `// EXTERNAL:` lines the files the `budget` rule counts hold.
     pub externals: usize,
     /// The lints `[workspace.lints]` allows, such as
     /// `clippy::module_name_repetitions`.
@@ -71,6 +74,7 @@ impl Report {
             rules,
             expects: BTreeMap::new(),
             invariants: 0,
+            wall_clocks: 0,
             externals: 0,
             workspace_allows: Vec::new(),
         }
@@ -102,8 +106,9 @@ impl Repository {
                 )
             })
             .collect();
+        let sources = || self.budgeted_sources().map(|(_, source)| source);
         let mut expects = BTreeMap::new();
-        for lint in self.sources.iter().flat_map(|source| &source.lints) {
+        for lint in sources().flat_map(|source| &source.lints) {
             if lint.level == Level::Expect {
                 for name in &lint.lints {
                     *expects.entry(name.clone()).or_default() += 1;
@@ -111,8 +116,7 @@ impl Repository {
             }
         }
         let marked = |marker| {
-            self.sources
-                .iter()
+            sources()
                 .flat_map(|source| &source.comments)
                 .map(|comment| comment.lines_marked(marker))
                 .sum()
@@ -127,6 +131,7 @@ impl Repository {
             rules,
             expects,
             invariants: marked(INVARIANT),
+            wall_clocks: marked(WALL_CLOCK),
             externals: marked(EXTERNAL),
             workspace_allows,
         }
