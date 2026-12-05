@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::fix::{Checked, Fix};
+use super::shell::Command;
 use super::t3;
 use super::workflows::Workflow;
 use super::yaml::{Node, Style};
@@ -24,7 +25,7 @@ const LOCKED: [&str; 2] = ["--locked", "--frozen"];
 
 /// A Cargo command without `--locked`: the line its subcommand is on, and
 /// where `--locked` goes in it.
-pub(super) struct Unlocked<'a> {
+struct Unlocked<'a> {
     subcommand: &'a str,
     /// The line, from 1.
     line: usize,
@@ -78,7 +79,7 @@ impl Unlocked<'_> {
                 tokens.clear();
                 continue;
             }
-            for (start, token) in Self::tokens(read) {
+            for (start, token) in Command::words(read) {
                 tokens.push((index + 1, scan.from + start + token.len(), token));
             }
             heredoc = Self::heredoc(read);
@@ -113,93 +114,16 @@ impl Unlocked<'_> {
         Some(&rest[..end]).filter(|delimiter| !delimiter.is_empty())
     }
 
-    /// The words of `line`, each with the byte it starts at, the first
-    /// trimmed of just's `@` and `-`. A `;`, `|` or `&` ends a word and is a
-    /// `;` word of its own. A quoted string is one word, which is no
-    /// command.
-    pub(super) fn tokens(line: &str) -> Vec<(usize, &str)> {
-        let mut words = Vec::new();
-        let mut start = None;
-        let mut quote: Option<char> = None;
-        for (at, c) in line.char_indices().chain([(line.len(), ' ')]) {
-            let separator = quote.is_none() && matches!(c, ';' | '|' | '&');
-            if quote.is_none() && (c.is_whitespace() || separator) {
-                if let Some(from) = start.take() {
-                    words.push((from, &line[from..at]));
-                }
-                if separator {
-                    words.push((at, ";"));
-                }
-                continue;
-            }
-            if start.is_none() {
-                start = Some(at);
-            }
-            match quote {
-                Some(open) if c == open => quote = None,
-                None if matches!(c, '"' | '\'') => quote = Some(c),
-                _ => {}
-            }
-        }
-        words
-            .into_iter()
-            .enumerate()
-            .filter(|(_, (_, word))| !word.starts_with(['"', '\'']))
-            .map(|(index, (at, word))| {
-                let opened = word.trim_start_matches('(');
-                let trimmed = opened
-                    .strip_prefix(['@', '-'])
-                    .filter(|rest| index == 0 && !rest.starts_with('-'))
-                    .unwrap_or(opened);
-                let at = at + word.len() - trimmed.len();
-                (at, trimmed.trim_end_matches([')', ',']))
-            })
-            .filter(|(_, word)| !word.is_empty())
-            .collect()
-    }
-
-    /// Where `command`'s command word is, if it is `cargo`: after any
-    /// `NAME=value` assignments, `env`, `exec`, `time` and `nice -n N`, and
-    /// the shell keywords a command follows, such as `if`, `do` and `!`.
-    fn cargo(command: &[(usize, usize, &str)]) -> Option<usize> {
-        let word = |at: usize| command.get(at).map(|&(_, _, word)| word);
-        let mut at = 0;
-        while let Some(current) = word(at) {
-            let assignment = current.split_once('=').is_some_and(|(name, _)| {
-                name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            });
-            match current {
-                _ if assignment => at += 1,
-                "if" | "then" | "elif" | "else" | "do" | "while" | "until" | "!" | "{" => at += 1,
-                "env" | "exec" | "time" => {
-                    at += 1;
-                    while word(at).is_some_and(|word| word.starts_with('-')) {
-                        at += 1;
-                    }
-                }
-                "nice" => {
-                    at += 1;
-                    match word(at) {
-                        Some("-n") => at += 2,
-                        Some(option) if option.starts_with('-') => at += 1,
-                        _ => {}
-                    }
-                }
-                _ => break,
-            }
-        }
-        word(at)
-            .is_some_and(|word| word == "cargo" || word.ends_with("/cargo"))
-            .then_some(at)
-    }
-
     /// The commands of `tokens` that run a subcommand without `--locked`.
     fn commands<'a>(tokens: &[(usize, usize, &'a str)]) -> Vec<Unlocked<'a>> {
         tokens
             .split(|&(_, _, token)| token == ";")
             .filter_map(|command| {
-                let cargo = Self::cargo(command)?;
+                let cargo = command
+                    .iter()
+                    .map(|&(_, _, word)| word)
+                    .collect::<Command<'_>>()
+                    .runs("cargo")?;
                 let mut rest = command[cargo + 1..]
                     .iter()
                     .skip_while(|(_, _, token)| token.starts_with('+'));

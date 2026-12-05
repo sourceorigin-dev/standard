@@ -45,6 +45,7 @@ mod route_literals;
 mod rustfmt_config;
 mod scheduled_audit;
 mod settings;
+mod shell;
 mod skills;
 mod source;
 mod t3;
@@ -276,10 +277,11 @@ rules! {
     /// `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`,
     /// defaulting to `--workspace`.
     Recipes = "recipes" => recipes,
-    /// Every command of `t3.json` runs `just`, and no line of a workflow's
-    /// or composite action's `run:` starts with `cargo` unless
-    /// `standard.toml`'s `cargo-in-ci` lists it; each listed line is one a
-    /// `run:` holds.
+    /// Every script of `t3.json` runs `just` first. No line of a workflow's
+    /// or composite action's `run:` runs `cargo` in any of its commands,
+    /// even after an assignment, `env`, `nice` or a keyword such as `if` or
+    /// `!`, unless `standard.toml`'s `cargo-in-ci` lists the whole line.
+    /// Each listed line is one a `run:` holds.
     RecipesOnly = "recipes-only" => recipes_only,
     /// A recipe `t3.json` runs on worktree creation that runs Cargo, itself
     /// or through the recipes it runs, sets `CARGO_BUILD_JOBS` to a

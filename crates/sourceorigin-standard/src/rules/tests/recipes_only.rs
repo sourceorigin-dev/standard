@@ -40,3 +40,38 @@ fn t3_and_ci_run_recipes() {
         ]
     );
 }
+
+#[test]
+fn the_command_word_counts_not_the_first_word() {
+    let fixture = Fixture::new();
+    fixture
+        .add_crate("core", INHERITS)
+        .write(
+            "t3.json",
+            "{\n  \"scripts\": [\n    { \"name\": \"Lint\", \"command\": \"FOO=1 just lint\" }\n  ]\n}\n",
+        )
+        .write(
+            ".github/workflows/ci.yml",
+            "on: push\njobs:\n  rust:\n    steps:\n      - run: just lint\n      \
+             - run: FOO=1 cargo test\n      - run: if cargo build; then echo ok; fi\n      \
+             - run: \"! cargo check\"\n      - run: env RUSTFLAGS=-Dwarnings cargo clippy\n      \
+             - run: FOO=1 cargo xtask dist\n",
+        )
+        .write("standard.toml", "cargo-in-ci = [\"FOO=1 cargo xtask dist\"]\n");
+    let runs_cargo = |line: usize, command: &str| {
+        format!(
+            ".github/workflows/ci.yml:{line}: `{command}` runs Cargo rather than a recipe: run \
+             a recipe of the justfile, or list the line in standard.toml's `cargo-in-ci` if \
+             no recipe fits (recipes-only)"
+        )
+    };
+    assert_eq!(
+        fixture.violations(Rule::RecipesOnly),
+        [
+            runs_cargo(6, "FOO=1 cargo test"),
+            runs_cargo(7, "if cargo build; then echo ok; fi"),
+            runs_cargo(8, "! cargo check"),
+            runs_cargo(9, "env RUSTFLAGS=-Dwarnings cargo clippy"),
+        ]
+    );
+}
