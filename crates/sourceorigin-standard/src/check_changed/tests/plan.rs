@@ -1,19 +1,5 @@
-use std::collections::BTreeSet;
-
-use super::super::change::{Crate, Outcome, Scope, Step};
-use super::{CI, DOC_TEST, FMT_CHECK, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, UI_CHECK};
-
-fn crates(names: &[(&str, bool)]) -> Scope {
-    Scope::Crates(
-        names
-            .iter()
-            .map(|&(name, library)| Crate {
-                name: name.to_owned(),
-                library,
-            })
-            .collect::<BTreeSet<_>>(),
-    )
-}
+use super::super::change::{Outcome, Scope, Step};
+use super::{CI, DOC_TEST, FMT_CHECK, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, UI_CHECK, crates};
 
 /// The command and outcome of `recipe` in the job `id`, for a change
 /// reaching `scope`, or starting no job.

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use super::super::change::{Crate, Scope};
-use super::paths;
+use super::super::change::Scope;
+use super::{crates, set};
 use crate::config::Builds;
 use crate::metadata::{Dependency, Metadata, Package, Target, TargetKind};
 
@@ -65,21 +65,9 @@ fn builds() -> [Builds; 1] {
     }]
 }
 
-fn crates(names: &[(&str, bool)]) -> Scope {
-    Scope::Crates(
-        names
-            .iter()
-            .map(|&(name, library)| Crate {
-                name: name.to_owned(),
-                library,
-            })
-            .collect(),
-    )
-}
-
 #[test]
 fn a_change_reaches_its_crates_dependents() {
-    let changed = paths(&["crates/client/src/lib.rs"]);
+    let changed = set(&["crates/client/src/lib.rs"]);
     assert_eq!(
         Scope::new(&piqueld(), &builds(), &changed),
         crates(&[
@@ -94,7 +82,7 @@ fn a_change_reaches_its_crates_dependents() {
 
 #[test]
 fn a_change_reaches_the_crate_building_it() {
-    let changed = paths(&["apps/ui/src/app.rs"]);
+    let changed = set(&["apps/ui/src/app.rs"]);
     assert_eq!(
         Scope::new(&piqueld(), &builds(), &changed),
         crates(&[("ui", true), ("daemon", true)])
@@ -103,7 +91,7 @@ fn a_change_reaches_the_crate_building_it() {
 
 #[test]
 fn a_path_in_no_crate_reaches_the_workspace() {
-    let changed = paths(&["apps/cli/src/main.rs", "Cargo.lock"]);
+    let changed = set(&["apps/cli/src/main.rs", "Cargo.lock"]);
     assert_eq!(
         Scope::new(&piqueld(), &builds(), &changed),
         Scope::Workspace {
@@ -120,15 +108,15 @@ fn a_crate_at_the_root_owns_only_its_targets_entries() {
         package("crates/engine", &[], true),
     ]);
     assert_eq!(
-        Scope::new(&workspace, &[], &paths(&["src/main.rs"])),
+        Scope::new(&workspace, &[], &set(&["src/main.rs"])),
         crates(&[("root", false)])
     );
     assert_eq!(
-        Scope::new(&workspace, &[], &paths(&["crates/engine/src/lib.rs"])),
+        Scope::new(&workspace, &[], &set(&["crates/engine/src/lib.rs"])),
         crates(&[("root", false), ("engine", true)])
     );
     assert_eq!(
-        Scope::new(&workspace, &[], &paths(&["rust-toolchain.toml"])),
+        Scope::new(&workspace, &[], &set(&["rust-toolchain.toml"])),
         Scope::Workspace {
             path: "rust-toolchain.toml".to_owned()
         }
