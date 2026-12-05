@@ -24,6 +24,7 @@ pr-checks:
   - .github/workflows/ci.yml
   - .github/filters.yml
   - justfile
+  - .github/workflows/pr-checks.yml
   - .github/pr-checks/**
 lints:
   - *workspace
