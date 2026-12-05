@@ -5,16 +5,6 @@
 
 use dylint_testing::ui::Test;
 
-/// Every lint of the library, which each test allows but its own.
-const LINTS: &[&str] = &[
-    "wildcard_enum_local",
-    "string_literal_logic",
-    "error_source_not_marked",
-    "error_logged_with_debug",
-    "free_fn_with_owner",
-    "boxed_dyn_error_in_api",
-];
-
 /// The test of `lint` on the example `example`.
 fn ui(lint: &str, example: &str) -> Test {
     let mut test = Test::example(env!("CARGO_PKG_NAME"), example);
@@ -27,9 +17,13 @@ fn ui(lint: &str, example: &str) -> Test {
     test
 }
 
-/// One test per lint, on the example named after it.
+/// Every lint of the library as `LINTS`, and one test per lint, on the
+/// example named after it.
 macro_rules! lints {
     ($($lint:ident),+ $(,)?) => {
+        /// Every lint of the library, which each test allows but its own.
+        const LINTS: &[&str] = &[$(stringify!($lint)),+];
+
         $(
             #[test]
             fn $lint() {
