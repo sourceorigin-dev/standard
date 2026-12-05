@@ -106,7 +106,8 @@ impl<'a> Workspace<'a> {
     }
 
     /// The paths `git` prints from the root with `args`, which hold `-z`
-    /// to separate them with NUL.
+    /// to separate them with NUL, or a [`CommandError`] when git doesn't
+    /// start, fails or prints something other than UTF-8.
     pub(crate) fn git_paths(self, args: &[&str]) -> Result<BTreeSet<String>, CommandError> {
         Ok(self
             .output("git", args)?

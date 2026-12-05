@@ -118,8 +118,9 @@ impl Metadata {
     }
 
     /// The metadata `cargo metadata` prints from the root with `args`
-    /// added, with its errors in plain text even where `CARGO_TERM_COLOR`
-    /// asks for color.
+    /// added. Cargo's diagnostics come without color, even where
+    /// `CARGO_TERM_COLOR` asks for color; output that isn't the JSON
+    /// expected returns [`MetadataError::Parse`].
     fn query(workspace: Workspace<'_>, args: &[&str]) -> Result<Self, MetadataError> {
         let mut command = vec!["metadata", "--locked", "--no-deps", "--format-version", "1"];
         command.extend(args);
