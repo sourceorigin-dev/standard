@@ -71,6 +71,8 @@ LOCKFILE = re.compile(r"(^|/)(Cargo\.lock|flake\.lock|pnpm-lock\.yaml)$")
 def marked_generated(paths, *source):
     """The paths .gitattributes marks linguist-generated, at the commit in
     source (`--source=REV`) or in the checkout."""
+    if not paths:
+        return set()
     attrs = git("check-attr", *source, "-z", "linguist-generated", "--", *paths).split("\0")
     return {attrs[i] for i in range(0, len(attrs) - 2, 3) if attrs[i + 2] in ("set", "true")}
 
