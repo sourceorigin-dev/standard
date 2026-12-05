@@ -1,33 +1,26 @@
 //! `no-json-macro`: the crates `standard.toml` lists build JSON from typed
 //! structs, never `json!`.
 
-use std::path::Path;
-
-use super::walk::{Inspect, Scope, Walk};
+use super::walk::{Found, Inspect, Scope};
 use super::{Finding, Repository};
 use crate::config;
 
-/// The `json!` invocations outside test code in one file.
-struct JsonMacros<'a> {
-    path: &'a Path,
-    findings: Vec<Finding>,
-}
+/// An [`Inspect`] that finds each `json!` outside test code.
+struct JsonMacros;
 
-impl Inspect for JsonMacros<'_> {
-    fn macro_call(&mut self, call: &syn::Macro, scope: Scope) {
+impl Inspect for JsonMacros {
+    fn macro_call(&mut self, call: &syn::Macro, scope: Scope, found: &mut Found<'_>) {
         let Some(last) = call.path.segments.last() else {
             return;
         };
         if scope.test || last.ident != "json" {
             return;
         }
-        self.findings.push(Finding {
-            path: self.path.to_owned(),
-            line: last.ident.span().start().line,
-            message: "`json!` builds a document no type checks: serialize a struct that \
-                      describes it"
+        found.push(
+            last.ident.span().start().line,
+            "`json!` builds a document no type checks: serialize a struct that describes it"
                 .to_owned(),
-        });
+        );
     }
 }
 
@@ -52,15 +45,9 @@ impl Repository {
             let in_listed = self
                 .crate_of(&source.path)
                 .is_some_and(|krate| listed.iter().any(|entry| entry.value == krate));
-            if !in_listed {
-                continue;
+            if in_listed {
+                findings.extend(self.walk(source, &mut JsonMacros));
             }
-            let mut macros = JsonMacros {
-                path: &source.path,
-                findings: Vec::new(),
-            };
-            Walk::file(source, self.modules.is_test(&source.path), &mut macros);
-            findings.extend(macros.findings);
         }
         findings
     }

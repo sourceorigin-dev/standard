@@ -4,23 +4,21 @@ use std::path::Path;
 
 use syn::{Expr, Lit};
 
-use super::walk::{Inspect, Scope, Walk};
+use super::walk::{Found, Inspect, Scope};
 use super::{Finding, Repository};
 use crate::config;
 
 /// The `Router` methods that take a path first.
 const ROUTER_METHODS: [&str; 4] = ["route", "route_service", "nest", "nest_service"];
 
-/// The path literals outside test code that route or redirect in one file.
-struct RouteLiterals<'a> {
-    path: &'a Path,
-    findings: Vec<Finding>,
-}
+/// An [`Inspect`] that finds each path literal outside test code that
+/// routes or redirects.
+struct RouteLiterals;
 
-impl RouteLiterals<'_> {
-    /// Records `argument` as `what`'s path when it is a string literal
-    /// starting with `/`.
-    fn record(&mut self, argument: Option<&Expr>, what: &str) {
+impl RouteLiterals {
+    /// Records `argument` in `found` as `what`'s path when it is a string
+    /// literal starting with `/`.
+    fn record(argument: Option<&Expr>, what: &str, found: &mut Found<'_>) {
         let Some(Expr::Lit(literal)) = argument else {
             return;
         };
@@ -30,28 +28,27 @@ impl RouteLiterals<'_> {
         if !text.value().starts_with('/') {
             return;
         }
-        self.findings.push(Finding {
-            path: self.path.to_owned(),
-            line: text.span().start().line,
-            message: format!(
+        found.push(
+            text.span().start().line,
+            format!(
                 "`{what}` takes the path `{}` as a literal: name it in a module \
                  `route-modules` in {} lists, and use that",
                 text.value(),
                 config::PATH
             ),
-        });
+        );
     }
 }
 
-impl Inspect for RouteLiterals<'_> {
-    fn method_call(&mut self, call: &syn::ExprMethodCall, scope: Scope) {
+impl Inspect for RouteLiterals {
+    fn method_call(&mut self, call: &syn::ExprMethodCall, scope: Scope, found: &mut Found<'_>) {
         let method = call.method.to_string();
         if !scope.test && ROUTER_METHODS.contains(&method.as_str()) {
-            self.record(call.args.first(), &format!(".{method}"));
+            Self::record(call.args.first(), &format!(".{method}"), found);
         }
     }
 
-    fn call(&mut self, call: &syn::ExprCall, scope: Scope) {
+    fn call(&mut self, call: &syn::ExprCall, scope: Scope, found: &mut Found<'_>) {
         let Expr::Path(function) = &*call.func else {
             return;
         };
@@ -60,9 +57,10 @@ impl Inspect for RouteLiterals<'_> {
             return;
         };
         if !scope.test && ty.ident == "Redirect" {
-            self.record(
+            Self::record(
                 call.args.first(),
                 &format!("Redirect::{}", constructor.ident),
+                found,
             );
         }
     }
@@ -108,15 +106,9 @@ impl Repository {
                     *module == entry.value || module.starts_with(&format!("{}::", entry.value))
                 })
             });
-            if owns_routes || source.generated || self.modules.is_example(&source.path) {
-                continue;
+            if !owns_routes && !source.generated && !self.modules.is_example(&source.path) {
+                findings.extend(self.walk(source, &mut RouteLiterals));
             }
-            let mut literals = RouteLiterals {
-                path: &source.path,
-                findings: Vec::new(),
-            };
-            Walk::file(source, self.modules.is_test(&source.path), &mut literals);
-            findings.extend(literals.findings);
         }
         findings
     }

@@ -1,20 +1,16 @@
 //! `inline-limits`: limits, timeouts and sizes are named constants.
 
-use std::path::Path;
-
 use syn::{Expr, ExprCall, Lit};
 
-use super::walk::{Inspect, Scope, Walk};
+use super::walk::{Found, Inspect, Scope};
 use super::{Finding, Repository};
 
-/// The inline `Duration`s of one file.
-struct Durations<'a> {
-    path: &'a Path,
-    findings: Vec<Finding>,
-}
+/// An [`Inspect`] that finds each `Duration::from_*` of literals outside
+/// test code and constants.
+struct Durations;
 
-impl Inspect for Durations<'_> {
-    fn call(&mut self, call: &ExprCall, scope: Scope) {
+impl Inspect for Durations {
+    fn call(&mut self, call: &ExprCall, scope: Scope, found: &mut Found<'_>) {
         if scope.test || scope.constant {
             return;
         }
@@ -36,22 +32,21 @@ impl Inspect for Durations<'_> {
         {
             return;
         }
-        self.findings.push(Finding {
-            path: self.path.to_owned(),
-            line: function
+        found.push(
+            function
                 .path
                 .segments
                 .first()
                 .map_or(1, |segment| segment.ident.span().start().line),
-            message: format!(
+            format!(
                 "`Duration::{constructor}` with a literal is an inline limit: make it a \
                  named `const` with a doc comment"
             ),
-        });
+        );
     }
 }
 
-impl Durations<'_> {
+impl Durations {
     /// Whether `expr` is a number, or arithmetic on numbers.
     fn is_literal(expr: &Expr) -> bool {
         match expr {
@@ -70,15 +65,10 @@ impl Repository {
     /// Each `Duration::from_*` with a literal outside a `const` or
     /// `static` item, a `const fn` and test code.
     pub(super) fn inline_limits(&self) -> Vec<Finding> {
-        let mut findings = Vec::new();
-        for source in self.sources.iter().filter(|source| !source.generated) {
-            let mut durations = Durations {
-                path: &source.path,
-                findings: Vec::new(),
-            };
-            Walk::file(source, self.modules.is_test(&source.path), &mut durations);
-            findings.extend(durations.findings);
-        }
-        findings
+        self.sources
+            .iter()
+            .filter(|source| !source.generated)
+            .flat_map(|source| self.walk(source, &mut Durations))
+            .collect()
     }
 }
