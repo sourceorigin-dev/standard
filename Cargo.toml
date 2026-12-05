@@ -25,8 +25,9 @@ serde_json = "1.0.150"
 # The rules parse Rust files (`full`) and walk them (`visit`); `printing`
 # gives an attribute's span.
 syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
-# Scratch git repositories in tests.
-tempfile = "3.27.0"
+# Scratch git repositories in tests. Its only default feature, `getrandom`,
+# only reseeds the name generator from OS randomness after three collisions.
+tempfile = { version = "3.27.0", default-features = false }
 thiserror = "2.0.18"
 # `standard.toml` and the manifests the rules read.
 toml = { version = "1.2.0", default-features = false, features = ["std", "serde", "parse"] }
