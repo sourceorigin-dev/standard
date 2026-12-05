@@ -381,15 +381,7 @@ impl Config {
                 })
             })
             .collect::<Result<_, _>>()?;
-        let listed = |values: Vec<Spanned<String>>| {
-            values
-                .into_iter()
-                .map(|value| Listed {
-                    line: line_of(text, value.span().start),
-                    value: value.into_inner(),
-                })
-                .collect()
-        };
+        let listed = |values: Vec<Spanned<String>>| values.into_iter().map(listed).collect();
         Ok(Self {
             deviations,
             check_changed: file.check_changed,
