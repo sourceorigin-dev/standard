@@ -42,10 +42,10 @@ Other agents work in parallel worktrees on this machine, and the developer
 uses it too. Before anything destructive, ask what else it touches.
 
 - **Never publish to crates.io** (`cargo publish` without `--dry-run`). A
-  version can't be deleted, only yanked, and three repositories depend on
+  version can't be deleted, only yanked, and four repositories depend on
   it: the owner publishes. `just package` is the dry run.
-- **Never change piqueld, sourceorigin or DirkEngine from here**, even to try
-  the crate out: they move to a new version in their own pull requests.
+- **Never change piqueld, sourceorigin, origin or DirkEngine from here**, even
+  to try the crate out: they move to a new version in their own pull requests.
 - **Processes:** stop only a process you started, by the PID you captured.
   Never kill by name or pattern (`pkill -f`, `killall`): your own agent
   process has the worktree's path in its arguments, and other worktrees run
@@ -125,8 +125,9 @@ iterating.
 
 ## Documentation
 
-The crate's README is its documentation (`#![doc = include_str!(...)]`).
-Documentation changes in the same pull request as the code.
+The crate's README is its documentation (`#![doc = include_str!(...)]`):
+`just doc` builds it with warnings denied, and `just doc-test` compiles its
+example. Documentation changes in the same pull request as the code.
 
 Read a dependency's real source, at the version `Cargo.lock` pins, in
 `~/.cargo/registry/src`, rather than trusting what you remember of its API.
