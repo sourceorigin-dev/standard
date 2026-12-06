@@ -128,6 +128,12 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
   assert.deepEqual(await changes(approvers(['owner', 'bot']), approvers(['bot']), true), loosens);
 });
 
+test('a path that reads differently in TOML than as written needs approval', async () => {
+  const scoped = (path) => `[deviations.wording]\nreason = "r"\npaths = [${path}]\n`;
+  assert.deepEqual(await changes(scoped('"docs/two  words.md"'), scoped('"docs/two words.md"'), true), loosens);
+  assert.deepEqual(await changes(scoped("'gen/\\U0000002A.rs'"), scoped('"gen/\\U0000002A.rs"'), true), loosens);
+});
+
 test('a string that closes on extra quotes hides nothing after it', async () => {
   const base = '[deviations]\nbudget = "generated"\n\n[pr-checks]\nfrozen-files = ["migrations/*.sql"]\n';
   const head =

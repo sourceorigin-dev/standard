@@ -120,7 +120,7 @@ const lintExceptions = {
       const deviation = /^((?:pr-checks\.)?deviations)\.([^.]+)(?:\.(reason|paths|crates))?$/.exec(key);
       if (!deviation) {
         if (/^(pr-checks\.)?deviations(\.|$)/.test(key) || settings.has(key)) return null;
-        settings.set(key, value.replace(/\s+/g, ' '));
+        settings.set(key, Toml.squeeze(value));
         continue;
       }
       const [, table, rule, field = 'everywhere'] = deviation;

@@ -84,7 +84,7 @@ const newDependency = {
         }
       } else if (EXCEPTIONS.includes(table)) {
         const element = sections.get(section) ?? { table, line, fields: [] };
-        element.fields.push(`${key} = ${value.replace(/\s+/g, ' ')}`);
+        element.fields.push(`${key} = ${Toml.squeeze(value)}`);
         sections.set(section, element);
       }
     }

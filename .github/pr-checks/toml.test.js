@@ -37,6 +37,10 @@ test('quoted keys and array table headers read as their names', () => {
   );
 });
 
+test('a single-line string a backslash runs past its line is unread', () => {
+  assert.deepEqual(new Toml('a = "b\\\nc"\nd = 1\n').unread, [1, 2]);
+});
+
 test('strings read whatever their quotes', () => {
   assert.equal(Toml.string('"a\\"b"'), 'a"b');
   assert.equal(Toml.string("'a\\b'"), 'a\\b');

@@ -49,16 +49,18 @@ class Toml {
     return this.entries.filter((entry) => entry.table === name);
   }
 
-  /** The value of a string, or `null` for any other value. */
+  /** The value of a string, or `null` for any other value, and for a
+   * basic string with an escape it doesn't decode as TOML would. */
   static string(value) {
     for (const quote of ['"""', "'''", '"', "'"]) {
       if (value.length >= 2 * quote.length && value.startsWith(quote) && value.endsWith(quote)) {
         const inner = value.slice(quote.length, -quote.length);
-        if (quote !== '"') return inner;
+        if (quote[0] === "'") return inner;
+        if (quote === '"""') return inner.includes('\\') ? null : inner;
         try {
           return JSON.parse(value);
         } catch {
-          return inner;
+          return null;
         }
       }
     }
@@ -82,7 +84,24 @@ class Toml {
       }
     }
     items.push(current);
-    return items.map((item) => item.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    return items.map(Toml.squeeze).filter(Boolean);
+  }
+
+  /** `text` with each run of whitespace outside strings squeezed to one
+   * space, and trimmed; whitespace inside a string stays as written. */
+  static squeeze(text) {
+    let squeezed = '';
+    let space = false;
+    for (const { c, quoted } of Toml.characters(text)) {
+      if (!quoted && !c.trim()) {
+        space = true;
+        continue;
+      }
+      if (space && squeezed) squeezed += ' ';
+      squeezed += c;
+      space = false;
+    }
+    return squeezed;
   }
 
   /** A key or table name, its dotted parts trimmed and unquoted. */
@@ -154,7 +173,7 @@ class Toml {
     for (let i = 0; i < text.length; i += 1) {
       const c = text[i];
       if (quote) {
-        if (c === '\\' && quote[0] === '"' && i + 1 < text.length) {
+        if (c === '\\' && quote[0] === '"' && i + 1 < text.length && !(quote.length === 1 && text[i + 1] === '\n')) {
           yield { c: c + text[i + 1], quoted: true };
           i += 1;
         } else if (text.startsWith(quote, i)) {
