@@ -59,7 +59,8 @@ test('basic strings decode as TOML 1.1 does, and an escape it lacks reads as no 
   for (const [value, text] of [
     ['"\\U0001F600 \\u00e9 \\x41\\e"', '\u{1F600} \u00e9 A\x1b'],
     ['"""\na \\"b\\" \\\n    c"""', 'a "b" c'],
-    ["'''\r\nx\r\ny'''", 'x\ny'],
+    ["'''\r\nx\r\ny'''", 'x\r\ny'],
+    ['"""\\\n\u00a0a"""', '\u00a0a'],
     ['"\\nexample"', '\nexample'],
     ['"""\nexample"""', 'example'],
     ['"\\q"', null],

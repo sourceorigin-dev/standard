@@ -51,13 +51,12 @@ class Toml {
 
   /** The value of a string as TOML 1.1 reads it, or `null` for any other
    * value and for a basic string with an escape TOML doesn't have. A
-   * multi-line string drops the newline right after its opening quotes and
-   * reads CRLF as LF. */
+   * multi-line string drops the newline right after its opening quotes. */
   static string(value) {
     for (const quote of ['"""', "'''", '"', "'"]) {
       if (value.length >= 2 * quote.length && value.startsWith(quote) && value.endsWith(quote)) {
         let inner = value.slice(quote.length, -quote.length);
-        if (quote.length === 3) inner = inner.replace(/\r\n/g, '\n').replace(/^\n/, '');
+        if (quote.length === 3) inner = inner.replace(/^\r?\n/, '');
         return quote[0] === "'" ? inner : Toml.unescape(inner);
       }
     }
@@ -70,12 +69,12 @@ class Toml {
 
   /** A basic string's text with its escapes decoded: the single-character
    * ones, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, and a backslash ending a line,
-   * which drops the whitespace after it. `null` for any other escape or a
+   * which drops the spaces, tabs and newlines after it. `null` for any other escape or a
    * code point that isn't a Unicode scalar value. */
   static unescape(text) {
     let valid = true;
     const decoded = text.replace(
-      /\\(?:([btnfre"\\])|x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|[ \t]*\n\s*|([^]?))/g,
+      /\\(?:([btnfre"\\])|x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|[ \t]*\r?\n[ \t\r\n]*|([^]?))/g,
       (_, single, ...hex) => {
         if (single) return Toml.ESCAPES[single];
         const digits = hex.slice(0, 3).find((code) => code !== undefined);
