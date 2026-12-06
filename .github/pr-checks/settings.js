@@ -1,5 +1,6 @@
 'use strict';
 
+const frozenFiles = require('./frozen-files.js');
 const { Toml } = require('./toml.js');
 
 /** Where the settings live: the `[pr-checks]` table of the repository's
@@ -13,14 +14,33 @@ const PATH = 'standard.toml';
  * through the API; tests build one from text.
  */
 class Settings {
-  /** Each key of `[pr-checks]`, with how its value reads and its default.
-   * Its property is its name in camel case: `issue-prefix`, `issuePrefix`. */
+  /** The ways a setting's value may change without loosening it: each
+   * takes the value before and after a change, and says whether the change
+   * keeps or tightens it. */
+  static ORDER = {
+    same: (was, now) => JSON.stringify(was) === JSON.stringify(now),
+    fewer: (was, now) => now.every((item) => was.includes(item)),
+    more: (was, now) => was.every((item) => now.includes(item)),
+    on: (was, now) => now || !was,
+  };
+
+  /** What each way of reading a value expects, for a value it can't read. */
+  static EXPECTED = {
+    string: 'a string',
+    boolean: 'a boolean',
+    strings: 'an array of strings',
+    globs: 'an array of globs frozen-files can match with',
+  };
+
+  /** Each key of `[pr-checks]`, with how its value reads, its default and
+   * the `ORDER` its value tightens in. Its property is its name in camel
+   * case: `issue-prefix`, `issuePrefix`. */
   static KEYS = {
-    scopes: { read: 'strings', default: [] },
-    'issue-prefix': { read: 'string', default: '#' },
-    approvers: { read: 'strings', default: [] },
-    'enforce-lint-exceptions': { read: 'boolean', default: true },
-    'frozen-files': { read: 'strings', default: [] },
+    scopes: { read: 'strings', default: [], stricter: Settings.ORDER.fewer },
+    'issue-prefix': { read: 'string', default: '#', stricter: Settings.ORDER.same },
+    approvers: { read: 'strings', default: [], stricter: Settings.ORDER.same },
+    'enforce-lint-exceptions': { read: 'boolean', default: true, stricter: Settings.ORDER.on },
+    'frozen-files': { read: 'globs', default: [], stricter: Settings.ORDER.more },
   };
 
   /** Reads `text`, a standard.toml or `null` for none; `known` are the
@@ -50,7 +70,7 @@ class Settings {
         const spec = Settings.KEYS[key];
         if (!spec) fail(`one of ${Object.keys(Settings.KEYS).join(', ')}, or the \`deviations\` table`);
         const read = Settings.read(spec.read, value);
-        if (read === null) fail(spec.read === 'strings' ? 'an array of strings' : `a ${spec.read}`);
+        if (read === null) fail(Settings.EXPECTED[spec.read]);
         this[Settings.property(key)] = read;
       } else if (table === 'pr-checks.deviations') {
         const reason = Toml.string(value);
@@ -67,13 +87,39 @@ class Settings {
     return new Settings(await pr.fileAt(pr.base, PATH), known);
   }
 
-  /** A value as `kind` reads it, or `null` when it isn't one. */
+  /** Whether `next`, these settings after a change, keeps or tightens each
+   * key, defaults counting: fewer `scopes`, more `frozen-files`,
+   * `enforce-lint-exceptions` turned on; `approvers` and `issue-prefix`
+   * unchanged. Deviations don't count. */
+  tightenedBy(next) {
+    return Object.entries(Settings.KEYS).every(([key, { stricter }]) => {
+      const property = Settings.property(key);
+      return stricter(this[property], next[property]);
+    });
+  }
+
+  /** A value as `kind` reads it, or `null` when it isn't one. `globs` are
+   * strings that `frozenFiles.pattern` compiles. */
   static read(kind, value) {
     if (kind === 'string') return Toml.string(value);
+    if (kind === 'globs') {
+      const globs = Settings.read('strings', value);
+      return globs?.every(Settings.compiles) ? globs : null;
+    }
     if (kind === 'boolean') return value === 'true' ? true : value === 'false' ? false : null;
     if (!value.startsWith('[')) return null;
     const items = Toml.items(value).map((item) => Toml.string(item));
     return items.includes(null) ? null : items;
+  }
+
+  /** Whether `glob` compiles as a frozen-files pattern. */
+  static compiles(glob) {
+    try {
+      frozenFiles.pattern(glob);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** A key's property: its name in camel case. */
