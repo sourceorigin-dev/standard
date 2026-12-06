@@ -109,13 +109,13 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
     ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true'],
     ['enforce-lint-exceptions = false\n', ''],
     ['scopes = ["a"]', 'scopes = []'],
-    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = ["migrations/*.sql", "schema.sql"]'],
     ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = []\nenforce-lint-exceptions = true\napprovers = []'],
   ]) {
     assert.deepEqual(await changes(from, to), [], `${from} -> ${to}`);
   }
   for (const [from, to] of [
     ['frozen-files = ["migrations/*.sql"]', 'frozen-files = []'],
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = ["migrations/*.sql", "schema.sql"]'],
     ['scopes = ["a"]', 'scopes = ["a"]\nissue-prefix = "PQD-"'],
     ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = ["a", "b"]\nenforce-lint-exceptions = true'],
     ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true\napprovers = ["an-agent"]'],
@@ -124,6 +124,7 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
   }
   const enforced = STANDARD.replace('enforce-lint-exceptions = false', 'enforce-lint-exceptions = true');
   assert.deepEqual(await changes(enforced, STANDARD, true), loosens);
+  assert.deepEqual(await changes('[deviations.wording]\nreason = "r"\n', '[deviations]\nwording = "r"\n', true), loosens);
   const approvers = (list) => `[pr-checks]\napprovers = ${JSON.stringify(list)}\n`;
   assert.deepEqual(await changes(approvers(['owner', 'bot']), approvers(['bot']), true), loosens);
 });

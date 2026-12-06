@@ -133,7 +133,7 @@ const lintExceptions = {
     const deviations = new Map();
     for (const [rule, fields] of written) {
       if ('everywhere' in fields && Object.keys(fields).length > 1) return null;
-      const scoped = SCOPES.some((list) => fields[list]);
+      const scoped = !('everywhere' in fields);
       deviations.set(rule, scoped ? Object.fromEntries(SCOPES.map((list) => [list, new Set(fields[list] ?? [])])) : null);
     }
     return { settings, deviations };
