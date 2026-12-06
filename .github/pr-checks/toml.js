@@ -49,22 +49,47 @@ class Toml {
     return this.entries.filter((entry) => entry.table === name);
   }
 
-  /** The value of a string, or `null` for any other value, and for a
-   * basic string with an escape it doesn't decode as TOML would. */
+  /** The value of a string as TOML 1.1 reads it, or `null` for any other
+   * value and for a basic string with an escape TOML doesn't have. A
+   * multi-line string drops the newline right after its opening quotes and
+   * reads CRLF as LF. */
   static string(value) {
     for (const quote of ['"""', "'''", '"', "'"]) {
       if (value.length >= 2 * quote.length && value.startsWith(quote) && value.endsWith(quote)) {
-        const inner = value.slice(quote.length, -quote.length);
-        if (quote[0] === "'") return inner;
-        if (quote === '"""') return inner.includes('\\') ? null : inner;
-        try {
-          return JSON.parse(value);
-        } catch {
-          return null;
-        }
+        let inner = value.slice(quote.length, -quote.length);
+        if (quote.length === 3) inner = inner.replace(/\r\n/g, '\n').replace(/^\n/, '');
+        return quote[0] === "'" ? inner : Toml.unescape(inner);
       }
     }
     return null;
+  }
+
+  /** The single-character escapes of a basic string, by the letter after
+   * the backslash. */
+  static ESCAPES = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\x1b', '"': '"', '\\': '\\' };
+
+  /** A basic string's text with its escapes decoded: the single-character
+   * ones, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, and a backslash ending a line,
+   * which drops the whitespace after it. `null` for any other escape or a
+   * code point that isn't a Unicode scalar value. */
+  static unescape(text) {
+    let valid = true;
+    const decoded = text.replace(
+      /\\(?:([btnfre"\\])|x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|[ \t]*\n\s*|([^]?))/g,
+      (_, single, ...hex) => {
+        if (single) return Toml.ESCAPES[single];
+        const digits = hex.slice(0, 3).find((code) => code !== undefined);
+        if (digits === undefined) {
+          if (hex[3] === undefined) return '';
+          valid = false;
+          return '';
+        }
+        const point = parseInt(digits, 16);
+        if (point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) valid = false;
+        return valid ? String.fromCodePoint(point) : '';
+      },
+    );
+    return valid ? decoded : null;
   }
 
   /** The elements of an array, or the `key = value` pairs of an inline

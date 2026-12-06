@@ -54,3 +54,17 @@ test('strings read whatever their quotes', () => {
   assert.equal(Toml.string('"""a\nb"""'), 'a\nb');
   assert.equal(Toml.string('12'), null);
 });
+
+test('basic strings decode as TOML 1.1 does, and an escape it lacks reads as no string', () => {
+  for (const [value, text] of [
+    ['"\\U0001F600 \\u00e9 \\x41\\e"', '\u{1F600} \u00e9 A\x1b'],
+    ['"""\na \\"b\\" \\\n    c"""', 'a "b" c'],
+    ["'''\r\nx\r\ny'''", 'x\ny'],
+    ['"\\nexample"', '\nexample'],
+    ['"""\nexample"""', 'example'],
+    ['"\\q"', null],
+    ['"\\uD800"', null],
+  ]) {
+    assert.equal(Toml.string(value), text, value);
+  }
+});
