@@ -124,6 +124,16 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
   }
   const enforced = STANDARD.replace('enforce-lint-exceptions = false', 'enforce-lint-exceptions = true');
   assert.deepEqual(await changes(enforced, STANDARD, true), loosens);
+  const approvers = (list) => `[pr-checks]\napprovers = ${JSON.stringify(list)}\n`;
+  assert.deepEqual(await changes(approvers(['owner', 'bot']), approvers(['bot']), true), loosens);
+});
+
+test('a string that closes on extra quotes hides nothing after it', async () => {
+  const base = '[deviations]\nbudget = "generated"\n\n[pr-checks]\nfrozen-files = ["migrations/*.sql"]\n';
+  const head =
+    '[pr-checks]\nfrozen-files = ["migrations/*.sql", \'\'\'a\'\'\'\']\n\n' +
+    '[deviations]\nbudget = "generated"\ndoc-length = \'\'\'x\'\'\'\n';
+  assert.deepEqual(await changes(base, head, true), loosens);
 });
 
 test("a manifest's allowed lints are budget.toml's to count, so only its raise needs approval", async () => {

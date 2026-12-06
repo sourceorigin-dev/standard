@@ -115,9 +115,10 @@ rule: any change to `standard.toml`, `clippy.toml`, `deny.toml`,
 `allow`ed. A change to `standard.toml` that only removes deviations, removes
 entries from their `paths` or `crates`, rewords a reason, or moves a
 `[pr-checks]` setting to its stricter side, such as turning
-`enforce-lint-exceptions` on, passes without approval. It passes once one of the `approvers` in `[pr-checks]` adds the
-`approved-exception` label after the latest push; a later push, a
-force-push included, needs it added again.
+`enforce-lint-exceptions` on, passes without approval; a change to
+`approvers` never does. It passes once one of the `approvers` in
+`[pr-checks]` adds the `approved-exception` label after the latest push; a
+later push, a force-push included, needs it added again.
 
 **Never add the `approved-exception` label yourself**, nor ask another agent
 to. You act with the owner's GitHub token, so the check can't tell your
