@@ -46,6 +46,8 @@ paths = ["budget.toml"]
 
 [pr-checks]
 scopes = ["a"]
+enforce-lint-exceptions = false
+frozen-files = ["migrations/*.sql"]
 
 [pr-checks.deviations]
 pr-title = "a bot names its own"
@@ -100,6 +102,28 @@ test('a change to standard.toml that loosens it, or does anything else, needs ap
     await findings([file('standard.toml', 'added')], { head: { 'standard.toml': '' } }),
     ['standard.toml: this adds standard.toml, which sets how the rules apply.'],
   );
+});
+
+test('a [pr-checks] setting moved to its stricter side needs no approval, one moved back or beside it does', async () => {
+  for (const [from, to] of [
+    ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true'],
+    ['enforce-lint-exceptions = false\n', ''],
+    ['scopes = ["a"]', 'scopes = []'],
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = ["migrations/*.sql", "schema.sql"]'],
+    ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = []\nenforce-lint-exceptions = true\napprovers = []'],
+  ]) {
+    assert.deepEqual(await changes(from, to), [], `${from} -> ${to}`);
+  }
+  for (const [from, to] of [
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = []'],
+    ['scopes = ["a"]', 'scopes = ["a"]\nissue-prefix = "PQD-"'],
+    ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = ["a", "b"]\nenforce-lint-exceptions = true'],
+    ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true\napprovers = ["an-agent"]'],
+  ]) {
+    assert.deepEqual(await changes(from, to), loosens, `${from} -> ${to}`);
+  }
+  const enforced = STANDARD.replace('enforce-lint-exceptions = false', 'enforce-lint-exceptions = true');
+  assert.deepEqual(await changes(enforced, STANDARD, true), loosens);
 });
 
 test("a manifest's allowed lints are budget.toml's to count, so only its raise needs approval", async () => {

@@ -113,8 +113,9 @@ The PR checks' `lint-exceptions` check fails a pull request that loosens a
 rule: any change to `standard.toml`, `clippy.toml`, `deny.toml`,
 `dylint.toml` or `.cargo/config.toml`, or a budget that rises, as one does for a lint newly
 `allow`ed. A change to `standard.toml` that only removes deviations, removes
-entries from their `paths` or `crates`, or rewords a reason passes without
-approval. It passes once one of the `approvers` in `[pr-checks]` adds the
+entries from their `paths` or `crates`, rewords a reason, or moves a
+`[pr-checks]` setting to its stricter side, such as turning
+`enforce-lint-exceptions` on, passes without approval. It passes once one of the `approvers` in `[pr-checks]` adds the
 `approved-exception` label after the latest push; a later push, a
 force-push included, needs it added again.
 

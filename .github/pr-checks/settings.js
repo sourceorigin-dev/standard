@@ -13,14 +13,25 @@ const PATH = 'standard.toml';
  * through the API; tests build one from text.
  */
 class Settings {
-  /** Each key of `[pr-checks]`, with how its value reads and its default.
-   * Its property is its name in camel case: `issue-prefix`, `issuePrefix`. */
+  /** The ways a setting's value may change without loosening it: each
+   * takes the value before and after a change, and says whether the change
+   * keeps or tightens it. */
+  static ORDER = {
+    same: (was, now) => JSON.stringify(was) === JSON.stringify(now),
+    fewer: (was, now) => now.every((item) => was.includes(item)),
+    more: (was, now) => was.every((item) => now.includes(item)),
+    on: (was, now) => now || !was,
+  };
+
+  /** Each key of `[pr-checks]`, with how its value reads, its default and
+   * the `ORDER` its value tightens in. Its property is its name in camel
+   * case: `issue-prefix`, `issuePrefix`. */
   static KEYS = {
-    scopes: { read: 'strings', default: [] },
-    'issue-prefix': { read: 'string', default: '#' },
-    approvers: { read: 'strings', default: [] },
-    'enforce-lint-exceptions': { read: 'boolean', default: true },
-    'frozen-files': { read: 'strings', default: [] },
+    scopes: { read: 'strings', default: [], stricter: Settings.ORDER.fewer },
+    'issue-prefix': { read: 'string', default: '#', stricter: Settings.ORDER.same },
+    approvers: { read: 'strings', default: [], stricter: Settings.ORDER.fewer },
+    'enforce-lint-exceptions': { read: 'boolean', default: true, stricter: Settings.ORDER.on },
+    'frozen-files': { read: 'strings', default: [], stricter: Settings.ORDER.more },
   };
 
   /** Reads `text`, a standard.toml or `null` for none; `known` are the
@@ -65,6 +76,17 @@ class Settings {
   /** The settings at the pull request's base commit. */
   static async load(pr, known) {
     return new Settings(await pr.fileAt(pr.base, PATH), known);
+  }
+
+  /** Whether `next`, these settings after a change, keeps or tightens each
+   * key, defaults counting: fewer `scopes` or `approvers`, more
+   * `frozen-files`, `enforce-lint-exceptions` turned on. Deviations don't
+   * count. */
+  tightenedBy(next) {
+    return Object.entries(Settings.KEYS).every(([key, { stricter }]) => {
+      const property = Settings.property(key);
+      return stricter(this[property], next[property]);
+    });
   }
 
   /** A value as `kind` reads it, or `null` when it isn't one. */

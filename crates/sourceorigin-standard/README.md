@@ -278,8 +278,10 @@ check: a deviation in `standard.toml`, or a change to the check here.
   or `.cargo/config.toml`, under its name or the one it is renamed from, and
   a budget of `budget.toml` that rises or appears. A change to
   `standard.toml` that only tightens it needs none: one that removes
-  deviations, removes entries from a deviation's `paths` or `crates`, or
-  rewords a reason, and changes nothing else. As each budget equals
+  deviations, removes entries from a deviation's `paths` or `crates`,
+  rewords a reason, or moves a `[pr-checks]` setting to its stricter side
+  (fewer `scopes` or `approvers`, more `frozen-files`,
+  `enforce-lint-exceptions` turned on), and changes nothing else. As each budget equals
   its count, every new `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
   `// EXTERNAL:` or lint a manifest sets to `allow` shows as one. Approval is the
   `approved-exception` label, added by one of the `approvers` after the
