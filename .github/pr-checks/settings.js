@@ -67,7 +67,7 @@ class Settings {
         );
       }
       if (table === 'pr-checks') {
-        const spec = Settings.KEYS[key];
+        const spec = Object.hasOwn(Settings.KEYS, key) ? Settings.KEYS[key] : undefined;
         if (!spec) fail(`one of ${Object.keys(Settings.KEYS).join(', ')}, or the \`deviations\` table`);
         const read = Settings.read(spec.read, value);
         if (read === null) fail(Settings.EXPECTED[spec.read]);

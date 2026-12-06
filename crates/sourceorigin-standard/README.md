@@ -281,8 +281,8 @@ check: a deviation in `standard.toml`, or a change to the check here.
   deviations, removes entries from a deviation's `paths` or `crates`,
   rewords a reason, or moves a `[pr-checks]` setting to its stricter side
   (fewer `scopes`, more `frozen-files`, `enforce-lint-exceptions` turned
-  on), and changes nothing else; a change to `approvers` always needs
-  approval. As each budget equals its count, every new `#[expect]`,
+  on), and changes nothing else; a change to `approvers` or `issue-prefix`
+  always needs approval. As each budget equals its count, every new `#[expect]`,
   `// INVARIANT:`, `// wall-clock:`,
   `// EXTERNAL:` or lint a manifest sets to `allow` shows as one. Approval is the
   `approved-exception` label, added by one of the `approvers` after the
