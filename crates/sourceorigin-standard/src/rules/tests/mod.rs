@@ -160,7 +160,8 @@ const CONFIG: [(&str, &str); 5] = [
     ),
     (
         "clippy.toml",
-        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n",
+        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n\
+         disallowed-types = [\"std::sync::Mutex\", \"std::sync::RwLock\"]\n",
     ),
     (
         ".github/pull_request_template.md",

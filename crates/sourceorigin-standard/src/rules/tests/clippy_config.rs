@@ -7,7 +7,8 @@ fn tests_may_expect_panic_and_print_but_never_unwrap() {
     fixture.add_crate("core", INHERITS).write(
         "clippy.toml",
         "allow-expect-in-tests = true\nallow-panic-in-tests = false\nallow-dbg-in-tests = true\n\
-         allow-unwrap-in-tests = true\ndoc-valid-idents = [\"DirkEngine\", \"..\"]\n",
+         allow-unwrap-in-tests = true\ndoc-valid-idents = [\"DirkEngine\", \"..\"]\n\
+         disallowed-types = [\"std::sync::Mutex\", \"std::sync::RwLock\"]\n",
     );
     assert_eq!(
         fixture.violations(Rule::ClippyConfig),
@@ -16,6 +17,27 @@ fn tests_may_expect_panic_and_print_but_never_unwrap() {
              `allow-panic-in-tests = true` (clippy-config)",
             "clippy.toml:4: `allow-unwrap-in-tests` lets tests unwrap: remove it, and `expect` \
              what should hold (clippy-config)",
+        ]
+    );
+    fixture.fix_rule(Rule::ClippyConfig);
+    assert_eq!(fixture.violations(Rule::ClippyConfig), Vec::<String>::new());
+}
+
+#[test]
+fn std_locks_are_disallowed_for_parking_lot() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        "clippy.toml",
+        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n\
+         disallowed-types = [{ path = \"std::sync::Mutex\" }, \"std::rc::Rc\"]\n",
+    );
+    assert_eq!(
+        fixture.violations(Rule::ClippyConfig),
+        [
+            "clippy.toml:4: `disallowed-types` doesn't list `std::sync::RwLock`, which poisons and \
+          makes every lock unwrap: add `{ path = \"std::sync::RwLock\", reason = \"it poisons, \
+          so every lock unwraps\", replacement = \"parking_lot::RwLock\" }` to it, and lock with \
+          `parking_lot::RwLock` (clippy-config)"
         ]
     );
     fixture.fix_rule(Rule::ClippyConfig);
