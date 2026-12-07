@@ -133,7 +133,10 @@ The task says to follow `.agents/skills/cleanup/references/agent-brief.md`.
 It names the area, paths, packages, branch prefix, title scope, the pass's
 issue, what the other areas own, and `CARGO_BUILD_JOBS`. Every other task,
 reviews, audit threads, the docs lane and the fixes included, repeats the
-agent brief's rule on subagents and pending work.
+agent brief's rule on subagents and pending work. Every task that opens a
+PR says its description fills every heading of the repository's
+`.github/pull_request_template.md`, with the lines its brief asks for under
+them: the `pr-body` check fails a description that leaves one out.
 
 Start a docs lane the same way, on `docs/cleanup-<YYYY-MM>`. It follows the
 `docs` skill, answers the docs and skills checks of `references/checks.md`,
