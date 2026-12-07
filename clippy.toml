@@ -6,6 +6,7 @@ allow-dbg-in-tests = true
 
 # The engine's name is a word in prose, not code. `..` keeps Clippy's defaults.
 doc-valid-idents = ["DirkEngine", ".."]
+
 disallowed-types = [
     { path = "std::sync::Mutex", reason = "it poisons, so every lock unwraps: lock with `parking_lot::Mutex`" },
     { path = "std::sync::RwLock", reason = "it poisons, so every lock unwraps: lock with `parking_lot::RwLock`" },
