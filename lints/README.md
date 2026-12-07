@@ -7,7 +7,7 @@ and how to challenge the lint when it is wrong.
 
 | Lint | Flags |
 | --- | --- |
-| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests |
+| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests, unless its value is a constant (`false`, `None`, `Columns::NONE`) other than `()` |
 | [`string_literal_logic`](src/string_literal_logic.rs) | comparing or matching a value against a string literal or constant, or an item of an array of them (`["a", "b"].iter().any(…)`), outside parsing, validating, display, tests and test support, unless the value comes from outside the crate: a URL, an HTTP header, the environment, command output or a dependency's struct; parsing into an enum that names one string is flagged too |
 | [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]` or `#[from]` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |

@@ -1,6 +1,6 @@
 //! `wildcard_enum_local`'s cases: a catch-all arm on an enum this crate
-//! defines is flagged; one whose body forwards its binding, one on a foreign
-//! enum, or a match naming every variant, is not.
+//! defines is flagged; one forwarding its binding or valued a constant but
+//! `()`, one on a foreign enum, or a match naming every variant, is not.
 
 use std::io::ErrorKind;
 
@@ -10,24 +10,28 @@ enum Kind {
     Struct { value: u8 },
 }
 
+fn fallback() -> u8 {
+    1
+}
+
 fn wildcard(kind: &Kind) -> u8 {
     match kind {
         Kind::Unit => 0,
-        _ => 1,
+        _ => fallback(),
     }
 }
 
 fn unused_binding(kind: Kind) -> u8 {
     match kind {
         Kind::Tuple(value) => value,
-        _other => 0,
+        _other => fallback(),
     }
 }
 
 fn unused_bound_wildcard(kind: Kind) -> u8 {
     match kind {
         Kind::Unit => 0,
-        _other @ _ => 1,
+        _other @ _ => fallback(),
     }
 }
 
@@ -49,7 +53,7 @@ fn partly_covered(kind: &Kind) -> u8 {
     match kind {
         Kind::Tuple(1) => 1,
         Kind::Struct { .. } => 2,
-        _ => 0,
+        _ => fallback(),
     }
 }
 
@@ -96,7 +100,7 @@ fn from_macro(kind: &Kind) -> bool {
 fn expected(kind: &Kind) -> u8 {
     match kind {
         Kind::Unit => 0,
-        _ => 1,
+        _ => fallback(),
     }
 }
 
@@ -151,4 +155,64 @@ fn named_discard(event: Event) -> u8 {
     }
 }
 
+struct Columns {
+    count: u8,
+}
+
+impl Columns {
+    const NONE: Self = Self { count: 0 };
+}
+
+const NOTHING: u8 = 0;
+
+fn constant_assoc(event: &Event) -> Columns {
+    match event {
+        Event::Start => Columns { count: 1 },
+        _ => Columns::NONE,
+    }
+}
+
+fn constant_item(event: &Event) -> u8 {
+    match event {
+        Event::Start => 1,
+        _ => NOTHING,
+    }
+}
+
+fn constant_literals(event: &Event) -> (bool, i8, &'static str) {
+    match event {
+        Event::Start => (true, 1, "start"),
+        _ => (false, -1, ""),
+    }
+}
+
+fn constant_variants(event: &Event) -> Option<Result<(), u8>> {
+    match event {
+        Event::Start => None,
+        Event::Stop => Some(Ok(())),
+        _ => Some(Err(0)),
+    }
+}
+
+fn constant_unit_variant(event: &Event) -> Option<Kind> {
+    match event {
+        Event::Start => Some(Kind::Tuple(1)),
+        _other => Some(Kind::Unit),
+    }
+}
+
+fn computed(event: &Event) -> Option<Kind> {
+    match event {
+        Event::Start => None,
+        _ => Some(Kind::Tuple(fallback())),
+    }
+}
+
 fn main() {}
+
+fn ignored(kind: &Kind) {
+    match kind {
+        Kind::Unit => println!("unit"),
+        _ => (),
+    }
+}

@@ -7,7 +7,8 @@ use clippy_utils::visitors::{Descend, for_each_expr};
 use clippy_utils::{is_refutable, peel_hir_pat_refs, recurse_or_patterns};
 use rustc_hir::def::{CtorKind, DefKind, Res};
 use rustc_hir::{
-    Arm, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind, PatKind,
+    Arm, Block, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind,
+    PatKind, UnOp,
 };
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::{self, AdtDef, VariantDef};
@@ -98,13 +99,62 @@ impl<'a, 'tcx> EnumMatch<'a, 'tcx> {
         did.is_local() || (!self.adt.is_variant_list_non_exhaustive() && self.cx.in_workspace(did))
     }
 
-    /// The first catch-all arm, unless every arm is one or that arm's body
-    /// uses its binding.
+    /// The first catch-all arm, unless every arm is one, or that arm's body
+    /// uses its binding or is a constant other than `()`, which, as `{}`
+    /// does, ignores the other variants.
     fn catch_all(&self) -> Option<&'tcx Arm<'tcx>> {
         let catch_all = self.arms.iter().find(|arm| Self::is_catch_all(arm))?;
         (self.arms.iter().any(|arm| !Self::is_catch_all(arm))
-            && !self.uses_binding(catch_all.body, catch_all.pat))
+            && !self.uses_binding(catch_all.body, catch_all.pat)
+            && (matches!(catch_all.body.kind, ExprKind::Tup([])) || !self.constant(catch_all.body)))
         .then_some(catch_all)
+    }
+
+    /// Whether `expr` is a constant: a literal (`false`, `-1`), a `const`
+    /// or associated `const` (`Columns::NONE`), a unit variant (`None`), or
+    /// a tuple, array, borrow, block or variant (`Some(0)`, `Ok(())`) of
+    /// constants.
+    fn constant(&self, expr: &Expr<'_>) -> bool {
+        match expr.kind {
+            ExprKind::Lit(_) => true,
+            ExprKind::Path(ref path) => matches!(
+                self.cx.qpath_res(path, expr.hir_id),
+                Res::Def(
+                    DefKind::Const { .. }
+                        | DefKind::AssocConst { .. }
+                        | DefKind::Ctor(_, CtorKind::Const),
+                    _
+                )
+            ),
+            ExprKind::Call(
+                Expr {
+                    kind: ExprKind::Path(path),
+                    hir_id,
+                    ..
+                },
+                values,
+            ) => {
+                matches!(
+                    self.cx.qpath_res(path, *hir_id),
+                    Res::Def(DefKind::Ctor(..), _)
+                ) && values.iter().all(|value| self.constant(value))
+            }
+            ExprKind::Tup(values) | ExprKind::Array(values) => {
+                values.iter().all(|value| self.constant(value))
+            }
+            ExprKind::Unary(UnOp::Neg, inner) | ExprKind::AddrOf(_, _, inner) => {
+                self.constant(inner)
+            }
+            ExprKind::Block(
+                Block {
+                    stmts: [],
+                    expr: Some(tail),
+                    ..
+                },
+                _,
+            ) => self.constant(tail),
+            _ => false,
+        }
     }
 
     /// Whether `pat` binds the value it matches (`other`, `outer @ other @ _`)
