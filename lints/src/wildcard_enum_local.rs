@@ -9,9 +9,9 @@ use rustc_hir::def::{CtorKind, DefKind, Res};
 use rustc_hir::{
     Arm, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind, PatKind,
 };
-use rustc_lint::{LateContext, LateLintPass, LintContext};
+use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::{self, AdtDef, VariantDef};
-use rustc_span::{ExpnKind, FileName};
+use rustc_span::ExpnKind;
 
 use crate::code::Code;
 use crate::report::Report;
@@ -90,24 +90,12 @@ impl<'a, 'tcx> EnumMatch<'a, 'tcx> {
         }
     }
 
-    /// Whether the enum is defined in the crate being linted or in another
-    /// crate of its workspace or path dependency, which Cargo compiles from
-    /// relative paths, unlike registry, git and vendored dependencies and
-    /// `std`. A `#[non_exhaustive]` enum of another crate needs its
-    /// catch-all arm.
+    /// Whether the enum is defined in this workspace (see
+    /// `Code::in_workspace`). A `#[non_exhaustive]` enum of another crate
+    /// needs its catch-all arm.
     fn in_workspace(&self) -> bool {
         let did = self.adt.did();
-        if did.is_local() {
-            return true;
-        }
-        if self.adt.is_variant_list_non_exhaustive() {
-            return false;
-        }
-        let source_map = self.cx.sess().source_map();
-        match source_map.span_to_filename(self.cx.tcx.def_span(did)) {
-            FileName::Real(file) => file.local_path().is_some_and(std::path::Path::is_relative),
-            _ => false,
-        }
+        did.is_local() || (!self.adt.is_variant_list_non_exhaustive() && self.cx.in_workspace(did))
     }
 
     /// The first catch-all arm, unless every arm is one or that arm's body

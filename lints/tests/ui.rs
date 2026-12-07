@@ -64,3 +64,14 @@ fn wildcard_enum_local_tests() {
         .rustc_flags(["--test"])
         .run();
 }
+
+#[test]
+fn string_literal_logic_test_support() {
+    ui("string_literal_logic", "string_literal_logic_test_support")
+        .rustc_flags(
+            ["fake", "testing", "metrics"]
+                .into_iter()
+                .flat_map(|feature| ["--cfg".to_owned(), format!("feature=\"{feature}\"")]),
+        )
+        .run();
+}

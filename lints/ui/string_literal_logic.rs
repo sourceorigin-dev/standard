@@ -1,6 +1,8 @@
 //! `string_literal_logic`'s cases: logic on string literals is flagged;
-//! parsing, validating, display, serde and test code is not, nor are the
-//! values of URLs and HTTP headers.
+//! parsing, validating, display, serde, test and test-support code is not,
+//! unless it parses one name into an enum, nor are values from outside the
+//! crate: URLs, HTTP headers, the environment, command output and a
+//! dependency's structs.
 
 use std::fmt;
 use std::str::FromStr;
@@ -97,10 +99,10 @@ impl FromStr for Mode {
 
 impl From<&str> for Mode {
     fn from(text: &str) -> Self {
-        if text == "fast" {
-            Self::Fast
-        } else {
-            Self::Slow
+        match text {
+            "fast" => Self::Fast,
+            "slow" => Self::Slow,
+            _ => Self::Fast,
         }
     }
 }
@@ -109,6 +111,8 @@ impl Mode {
     fn named(name: &str) -> Option<Self> {
         if name == "fast" {
             Some(Self::Fast)
+        } else if name == "slow" {
+            Some(Self::Slow)
         } else {
             None
         }
@@ -125,6 +129,8 @@ impl TryFrom<&String> for Mode {
     fn try_from(text: &String) -> Result<Self, Self::Error> {
         if text.eq_ignore_ascii_case("fast") {
             Ok(Self::Fast)
+        } else if text.eq_ignore_ascii_case("slow") {
+            Ok(Self::Slow)
         } else {
             text.parse()
         }
@@ -199,8 +205,10 @@ impl Mode {
             .map(|name| {
                 if name == "fast" {
                     Self::Fast
-                } else {
+                } else if name == "slow" {
                     Self::Slow
+                } else {
+                    Self::Fast
                 }
             })
             .collect()
@@ -210,15 +218,18 @@ impl Mode {
         match line {
             "" => Ok(None),
             "fast" => Ok(Some(Self::Fast)),
+            "slow" => Ok(Some(Self::Slow)),
             other => Err(format!("unknown mode {other}")),
         }
     }
 
     fn from_str_lossy(text: &str) -> Self {
-        if text == "fast" {
+        if text.starts_with("fast") {
             Self::Fast
-        } else {
+        } else if text.starts_with("slow") {
             Self::Slow
+        } else {
+            Self::Fast
         }
     }
 }
@@ -665,4 +676,145 @@ fn role_from_cow(value: &HeaderValue) -> bool {
     Some(String::from_utf8_lossy(value.as_bytes()))
         .map(role_cow)
         .is_some_and(|role| role == "admin")
+}
+
+enum Verb {
+    Get,
+    Other,
+}
+
+impl From<&str> for Verb {
+    fn from(text: &str) -> Self {
+        if text == "GET" {
+            Self::Get
+        } else {
+            Self::Other
+        }
+    }
+}
+
+impl FromStr for Verb {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "GET" => Ok(Self::Get),
+            _ => Ok(Self::Other),
+        }
+    }
+}
+
+impl fmt::Display for Verb {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let name = if matches!(self, Self::Get) {
+            "GET"
+        } else {
+            "OTHER"
+        };
+        if name == "GET" {
+            f.write_str("get")
+        } else {
+            f.write_str(name)
+        }
+    }
+}
+
+struct Port;
+
+impl Port {
+    fn in_use(message: &str) -> bool {
+        ["port is already allocated", "address already in use"]
+            .iter()
+            .any(|known| message.contains(known))
+    }
+
+    fn in_use_by_for(message: &str) -> bool {
+        for known in ["port is already allocated", "address already in use"] {
+            if message.contains(known) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn in_use_by_equality(message: &str) -> bool {
+        [FAST, "slow"].iter().any(|known| message == *known)
+    }
+
+    fn in_any_list(message: &str, known: &[&str]) -> bool {
+        known.iter().any(|known| message.contains(known))
+    }
+}
+
+fn from_env() -> bool {
+    std::env::var("CI").is_ok_and(|ci| ci == "true")
+        || std::env::vars().any(|(name, _)| name.starts_with("CARGO_"))
+}
+
+fn env_by_for() -> bool {
+    for (name, value) in std::env::vars() {
+        if name == "RUSTFLAGS" && value.contains("-D") {
+            return true;
+        }
+    }
+    false
+}
+
+fn setting(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+struct Settings;
+
+impl Settings {
+    fn get(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok().filter(|value| !value.is_empty())
+    }
+}
+
+fn from_env_wrapper(settings: &Settings) -> bool {
+    setting("PROFILE").as_deref() == Some("release")
+        || settings.get("MODE").is_some_and(|mode| mode == "fast")
+}
+
+fn not_from_env(mode: &str) -> Option<String> {
+    Some(mode.to_owned())
+}
+
+fn not_a_wrapper() -> bool {
+    not_from_env("fast").as_deref() == Some("fast")
+}
+
+fn from_command(output: &std::process::Output) -> bool {
+    String::from_utf8_lossy(&output.stdout).contains("ready")
+        || std::str::from_utf8(&output.stderr).is_ok_and(|text| text.starts_with("error:"))
+}
+
+fn from_command_lines(output: std::process::Output) -> bool {
+    String::from_utf8(output.stdout)
+        .unwrap_or_default()
+        .lines()
+        .any(|line| line == "ok")
+}
+
+fn shared_session_field(session: &std::sync::Arc<Session>) -> bool {
+    session.role == "admin"
+}
+
+#[cfg(not(feature = "mock"))]
+mod real {
+    fn reference(image: &str) -> bool {
+        image.contains("@sha256:")
+    }
+}
+
+fn run(program: &str) -> String {
+    let output = std::process::Command::new(program)
+        .output()
+        .unwrap_or_else(|_| unreachable!());
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn from_command_wrapper() -> bool {
+    run("git").lines().any(|line| line.starts_with("worktree "))
 }

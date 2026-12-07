@@ -8,13 +8,21 @@ and how to challenge the lint when it is wrong.
 | Lint | Flags |
 | --- | --- |
 | [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests |
-| [`string_literal_logic`](src/string_literal_logic.rs) | comparing or matching a value against a string literal or constant outside parsing, validating, display and tests, unless the value is a URL's or an HTTP header's |
+| [`string_literal_logic`](src/string_literal_logic.rs) | comparing or matching a value against a string literal or constant, or an item of an array of them (`["a", "b"].iter().any(…)`), outside parsing, validating, display, tests and test support, unless the value comes from outside the crate: a URL, an HTTP header, the environment, command output or a dependency's struct; parsing into an enum that names one string is flagged too |
 | [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]` or `#[from]` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`) in a library's public API |
 
 ## Fixing `string_literal_logic`
+
+Values from outside the crate aren't flagged, since it doesn't choose their
+text: URLs and HTTP headers, the environment (`std::env::var`, `vars`,
+`args`), command output (`std::process::Output`'s `stdout` and `stderr`),
+what a function of the crate returns when it reads either, and the fields
+of a dependency's structs, such as a Docker client's models. Nor is test-support
+code, which a `#[cfg]` naming `test` or a feature named for tests (`fake`,
+`mock`, `test-support`) compiles in.
 
 Take the first that applies, at each place it flags:
 
@@ -39,9 +47,9 @@ Take the first that applies, at each place it flags:
    #[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]
    ```
 
-An enum of one name and a catch-all (`Get | Other`), whose `From<&str>`
-holds the comparison the lint flagged, is not a fix: it moves the comparison
-and adds code.
+An enum of one name and a catch-all (`Get | Other`) is not a fix: it moves
+the comparison and adds code. The lint flags it in its `From<&str>`,
+`FromStr` or other parsing code, which names one string.
 
 ## In a repository
 

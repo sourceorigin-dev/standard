@@ -64,10 +64,10 @@ rule is for:
   name. A rename or reshape that makes the behaviour obvious without the
   comment is the fix, not a workaround;
 - `let _ =`, a dummy use or a rename only to silence a lint;
-- for `string_literal_logic`, an enum of one name and a catch-all whose
-  `From<&str>` holds the flagged comparison. Use a type that exists, model
-  the domain's whole closed set, or ask for an exception for free text, as
-  the lint's help and sourceorigin-standard's `lints/README.md` say;
+- for `string_literal_logic`, a one-use type whose `From<&str>` or
+  `TryFrom<&str>` holds the flagged comparison. Use a type that exists,
+  model the domain's whole closed set, or ask for an exception for free
+  text, as the lint's help and sourceorigin-standard's `lints/README.md` say;
 - an `#[expect]`, a workspace `allow` or a raised budget in `budget.toml`
   without asking.
 
