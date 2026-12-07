@@ -117,6 +117,28 @@ permission to add it, naming each exception and why, and add it only once
 they grant it. Wait for CI with `watch_pull_request`, then
 unwatch.
 
+### Undo what an older version forced
+
+A loosened or removed rule or lint leaves behind the code it forced. Each
+pull request that made one lists that code in a `## Consumers can undo`
+section. Collect the sections of every pull request merged between the
+consumer's current pin, its crate version or its lints `rev`, whichever is
+older, and the new one, from this repository:
+
+```sh
+git log --format=%s <old>..<new> | grep -o '(#[0-9]*)$' | tr -d '(#)' |
+  xargs -I{} gh pr view {} --json number,body \
+    --jq 'select(.body | test("## Consumers can undo")) | "#\(.number)\n\(.body)"'
+```
+
+1. **Exceptions:** remove those the sections name, along with every one
+   `just standard`, `unfulfilled_lint_expectations` or an unknown lint now
+   flags, and lower `budget.toml` with `--fix`. These go in the bump's pull
+   request, whose CI fails without them.
+2. **Shapes:** revert each listed shape where the result is simpler, in pull
+   requests of their own, separate from the bump and kept small: one shape
+   or one area each. List them in the report.
+
 ## 3. Report
 
 One row per consumer:

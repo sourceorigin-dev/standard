@@ -169,3 +169,17 @@ A new Dylint lint ships at `Allow` for one release, report-only, and the
 next release raises it to `Warn`. A change that makes a lint flag code it
 didn't before lists each repository's new findings in its pull request.
 `lints/README.md`, "A new lint, or a stricter one", says how.
+
+### Loosen or remove a rule or lint
+
+Each repository keeps the code an older version forced on it. A pull request
+that loosens or removes a rule or lint says what they can undo, in a
+`## Consumers can undo` section of its description:
+
+- the shapes a repository may now revert, such as "exhaustive listings that
+  replaced `_ => <constant>`";
+- the exceptions it must remove: deviations and `#[expect]`s that no longer
+  excuse anything, and every `expect(<lint>)` of a removed lint.
+
+The `propagate` skill collects these sections when it moves a repository to
+the new version.
