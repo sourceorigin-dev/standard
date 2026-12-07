@@ -36,6 +36,23 @@ propose. Fix what you can without changing behaviour; report the rest.
    logged more than once? Does each `expect` message say what held?
 9. **Validation.** Which functions take a raw `String`, `&str` or number for
    something a validated type exists for, or re-check a validated value?
+   Which production code compares a string with a literal or a constant,
+   in `==`, a `match` arm or `["a", "b"].contains(…)`? Take the first that
+   applies:
+   - A type already exists for the value, such as `http::Method`, a
+     dependency's enum or `std::io::ErrorKind`. Convert to it where the
+     value enters.
+   - The domain is a closed set the crate owns. Make it an enum parsed
+     where the value enters, and derive its strings rather than writing
+     `as_str` and `parse` by hand: `clap::ValueEnum` for CLI values,
+     otherwise `strum`'s `EnumString`, `Display` and `AsRefStr`, or serde's
+     `rename_all`.
+   - The text is free text, such as a log line, a message, a file name or
+     an environment value passed through. The comparison is the honest
+     code: leave it.
+
+   An enum of one name and a catch-all (`Get | Other`) is not a fix: it
+   moves the comparison and adds code.
 10. **Surfaces.** Which features are missing from a surface `AGENTS.md`
     lists, or lack their reverse (delete, disable, resume) or a way to see
     them? Which surface lists are still kept by hand?

@@ -8,7 +8,6 @@ use dylint_testing::ui::Test;
 /// Every lint of the library, which each test allows but its own.
 const LINTS: &[&str] = &[
     "wildcard_enum_local",
-    "string_literal_logic",
     "error_source_not_marked",
     "error_logged_with_debug",
     "free_fn_with_owner",
@@ -43,7 +42,6 @@ macro_rules! lints {
 
 lints!(
     wildcard_enum_local,
-    string_literal_logic,
     error_source_not_marked,
     error_logged_with_debug,
     free_fn_with_owner,
@@ -66,17 +64,6 @@ fn error_logged_with_debug_configured() {
 fn wildcard_enum_local_tests() {
     ui("wildcard_enum_local", "wildcard_enum_local_tests")
         .rustc_flags(["--test"])
-        .run();
-}
-
-#[test]
-fn string_literal_logic_test_support() {
-    ui("string_literal_logic", "string_literal_logic_test_support")
-        .rustc_flags(
-            ["fake", "testing", "latest-api"]
-                .into_iter()
-                .flat_map(|feature| ["--cfg".to_owned(), format!("feature=\"{feature}\"")]),
-        )
         .run();
 }
 

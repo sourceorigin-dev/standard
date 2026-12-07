@@ -173,13 +173,6 @@ impl Workflow {
     /// through `modules`, such as `lint` in `just lint`, `docs` in
     /// `nix develop --command just docs` or `web test` in `just web test`,
     /// each with the `changes` outputs the `if:` beside its `run:` reads.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "reads ci.yml's `run` steps and their `just` commands, which the YAML holds as text"
-        )
-    )]
     fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeMap<String, BTreeSet<String>>) {
         match node {
             Yaml::Hash(entries) => {
