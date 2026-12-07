@@ -1,0 +1,12 @@
+warning: this function's body holds 101 lines of code, over 100
+  --> $DIR/too_many_lines_tests.rs:5:1
+   |
+LL | fn production() {
+   | ^^^^^^^^^^^^^^^
+   |
+   = help: split it where it does more than one thing, each part a function named for what it does; a body that is only a `match` passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(too_many_lines, reason = "..."))]`, or change the lint in sourceorigin-standard
+   = note: `#[warn(too_many_lines)]` on by default
+
+warning: 1 warning emitted
+

@@ -21,7 +21,10 @@ A repository adopts the standard in six steps:
    sources.
 3. `[workspace.lints]` sets every lint the standard requires to `warn`, and
    `just lint` passes `-D warnings`; a lint outside that set may be `allow`
-   there, in one reviewed place.
+   there, in one reviewed place. Each Clippy lint the standard replaces with
+   one of its [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
+   as Clippy's can't be configured to match, is `allow` there, and counts
+   against no budget.
 4. It commits `standard.toml` when it needs settings or deviations, and
    `budget.toml`, under `CODEOWNERS`, when it has `#[expect]` attributes,
    `// INVARIANT:`, `// wall-clock:` or `// EXTERNAL:` comments.
@@ -36,11 +39,11 @@ A repository adopts the standard in six steps:
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
-- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, and every other lint to `warn` or `allow`.
+- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, each Clippy lint it replaces with a check of its own to `allow` (`too_many_lines`, which the Dylint lint of that name replaces), and every other lint to `warn` or `allow`.
 - `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, `deny.toml`, `rustfmt.toml`, `clippy.toml`, `rust-toolchain.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.
 - `unsafe-modules`: `#[expect(unsafe_code, …)]` sits only inside the modules `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or `build_script_build` (a target's root module is its crate's name), and every listed module holds one.
-- `budget`: Each crate's `#[expect]` lints (each lint an `#[expect]` names, inner, outer, through `cfg_attr` or in a `macro_rules!` body) number exactly what `budget.toml`'s `[expect]` table gives it, and its lines starting `// INVARIANT:` exactly what `[invariant]` does, those starting `// wall-clock:` what `[wall-clock]` does and those starting `// EXTERNAL:` what `[external]` does, in the files its targets reach; each manifest's lints set to `allow` number what `[allow]` gives its path. Zero for one a table doesn't list. The crates of other workspaces in the repository count too, but not a Dylint library's UI cases, which are test fixtures.
+- `budget`: Each crate's `#[expect]` lints (each lint an `#[expect]` names, inner, outer, through `cfg_attr` or in a `macro_rules!` body) number exactly what `budget.toml`'s `[expect]` table gives it, and its lines starting `// INVARIANT:` exactly what `[invariant]` does, those starting `// wall-clock:` what `[wall-clock]` does and those starting `// EXTERNAL:` what `[external]` does, in the files its targets reach; each manifest's lints set to `allow`, but those `workspace-lints` requires, number what `[allow]` gives its path. Zero for one a table doesn't list. The crates of other workspaces in the repository count too, but not a Dylint library's UI cases.
 - `generated-lints`: Rust files `.gitattributes` marks `linguist-generated` contain no lint attribute (`allow`, `expect`, `warn`, `deny` or `forbid`, inner or outer): their exceptions sit on their `mod` declaration.
 - `rust-comments`: Rust files that aren't generated hold only doc comments (`///`, `//!`), `// SAFETY:` comments, `// INVARIANT:` comments, `// wall-clock: <why>` comments, which say why the test below has to poll or sleep, and `// EXTERNAL:` comments, which state a fact forced on the code by a dependency, platform, vendor or protocol it can't change, with a link to the issue, RFC or vendor document that shows it; any other `//` or `/* */` comment, or an `// EXTERNAL:` line whose part of the comment holds no link (`://`), fails.
 - `doc-length`: The prose of each item's or module's docs, in a file that isn't generated, spans at most `standard.toml`'s `[comments] doc-lines` lines (10 by default). Code blocks and a crate root's `//!` docs don't count.
@@ -194,7 +197,8 @@ piqueld = 1
 - `cargo xtask standard --fix` first runs [`rules::fix`], which makes the
   fixes that need no judgement and prints each, such as adding
   `[lints] workspace = true`, making a workspace lint at `deny` or `forbid`
-  `warn` (never an `allow`), adding a required lint the workspace lacks,
+  `warn` (never an `allow`), making a Clippy lint the standard replaces
+  `allow`, adding a required or replaced lint the workspace lacks,
   making a crate inherit the workspace's edition,
   setting a budget of `budget.toml` to what the crate holds, moving a
   childless `foo/mod.rs` to `foo.rs` when that can't change what it reads,
@@ -208,7 +212,7 @@ piqueld = 1
   rule's violations and deviation, deviated or not, with the repository's
   `#[expect]` attributes by lint, its `// INVARIANT:` and `// EXTERNAL:`
   lines and the lints
-  `[workspace.lints]` allows. The
+  `[workspace.lints]` allows, but those the standard replaces. The
   monthly cleanup pass aggregates them across repositories to find the rules
   causing the most friction.
 - `cargo xtask standard rules` prints [`rules::describe`], the list above.

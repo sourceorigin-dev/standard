@@ -23,7 +23,7 @@ pub struct Report {
     /// How many `// EXTERNAL:` lines the repository holds.
     pub externals: usize,
     /// The lints `[workspace.lints]` allows, such as
-    /// `clippy::module_name_repetitions`.
+    /// `clippy::module_name_repetitions`, but those the standard replaces.
     pub workspace_allows: Vec<String>,
 }
 
@@ -120,7 +120,7 @@ impl Repository {
         let workspace_allows = self
             .lint_levels
             .iter()
-            .filter(|lint| lint.level == Level::Allow)
+            .filter(|lint| lint.allowed())
             .map(LintLevel::lint)
             .collect();
         Report {

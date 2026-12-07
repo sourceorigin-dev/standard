@@ -72,3 +72,53 @@ fn fix_adds_each_required_lint_the_workspace_lacks() {
         "{manifest}"
     );
 }
+
+#[test]
+fn a_replaced_lint_is_allow_and_counts_against_no_budget() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS.replace(
+        "too_many_lines = \"allow\"",
+        "too_many_lines = { level = \"warn\", priority = 1 }",
+    );
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+    );
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:21: `clippy::too_many_lines` is `warn`, but the standard replaces it with \
+             the Dylint lint `too_many_lines`, which spares test code and a body that is only a \
+             `match`: make it `allow` (workspace-lints)"
+        ]
+    );
+    fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+    assert_eq!(fixture.violations(Rule::Budget), [] as [&str; 0]);
+    let manifest =
+        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    assert!(
+        manifest.contains("too_many_lines = { level = \"allow\", priority = 1 }"),
+        "{manifest}"
+    );
+}
+
+#[test]
+fn fix_adds_a_replaced_lint_at_allow() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS.replace("too_many_lines = \"allow\"\n", "");
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+    );
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:1: the standard replaces `clippy::too_many_lines` with the Dylint lint \
+             `too_many_lines`, which spares test code and a body that is only a `match`: add \
+             `too_many_lines = \"allow\"` to `[workspace.lints.clippy]` (workspace-lints)"
+        ]
+    );
+    fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+}

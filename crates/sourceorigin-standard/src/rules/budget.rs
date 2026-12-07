@@ -14,6 +14,7 @@ use super::level::Level;
 use super::modules::Modules;
 use super::source::{Source, Unparsed};
 use super::toml_file::TomlFile;
+use super::workspace_lints::LintLevel;
 use super::{Error, Finding, Repository};
 use crate::metadata::{Metadata, MetadataError, TargetKind};
 use crate::workspace::{CommandError, Workspace};
@@ -210,7 +211,8 @@ impl Metadata {
 }
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
-/// `[workspace.lints]`, in any of TOML's forms.
+/// `[workspace.lints]`, in any of TOML's forms, but those the standard
+/// replaces, which `workspace-lints` requires at `allow`.
 fn allows(manifest: &toml::Table) -> usize {
     let level = |setting: &toml::Value| {
         setting
@@ -227,10 +229,14 @@ fn allows(manifest: &toml::Table) -> usize {
     .into_iter()
     .flatten()
     .filter_map(toml::Value::as_table)
-    .flat_map(toml::Table::values)
-    .filter_map(toml::Value::as_table)
-    .flat_map(toml::Table::values)
-    .filter(|setting| level(setting).as_deref() == Some("allow"))
+    .flatten()
+    .filter_map(|(tool, lints)| Some((tool, lints.as_table()?)))
+    .flat_map(|(tool, lints)| {
+        lints
+            .iter()
+            .filter(|(name, _)| LintLevel::replacement(tool, name).is_none())
+    })
+    .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
     .count()
 }
 

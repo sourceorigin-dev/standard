@@ -13,6 +13,7 @@ const LINTS: &[&str] = &[
     "error_logged_with_debug",
     "free_fn_with_owner",
     "boxed_dyn_error_in_api",
+    "too_many_lines",
 ];
 
 /// The test of `lint` on the example `example`.
@@ -46,6 +47,7 @@ lints!(
     error_logged_with_debug,
     free_fn_with_owner,
     boxed_dyn_error_in_api,
+    too_many_lines,
 );
 
 #[test]
@@ -73,5 +75,12 @@ fn string_literal_logic_test_support() {
                 .into_iter()
                 .flat_map(|feature| ["--cfg".to_owned(), format!("feature=\"{feature}\"")]),
         )
+        .run();
+}
+
+#[test]
+fn too_many_lines_tests() {
+    ui("too_many_lines", "too_many_lines_tests")
+        .rustc_flags(["--test"])
         .run();
 }

@@ -1,5 +1,5 @@
 //! `workspace-lints`: every crate inherits the workspace's lints, which all
-//! warn.
+//! warn, but the Clippy lints the standard replaces, which are `allow`.
 
 use super::fix::{Checked, Fix};
 use super::level::Level;
@@ -25,6 +25,13 @@ const REQUIRED: [(&str, &str); 14] = [
     ("clippy", "undocumented_unsafe_blocks"),
     ("clippy", "self_named_module_files"),
 ];
+
+/// The Clippy lints the standard replaces with checks of its own, which the
+/// workspace sets to `allow`, as `(lint, replacement)`.
+const REPLACED: [(&str, &str); 1] = [(
+    "too_many_lines",
+    "the Dylint lint `too_many_lines`, which spares test code and a body that is only a `match`",
+)];
 
 /// Clippy's groups among them, which sit at priority -1 so single lints
 /// can override them.
@@ -74,15 +81,44 @@ impl LintLevel {
     fn required(&self) -> bool {
         REQUIRED.contains(&(self.tool.as_str(), self.name.as_str()))
     }
+
+    /// What replaces the lint `name` of `tool`'s table, such as `clippy`'s
+    /// `too_many_lines`, when the standard replaces it.
+    pub(super) fn replacement(tool: &str, name: &str) -> Option<&'static str> {
+        REPLACED
+            .into_iter()
+            .find(|(replaced, _)| tool == "clippy" && name == *replaced)
+            .map(|(_, replacement)| replacement)
+    }
+
+    /// Whether the workspace allows it as an exception: it is `allow`, and
+    /// not a lint the standard replaces.
+    pub(super) fn allowed(&self) -> bool {
+        self.level == Level::Allow && Self::replacement(&self.tool, &self.name).is_none()
+    }
+
+    /// The level the standard sets it to, if it sets one: `warn` for a
+    /// lint it requires, `allow` for one it replaces, and for any other,
+    /// `warn` in place of `deny` or `forbid`.
+    fn fixed(&self) -> Option<Level> {
+        match (Self::replacement(&self.tool, &self.name), self.level) {
+            (Some(_), Level::Allow) => None,
+            (Some(_), _) => Some(Level::Allow),
+            (None, Level::Deny | Level::Forbid) => Some(Level::Warn),
+            (None, _) => None,
+        }
+    }
 }
 
 impl Repository {
     /// Each crate whose manifest lacks `[lints] workspace = true`, which
     /// Cargo allows only without lint tables of the crate's own; each lint
-    /// the standard requires that the workspace doesn't set to `warn`; and
-    /// each other workspace lint set to neither `warn` nor `allow`. It fixes
-    /// a missing `[lints]`, a `deny` or `forbid`, and a missing required lint,
-    /// which it adds at `warn`; never an `allow`.
+    /// the standard requires that the workspace doesn't set to `warn`; each
+    /// Clippy lint it replaces that the workspace doesn't set to `allow`;
+    /// and each other workspace lint set to neither `warn` nor `allow`. It
+    /// fixes a missing `[lints]`, a `deny` or `forbid` (to `warn`), a
+    /// replaced lint that isn't `allow`, and a missing required or replaced
+    /// lint, which it adds; it never turns an `allow` into `warn`.
     pub(super) fn workspace_lints(&self) -> Checked {
         let crates = self
             .manifests
@@ -111,14 +147,19 @@ impl Repository {
                 Some(_) => None,
             });
         let levels = self.lint_levels.iter().filter_map(|lint| {
-            let message = match lint.level {
-                Level::Warn => return None,
-                Level::Allow if !lint.required() => return None,
-                Level::Allow => format!(
+            let message = match (LintLevel::replacement(&lint.tool, &lint.name), lint.level) {
+                (Some(_), Level::Allow) | (None, Level::Warn) => return None,
+                (Some(replacement), level) => format!(
+                    "`{}` is `{level}`, but the standard replaces it with {replacement}: make \
+                     it `allow`",
+                    lint.lint()
+                ),
+                (None, Level::Allow) if !lint.required() => return None,
+                (None, Level::Allow) => format!(
                     "`{}` is `allow`, but the standard requires it: make it `warn`",
                     lint.lint()
                 ),
-                level @ (Level::Expect | Level::Deny | Level::Forbid) => format!(
+                (None, level @ (Level::Expect | Level::Deny | Level::Forbid)) => format!(
                     "`{}` is `{level}`: make it `warn`, which `-D warnings` makes an error",
                     lint.lint()
                 ),
@@ -140,55 +181,65 @@ impl Repository {
                     |document| document["lints"]["workspace"] = toml_edit::value(true),
                 )
             });
-        let warn = self
-            .lint_levels
-            .iter()
-            .filter(|lint| matches!(lint.level, Level::Deny | Level::Forbid))
-            .map(|lint| {
-                let (tool, name) = (lint.tool.clone(), lint.name.clone());
-                Fix::toml(
-                    ROOT,
-                    format!("make `{}` `warn`", lint.lint()),
-                    move |document| {
-                        let item = &mut document["workspace"]["lints"][&tool][&name];
-                        if item.is_str() {
-                            Fix::set(item, "warn");
-                        } else {
-                            Fix::set(&mut item["level"], "warn");
-                        }
-                    },
-                )
-            });
+        let relevel = self.lint_levels.iter().filter_map(|lint| {
+            let level = lint.fixed()?.to_string();
+            let (tool, name) = (lint.tool.clone(), lint.name.clone());
+            Some(Fix::toml(
+                ROOT,
+                format!("make `{}` `{level}`", lint.lint()),
+                move |document| {
+                    let item = &mut document["workspace"]["lints"][&tool][&name];
+                    if item.is_str() {
+                        Fix::set(item, level.as_str());
+                    } else {
+                        Fix::set(&mut item["level"], level.as_str());
+                    }
+                },
+            ))
+        });
         let unset = self.unset_lints();
         Checked {
             findings: crates.chain(levels).chain(unset.findings).collect(),
-            fixes: inherit.chain(warn).chain(unset.fixes).collect(),
+            fixes: inherit.chain(relevel).chain(unset.fixes).collect(),
         }
     }
 
-    /// Each lint the standard requires that `[workspace.lints]` doesn't
-    /// set, fixed by adding it at `warn` under its tool's table.
+    /// Each lint the standard requires or replaces that `[workspace.lints]`
+    /// doesn't set, fixed by adding it under its tool's table, at `warn` or
+    /// `allow`.
     fn unset_lints(&self) -> Checked {
-        let unset: Vec<(&str, &str)> = REQUIRED
+        let unset: Vec<(&str, &str, Level)> = REQUIRED
             .into_iter()
-            .filter(|(tool, name)| {
+            .map(|(tool, name)| (tool, name, Level::Warn))
+            .chain(
+                REPLACED
+                    .into_iter()
+                    .map(|(name, _)| ("clippy", name, Level::Allow)),
+            )
+            .filter(|(tool, name, _)| {
                 !self
                     .lint_levels
                     .iter()
                     .any(|lint| lint.tool == *tool && lint.name == *name)
             })
             .collect();
-        let missing = unset.iter().map(|(tool, name)| Finding {
+        let missing = unset.iter().map(|&(tool, name, level)| Finding {
             path: ROOT.into(),
             line: 1,
-            message: format!(
-                "the standard requires `{name} = \"warn\"` in `[workspace.lints.{tool}]`"
-            ),
+            message: match LintLevel::replacement(tool, name) {
+                Some(replacement) => format!(
+                    "the standard replaces `{tool}::{name}` with {replacement}: add \
+                     `{name} = \"{level}\"` to `[workspace.lints.{tool}]`"
+                ),
+                None => format!(
+                    "the standard requires `{name} = \"{level}\"` in `[workspace.lints.{tool}]`"
+                ),
+            },
         });
-        let add = unset.iter().map(|&(tool, name)| {
+        let add = unset.iter().map(|&(tool, name, level)| {
             Fix::toml(
                 ROOT,
-                format!("add `{name} = \"warn\"` to `[workspace.lints.{tool}]`"),
+                format!("add `{name} = \"{level}\"` to `[workspace.lints.{tool}]`"),
                 move |document| {
                     let lints = &mut document["workspace"]["lints"];
                     if lints.is_none() {
@@ -205,7 +256,7 @@ impl Repository {
                         group.insert("priority", (-1).into());
                         toml_edit::value(group)
                     } else {
-                        toml_edit::value("warn")
+                        toml_edit::value(level.to_string())
                     };
                 },
             )
