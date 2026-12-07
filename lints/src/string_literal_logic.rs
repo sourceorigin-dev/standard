@@ -147,6 +147,7 @@ impl StringLiteralLogic {
             }
             ExprKind::Path(QPath::Resolved(None, path))
                 if let Res::Local(binding) = path.res
+                    && Self::is_string(cx, cx.typeck_results().expr_ty(expr))
                     && Exemption::origin(cx, binding)
                         .is_some_and(|origin| Self::literals(cx, origin)) =>
             {
@@ -178,16 +179,23 @@ impl StringLiteralLogic {
         }
     }
 
-    /// Whether `expr` is an array of strings `constant` finds, or a borrow of
-    /// one or a method call taking nothing on one (`.iter()`, `.copied()`).
+    /// Whether `expr` is an array of strings `constant` finds, a borrow of
+    /// one, or an iterator over its items (`.iter()`, `.into_iter()`,
+    /// `.copied()`, `.cloned()`).
     fn literals(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
         match expr.kind {
             ExprKind::Array(items) => {
                 !items.is_empty() && items.iter().all(|item| Self::constant(cx, item).is_some())
             }
-            ExprKind::AddrOf(_, _, inner) | ExprKind::MethodCall(_, inner, [], _) => {
+            ExprKind::MethodCall(method, inner, [], _)
+                if matches!(
+                    method.ident.as_str(),
+                    "iter" | "into_iter" | "copied" | "cloned"
+                ) =>
+            {
                 Self::literals(cx, inner)
             }
+            ExprKind::AddrOf(_, _, inner) => Self::literals(cx, inner),
             _ => false,
         }
     }

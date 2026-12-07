@@ -818,3 +818,8 @@ fn run(program: &str) -> String {
 fn from_command_wrapper() -> bool {
     run("git").lines().any(|line| line.starts_with("worktree "))
 }
+
+fn counts_of_literals(n: usize, k: usize) -> bool {
+    let verbs = ["GET", "POST"].len();
+    n == verbs || ["GET", "POST"].iter().enumerate().any(|(i, _)| i == k)
+}

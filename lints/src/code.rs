@@ -9,9 +9,10 @@ use rustc_hir::{HirId, find_attr};
 use rustc_lint::{LateContext, LintContext};
 use rustc_span::FileName;
 
-/// The words a feature's name has when only tests and their fakes use it,
-/// as in `test-support`, `testing` and `fake`.
-const TEST_FEATURES: [&str; 3] = ["test", "fake", "mock"];
+/// The `-` or `_` separated words a feature's name has when only tests and
+/// their fakes use it, as in `test-support`, `testing` and `fake`, but not
+/// `attestation` or `latest-api`.
+const TEST_FEATURES: [&str; 7] = ["test", "tests", "testing", "fake", "fakes", "mock", "mocks"];
 
 /// What a lint asks of the code around a node.
 pub(crate) trait Code {
@@ -23,8 +24,8 @@ pub(crate) trait Code {
     fn in_tests(&self, hir_id: HirId) -> bool;
 
     /// Whether `hir_id` is test support: inside an item whose `#[cfg]`
-    /// names `test` (`any(test, feature = "testing")`) or a feature whose
-    /// name has one of `TEST_FEATURES` (`feature = "fake"`).
+    /// holds only with `test` or a feature with one of `TEST_FEATURES` in
+    /// its name (`any(test, feature = "testing")`, `feature = "fake"`).
     fn in_test_support(&self, hir_id: HirId) -> bool;
 
     /// Whether `def_id` is defined in the crate being linted or in another
@@ -71,16 +72,19 @@ impl Code for LateContext<'_> {
     }
 }
 
-/// Whether `cfg` names `test` or a test feature (see `TEST_FEATURES`),
-/// outside a `not(…)`.
+/// Whether `cfg` holds only with `test` or a test feature (see
+/// `TEST_FEATURES`): an `all(…)` when one of its predicates does, an
+/// `any(…)` when each of them does.
 fn names_tests(cfg: &CfgEntry) -> bool {
     match cfg {
-        CfgEntry::All(cfgs, _) | CfgEntry::Any(cfgs, _) => cfgs.iter().any(names_tests),
+        CfgEntry::All(cfgs, _) => cfgs.iter().any(names_tests),
+        CfgEntry::Any(cfgs, _) => !cfgs.is_empty() && cfgs.iter().all(names_tests),
         CfgEntry::NameValue { name, value, .. } => match (name.as_str(), value) {
             ("test", None) => true,
-            ("feature", Some(feature)) => TEST_FEATURES
-                .iter()
-                .any(|word| feature.as_str().contains(word)),
+            ("feature", Some(feature)) => feature
+                .as_str()
+                .split(['-', '_'])
+                .any(|word| TEST_FEATURES.contains(&word)),
             _ => false,
         },
         _ => false,
