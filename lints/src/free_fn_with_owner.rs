@@ -11,14 +11,16 @@ use crate::report::Report;
 
 dylint_linting::declare_lint! {
     /// Flags a free function whose first parameter is a type of this crate
-    /// (`T`, `&T`, `&mut T` or `Box<T>`). Make it a method on `T`, taking
-    /// `self`, `&self`, `&mut self` or `self: Box<Self>`.
+    /// (`T`, `&T`, `&mut T` or `Box<T>`) defined in the function's own
+    /// module. Make it a method on `T`, taking `self`, `&self`, `&mut self`
+    /// or `self: Box<Self>`.
     ///
-    /// Not flagged: `main`, axum handlers (the first parameter is an
-    /// extractor), test code, and functions a macro expands to.
+    /// Not flagged: a function in another module than `T`, `main`, axum
+    /// handlers (the first parameter is an extractor), test code, and
+    /// functions a macro expands to.
     pub FREE_FN_WITH_OWNER,
     Warn,
-    "a free function whose first parameter is a type of this crate"
+    "a free function whose first parameter is a type of this crate defined in its module"
 }
 
 dylint_linting::declare_lint_pass!(FreeFnWithOwner => [FREE_FN_WITH_OWNER]);
@@ -38,6 +40,8 @@ impl<'tcx> LateLintPass<'tcx> for FreeFnWithOwner {
                 .inputs()
                 .first()
             && let Some(owner) = Self::owner(first)
+            && cx.tcx.parent_module(item.hir_id())
+                == cx.tcx.parent_module_from_def_id(owner.did().expect_local())
             && !Self::is_extractor(cx, owner)
         {
             let owner = cx.tcx.def_path_str(owner.did());
