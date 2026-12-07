@@ -183,7 +183,7 @@ impl Workflow {
     fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeMap<String, BTreeSet<String>>) {
         match node {
             Yaml::Hash(entries) => {
-                let condition = Self::references(&node["if"], "needs.changes.outputs.");
+                let condition = Self::gate(&node["if"]);
                 for (key, value) in entries {
                     match (key.as_str(), value.as_str()) {
                         (Some("run"), Some(script)) => {
@@ -230,6 +230,26 @@ impl Workflow {
             }
             Entry::Occupied(_) => {}
         }
+    }
+
+    /// The `changes` outputs a step's `if:` runs it on, when it is only
+    /// `needs.changes.outputs.<name> == 'true'` terms joined by `||`; none,
+    /// so that the step runs whenever its job does, for any other `if:`,
+    /// which `check-changed` doesn't evaluate.
+    fn gate(expression: &Yaml) -> BTreeSet<String> {
+        let prefix = "needs.changes.outputs.";
+        let outputs = Self::references(expression, prefix);
+        let gated = expression
+            .as_str()
+            .unwrap_or_default()
+            .split("||")
+            .all(|term| {
+                let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
+                outputs
+                    .iter()
+                    .any(|output| term == format!("{prefix}{output} == 'true'"))
+            });
+        if gated { outputs } else { BTreeSet::new() }
     }
 
     /// The names an expression reads after `prefix`, such as `rust` in

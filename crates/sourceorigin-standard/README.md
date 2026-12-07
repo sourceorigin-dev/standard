@@ -388,7 +388,9 @@ agent can hand work back without running the whole suite or guessing.
   whose step has an `if:` of its own on the `changes` outputs that the
   change doesn't meet: a job that audits dependencies only when they change
   carries `if: needs.changes.outputs.deny == 'true'` on its `just audit`
-  step, and `check-changed` reads that from `ci.yml`. Recipes that
+  step, and `check-changed` reads that from `ci.yml`. It reads such an
+  `if:` only as outputs compared with `'true'` and joined by `||`, and runs
+  a step with any other `if:` whenever its job runs. Recipes that
   take crates run on the crates the change touches and every crate depending
   on them, from `cargo metadata`, plus the `builds` edges of
   `standard.toml`. A path the filters cover but no crate owns, such as `Cargo.lock`,

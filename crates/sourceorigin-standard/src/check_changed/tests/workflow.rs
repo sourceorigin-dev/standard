@@ -262,3 +262,35 @@ fn the_paths_filter_step_must_read_the_filters_file() {
         Err(Error::InlineFilters)
     ));
 }
+
+#[test]
+fn a_step_if_check_changed_cant_read_runs_whenever_its_job_does() {
+    for gate in [
+        "needs.changes.outputs.deny == 'false'",
+        "needs.changes.outputs.deny != 'true'",
+        "needs.changes.outputs.deny == 'true' && github.event_name == 'push'",
+    ] {
+        let source = WORKFLOW.replace(
+            "      - if: needs.changes.outputs.deny == 'true'",
+            &format!("      - if: {gate}"),
+        );
+        let workflow = Workflow::parse(&source, Modules::default()).unwrap();
+        assert!(
+            workflow
+                .condition("checks", &AUDIT)
+                .holds(&BTreeSet::from([Filter::Rust])),
+            "{gate}"
+        );
+    }
+    let workflow = Workflow::parse(WORKFLOW, Modules::default()).unwrap();
+    assert!(
+        !workflow
+            .condition("checks", &AUDIT)
+            .holds(&BTreeSet::from([Filter::Rust]))
+    );
+    assert!(
+        workflow
+            .condition("checks", &AUDIT)
+            .holds(&BTreeSet::from([Filter::Deny]))
+    );
+}
