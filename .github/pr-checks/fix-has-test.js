@@ -1,6 +1,7 @@
 'use strict';
 
 const prTitle = require('./pr-title.js');
+const { APPROVED } = require('./pull-request.js');
 
 /** Paths of test files: a `tests` or `test` directory, a sibling `tests.rs`,
  * and the `_test`, `.test` and `.spec` files of other languages. */
@@ -14,6 +15,12 @@ const UI_CASE = /^lints\/ui\//;
  * `#[tokio::test]`, for a test beside the code it tests. */
 const TEST_ATTRIBUTE = /^\+\s*#\[(\w+::)*\w*test(_case)?\b/m;
 
+/** Files a test can't reach, whose fix needs none: lockfiles and
+ * manifests, which a dependency bump changes and the build and audit check,
+ * and agent skills, prose with scripts that have no test suite (a test
+ * beside one would be synced into every repository with it). */
+const UNTESTABLE = /(^|\/)(Cargo\.(lock|toml)|flake\.lock|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum))$|^(\.agents\/|\.claude\/|crates\/[^/]+\/)skills\/[^/]+\//;
+
 /** An image in a description: Markdown, HTML, or a pasted attachment. */
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s|https:\/\/github\.com\/user-attachments\/assets\//i;
 
@@ -22,8 +29,10 @@ const VISUAL = 'visual';
 
 /**
  * MT8: a pull request whose title has the type `fix` changes a test, which
- * should fail without the fix, or carries the `visual` label and shows the
- * fix in images in its description.
+ * should fail without the fix, carries the `visual` label and shows the
+ * fix in images in its description, or changes only files no test reaches.
+ * A fix whose honest test would need fault injection or a loaded machine
+ * stands with the approval lint exceptions take.
  */
 const fixHasTest = {
   name: 'fix-has-test',
@@ -38,7 +47,9 @@ const fixHasTest = {
         },
       ];
     }
-    for (const file of await pr.files()) {
+    const files = await pr.files();
+    if (files.length && files.every(({ path }) => UNTESTABLE.test(path))) return [];
+    for (const file of files) {
       if (fixHasTest.isTest(file) || (await fixHasTest.editsInlineTests(pr, file))) return [];
     }
     return [
@@ -46,9 +57,16 @@ const fixHasTest = {
         message:
           `this \`fix\` changes no test: add one that fails without the fix, in a \`tests.rs\`, ` +
           `a \`tests/\` directory, a \`lints/ui/\` case or a \`#[test]\` beside the code. A visual fix carries the ` +
-          `\`${VISUAL}\` label and screenshots from before and after in its description instead.`,
+          `\`${VISUAL}\` label and screenshots from before and after in its description instead. A fix no test ` +
+          `can honestly reach, such as one that only shows under fault injection, shows its reproduction before ` +
+          `and after under \`## Testing\` and needs the \`${APPROVED}\` label, added after the latest push by an ` +
+          `approver. A fix that changes only lockfiles, manifests or skills needs no test.`,
       },
     ];
+  },
+
+  async waiver(pr, settings) {
+    return pr.approval(settings.approvers);
   },
 
   /** Whether a change to a Rust file adds or edits a line inside one of

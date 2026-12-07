@@ -228,8 +228,11 @@ Every bug an agent or reviewer reports gets an issue and a fix PR:
    script or a `Cargo.toml`, shows its output before and after the fix in
    the PR instead. Its title takes the type of what it changes, such as
    `build`: `fix-has-test` fails a `fix` PR that changes no test, unless it
-   carries the `visual` label and images. If only `fix` names the change,
-   ask the owner, as the `standard` skill says. It makes the smallest fix,
+   carries the `visual` label and images, or changes only lockfiles,
+   manifests or skills. A fix whose honest test would need fault injection
+   shows its reproduction and asks the owner for the `approved-exception`
+   label; ask the owner too when only `fix` names any other change, as the
+   `standard` skill says. It makes the smallest fix,
    updates the docs it affects, runs the agent brief's checks, and opens a
    draft PR with `file-pr` that says `Fixes <issue>`.
 4. Review and ship it as in Review, but without the review brief, which

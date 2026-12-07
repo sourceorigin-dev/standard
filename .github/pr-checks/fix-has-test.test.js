@@ -63,3 +63,21 @@ test('a pull request whose files GitHub lists only in part fails closed', async 
   const pr = await Fake.pr({ title: 'fix: a', changed_files: 3001 }, { changed: [file('tests/a.rs')] });
   await assert.rejects(fixHasTest.findings(pr), /GitHub lists 1 of the 3001 files/);
 });
+
+test('a fix changing only lockfiles, manifests or skills passes, one also changing code not', async () => {
+  for (const paths of [['Cargo.lock'], ['Cargo.toml', 'crates/a/Cargo.toml', 'Cargo.lock'], ['web/package.json', 'web/pnpm-lock.yaml'], ['flake.lock'], ['.agents/skills/cleanup/scripts/stats.py', 'crates/sourceorigin-standard/skills/cleanup/scripts/stats.py']]) {
+    assert.deepEqual(await findings({ title: 'fix: a' }, paths.map((path) => file(path))), [], paths.join());
+  }
+  for (const paths of [['Cargo.lock', 'src/lib.rs'], ['crates/a/src/skills/b/mod.rs'], ['skills.md']]) {
+    assert.equal((await findings({ title: 'fix: a' }, paths.map((path) => file(path)))).length, 1, paths.join());
+  }
+});
+
+test('a fix without a test stands with the approval lint exceptions take', async () => {
+  const settings = Fake.settings('approvers = ["owner"]');
+  const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
+  const activity = [Fake.push('2026-11-23T10:00:00Z')];
+  const labels = [{ name: 'approved-exception' }];
+  assert.match(await fixHasTest.waiver(await Fake.pr({ labels }, { events, activity }), settings), /^Owner added the/);
+  assert.equal(await fixHasTest.waiver(await Fake.pr(), settings), undefined);
+});
