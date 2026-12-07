@@ -274,7 +274,7 @@ fn a_step_if_check_changed_cant_read_runs_whenever_its_job_does() {
             "      - if: needs.changes.outputs.deny == 'true'",
             &format!("      - if: {gate}"),
         );
-        let workflow = Workflow::parse(&source, Modules::default()).unwrap();
+        let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
         assert!(
             workflow
                 .condition("checks", &AUDIT)
@@ -282,7 +282,7 @@ fn a_step_if_check_changed_cant_read_runs_whenever_its_job_does() {
             "{gate}"
         );
     }
-    let workflow = Workflow::parse(WORKFLOW, Modules::default()).unwrap();
+    let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
     assert!(
         !workflow
             .condition("checks", &AUDIT)
