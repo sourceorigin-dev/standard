@@ -1,5 +1,6 @@
 //! `string_literal_logic`: program logic on string literals and constants.
 
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
 use clippy_utils::higher::ForLoop;
@@ -13,7 +14,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{
     Arm, BinOpKind, BindingMode, Block, BodyId, Expr, ExprKind, HirId, LetStmt, MatchSource,
-    Mutability, Node, Pat, PatExpr, PatExprKind, PatField, PatKind, QPath,
+    Mutability, Node, Pat, PatExpr, PatExprKind, PatField, PatKind, QPath, UnOp,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, Clause, Ty, Unnormalized};
@@ -23,17 +24,16 @@ use crate::code::Code;
 use crate::report::Report;
 
 dylint_linting::declare_lint! {
-    /// Flags comparing a value against a string literal or a `&str`/`String`
-    /// `const` or `static`: `==`/`!=` (also `== Some("…")`), `match` arms,
-    /// and `starts_with`, `ends_with`, `contains`, `eq_ignore_ascii_case`,
-    /// `strip_prefix`, `strip_suffix`, `find` or `split_once` with one. Convert
-    /// the value where it enters to a type that already exists for it, else to
-    /// an enum of its domain's whole closed set, not one name and a catch-all.
-    /// Free text keeps the comparison under an `#[expect]` exception.
+    /// Flags comparing a value against a non-empty string literal, a string
+    /// `const` or `static`, or an item of an array of them that a closure or
+    /// `for` loop runs over: `==`/`!=` (also `== Some("…")`), `match` arms,
+    /// and the `str` methods of `METHODS` (`contains`, `strip_prefix`).
+    /// Convert the value where it enters to a type that already exists for
+    /// it, else to an enum of its domain's whole closed set. Free text keeps
+    /// the comparison under an `#[expect]` exception.
     ///
-    /// Not flagged: parsing, validating and display code, values of URLs
-    /// and HTTP headers (see `Exemption`), test code, empty literals, and
-    /// what the crate's own macros write.
+    /// Not flagged: test and test-support code, what the crate's own macros
+    /// write, and what `Exemption` covers.
     pub STRING_LITERAL_LOGIC,
     Warn,
     "program logic that compares a value against a string literal"
@@ -114,10 +114,14 @@ impl<'tcx> LateLintPass<'tcx> for StringLiteralLogic {
 
 impl StringLiteralLogic {
     /// Reports `span`, a string the code at `hir_id` tests `value` against,
-    /// unless `span` comes from a macro, the code is a test, or `Exemption`
-    /// covers the code or `value`.
+    /// unless `span` comes from a macro, the code is a test or test support,
+    /// or `Exemption` covers the code or `value`.
     fn lint(cx: &LateContext<'_>, hir_id: HirId, value: &Expr<'_>, span: Span, message: String) {
-        if span.from_expansion() || cx.in_tests(hir_id) || Exemption::covers(cx, hir_id, value) {
+        if span.from_expansion()
+            || cx.in_tests(hir_id)
+            || cx.in_test_support(hir_id)
+            || Exemption::covers(cx, hir_id, value)
+        {
             return;
         }
         Report::new(
@@ -133,9 +137,22 @@ impl StringLiteralLogic {
     }
 
     /// Where `expr` is a string that isn't empty, and what it is: a literal,
-    /// a `&str` or `String` `const` or `static`, or `Some` of either.
+    /// a `&str` or `String` `const` or `static`, `Some` of either, or a
+    /// binding, behind references, of an item of an array of them (see
+    /// `literals`).
     fn constant(cx: &LateContext<'_>, expr: &Expr<'_>) -> Option<(Span, &'static str)> {
         match expr.kind {
+            ExprKind::Unary(UnOp::Deref, inner) | ExprKind::AddrOf(_, _, inner) => {
+                Self::constant(cx, inner).map(|(_, what)| (expr.span, what))
+            }
+            ExprKind::Path(QPath::Resolved(None, path))
+                if let Res::Local(binding) = path.res
+                    && Self::is_string(cx, cx.typeck_results().expr_ty(expr))
+                    && Exemption::origin(cx, binding)
+                        .is_some_and(|origin| Self::literals(cx, origin)) =>
+            {
+                Some((expr.span, "a string literal"))
+            }
             ExprKind::Lit(lit) if matches!(lit.node, LitKind::Str(text, _) if !text.is_empty()) => {
                 Some((expr.span, "a string literal"))
             }
@@ -159,6 +176,27 @@ impl StringLiteralLogic {
                 Self::constant(cx, inner).map(|(_, what)| (expr.span, what))
             }
             _ => None,
+        }
+    }
+
+    /// Whether `expr` is an array of strings `constant` finds, a borrow of
+    /// one, or an iterator over its items (`.iter()`, `.into_iter()`,
+    /// `.copied()`, `.cloned()`, `.rev()`, `.enumerate()`).
+    fn literals(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
+        match expr.kind {
+            ExprKind::Array(items) => {
+                !items.is_empty() && items.iter().all(|item| Self::constant(cx, item).is_some())
+            }
+            ExprKind::MethodCall(method, inner, [], _)
+                if matches!(
+                    method.ident.as_str(),
+                    "iter" | "into_iter" | "copied" | "cloned" | "rev" | "enumerate"
+                ) =>
+            {
+                Self::literals(cx, inner)
+            }
+            ExprKind::AddrOf(_, _, inner) => Self::literals(cx, inner),
+            _ => false,
         }
     }
 
@@ -201,14 +239,15 @@ impl StringLiteralLogic {
 }
 
 /// Where comparing a value against a string is the point: code that turns
-/// strings into values and back, and the values of URLs and HTTP headers.
+/// strings into values and back, and values from outside the crate.
 ///
 /// That code is impls of `Display`, `Debug`, `FromStr`, `TryFrom<&str>`,
 /// `TryFrom<String>`, `From<&str>`, `From<String>` and serde's traits;
 /// functions bounded by a serde trait (`deserialize_with`) or named as
 /// `PARSERS` says; inherent functions that take a `&str` or `String` and
-/// return `Self`, `Option<Self>` or `Result<Self, _>`; and `main`, which
-/// reads arguments. `from_web` says which values are a URL's or a header's.
+/// return `Self`, `Option<Self>` or `Result<Self, _>`; and `main`; unless
+/// it parses one name into an enum (`names_one`). `from_outside` says
+/// which values come from outside.
 struct Exemption;
 
 /// The types of URLs and HTTP headers, by crate and name.
@@ -236,17 +275,17 @@ const PARSERS: [&str; 5] = ["parse", "valid", "validate", "is_valid", "from_str"
 enum Effect {
     /// It tests or inspects the value, doesn't take it (`ok_or_else`,
     /// `unwrap_or_else`), takes the error instead (`map_err`), or returns
-    /// another type while the call keeps the value's: the call is a web
-    /// value when its receiver is.
+    /// another type while the call keeps the value's: the call is from
+    /// outside when its receiver is.
     Keeps,
     /// It turns the value into one of another type (`map`, `and_then` to a
-    /// new type): the call is a web value when the function returns one, or
-    /// is a web type's method (`HeaderValue::to_str`).
+    /// new type): the call is from outside when the function returns such a
+    /// value, or is a web type's method (`HeaderValue::to_str`).
     Replaces,
     /// It takes the value and returns one of the same type
     /// (`map(|s| s.trim())`, `and_then` from `&str` to `&str`): the call is
-    /// a web value when its receiver is and the function is a closure
-    /// returning one.
+    /// from outside when its receiver is and the function is a closure
+    /// returning such a value.
     Joins,
 }
 
@@ -327,7 +366,7 @@ impl Exemption {
     /// Whether the code at `hir_id`, which compares `value` against a
     /// string, sits in such code or compares such a value.
     fn covers(cx: &LateContext<'_>, hir_id: HirId, value: &Expr<'_>) -> bool {
-        if Self::from_web(cx, value) {
+        if Self::from_outside(cx, value) {
             return true;
         }
         let mut item = Some(cx.tcx.hir_enclosing_body_owner(hir_id).to_def_id());
@@ -339,11 +378,77 @@ impl Exemption {
                 _ => false,
             };
             if exempt {
-                return true;
+                return !Self::names_one(cx, hir_id, def_id);
             }
             item = cx.tcx.opt_parent(def_id);
         }
         false
+    }
+
+    /// Whether `item`, code `covers` exempts, is or sits in an impl for an
+    /// enum of the crate, other than `Display`'s or `Debug`'s, and the
+    /// function around `hir_id` names fewer than two strings: one name and a
+    /// catch-all, which only moves the comparison.
+    fn names_one(cx: &LateContext<'_>, hir_id: HirId, item: DefId) -> bool {
+        let impl_id = match cx.tcx.def_kind(item) {
+            DefKind::Impl { .. } => item,
+            DefKind::AssocFn => cx.tcx.parent(item),
+            _ => return false,
+        };
+        let DefKind::Impl { of_trait } = cx.tcx.def_kind(impl_id) else {
+            return false;
+        };
+        if of_trait
+            && matches!(
+                cx.tcx
+                    .item_name(cx.tcx.impl_trait_ref(impl_id).skip_binder().def_id)
+                    .as_str(),
+                "Display" | "Debug"
+            )
+        {
+            return false;
+        }
+        let parses_enum = cx
+            .tcx
+            .type_of(impl_id)
+            .instantiate_identity()
+            .skip_norm_wip()
+            .ty_adt_def()
+            .is_some_and(|adt| adt.is_enum() && adt.did().is_local());
+        parses_enum && Self::names(cx, hir_id) < 2
+    }
+
+    /// How many different strings the function around `hir_id`, its
+    /// closures included, compares against, as `StringLiteralLogic`'s
+    /// `constant` and `pattern` find them.
+    fn names(cx: &LateContext<'_>, hir_id: HirId) -> usize {
+        let function = cx
+            .tcx
+            .typeck_root_def_id(cx.tcx.hir_enclosing_body_owner(hir_id).to_def_id())
+            .expect_local();
+        let source_map = cx.sess().source_map();
+        let mut names = BTreeSet::new();
+        for_each_expr(cx.tcx, cx.tcx.hir_body_owned_by(function).value, |expr| {
+            let mut found = StringLiteralLogic::constant(cx, expr)
+                .into_iter()
+                .collect::<Vec<_>>();
+            if let ExprKind::Match(_, arms, _) = expr.kind {
+                for arm in arms {
+                    arm.pat.walk_always(|pat| {
+                        if matches!(pat.kind, PatKind::Expr(_)) {
+                            found.extend(StringLiteralLogic::pattern(cx, pat));
+                        }
+                    });
+                }
+            }
+            names.extend(
+                found
+                    .into_iter()
+                    .filter_map(|(span, _)| source_map.span_to_snippet(span).ok()),
+            );
+            ControlFlow::<()>::Continue(())
+        });
+        names.len()
     }
 
     /// Whether `fn_id` is the crate root's `main`, also in a test build,
@@ -417,19 +522,27 @@ impl Exemption {
             .any(|bound| Self::is_serde(cx, bound.def_id()))
     }
 
-    /// Whether `expr` is the value of a URL or an HTTP header:
-    /// - its type is one (see `web_type`);
-    /// - a `?` of, index into, borrow or dereference of, tuple field of,
-    ///   block ending in, or binding (see `binds_web`) of such a value;
-    /// - a method call on one, but not taking its error (`ERRORS`), as its
-    ///   function's `Effect` says, or taking a standard library function;
-    /// - a `match` or `if` whose every arm that returns gives one;
-    /// - a call taking only such values, or of a closure returning one;
-    /// - a tuple holding one, whose other values hold no string.
-    fn from_web(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
+    /// Whether `expr` is a value from outside the crate: of a URL's or an
+    /// HTTP header's type (`web_type`); a call that reads the environment or
+    /// a command's output (`reads_outside`); a field of a struct defined
+    /// outside the workspace (`std::process::Output`, a dependency's model);
+    /// a `?`, index, borrow, dereference, tuple field, block or binding
+    /// (`origin`) of one; a method call on one that doesn't take its error
+    /// (`ERRORS`), as its function's `Effect` says or when it takes a
+    /// standard library function; a `match` or `if` whose every arm that
+    /// returns gives one; a call taking only such values, or of a closure
+    /// returning one; or a tuple holding one and no other string.
+    fn from_outside(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
         Self::web_type(cx, cx.typeck_results().expr_ty(expr))
             || match expr.kind {
                 ExprKind::MethodCall(method, receiver, arguments, _) => {
+                    if cx
+                        .typeck_results()
+                        .type_dependent_def_id(expr.hir_id)
+                        .is_some_and(|method| Self::reads_outside(cx, method))
+                    {
+                        return true;
+                    }
                     let method = method.ident.name.as_str();
                     if ERRORS.contains(&method) {
                         return false;
@@ -441,70 +554,119 @@ impl Exemption {
                         )
                     }) {
                         Some(function) if Self::from_std(cx, function) => {
-                            Self::from_web(cx, receiver)
+                            Self::from_outside(cx, receiver)
                         }
                         Some(function) => match Effect::of(cx, expr, receiver, function) {
-                            Effect::Keeps => Self::from_web(cx, receiver),
+                            Effect::Keeps => Self::from_outside(cx, receiver),
                             Effect::Replaces => {
-                                Self::closure_from_web(cx, function)
+                                Self::closure_from_outside(cx, function)
                                     || Self::web_method(cx, function)
                             }
                             Effect::Joins => {
-                                Self::from_web(cx, receiver) && Self::closure_from_web(cx, function)
+                                Self::from_outside(cx, receiver)
+                                    && Self::closure_from_outside(cx, function)
                             }
                         },
-                        None => Self::from_web(cx, receiver),
+                        None => Self::from_outside(cx, receiver),
                     }
                 }
                 ExprKind::Field(inner, _) => {
-                    matches!(
-                        cx.typeck_results().expr_ty(inner).peel_refs().kind(),
-                        ty::Tuple(_)
-                    ) && Self::from_web(cx, inner)
+                    match cx
+                        .typeck_results()
+                        .expr_ty_adjusted(inner)
+                        .peel_refs()
+                        .kind()
+                    {
+                        ty::Tuple(_) => Self::from_outside(cx, inner),
+                        ty::Adt(adt, _) => !cx.in_workspace(adt.did()),
+                        _ => false,
+                    }
                 }
                 ExprKind::Index(inner, _, _)
                 | ExprKind::AddrOf(_, _, inner)
-                | ExprKind::Unary(_, inner) => Self::from_web(cx, inner),
+                | ExprKind::Unary(_, inner) => Self::from_outside(cx, inner),
                 ExprKind::Match(scrutinee, _, MatchSource::TryDesugar(_)) => {
-                    matches!(scrutinee.kind, ExprKind::Call(_, [inner]) if Self::from_web(cx, inner))
+                    matches!(scrutinee.kind, ExprKind::Call(_, [inner]) if Self::from_outside(cx, inner))
                 }
                 ExprKind::Block(
                     Block {
                         expr: Some(tail), ..
                     },
                     _,
-                ) => Self::from_web(cx, tail),
+                ) => Self::from_outside(cx, tail),
                 ExprKind::Match(_, arms, MatchSource::Normal) => {
-                    Self::all_from_web(cx, arms.iter().map(|arm| arm.body))
+                    Self::all_from_outside(cx, arms.iter().map(|arm| arm.body))
                 }
                 ExprKind::If(_, then, Some(otherwise)) => {
-                    Self::all_from_web(cx, [then, otherwise].into_iter())
+                    Self::all_from_outside(cx, [then, otherwise].into_iter())
                 }
                 ExprKind::Call(callee, arguments) => {
-                    Self::all_from_web(cx, arguments.iter()) || Self::closure_from_web(cx, callee)
+                    matches!(*cx.typeck_results().expr_ty(callee).kind(),
+                        ty::FnDef(function, _) if Self::reads_outside(cx, function))
+                        || Self::all_from_outside(cx, arguments.iter())
+                        || Self::closure_from_outside(cx, callee)
                 }
                 ExprKind::Tup(values) => {
-                    values.iter().any(|value| Self::from_web(cx, value))
+                    values.iter().any(|value| Self::from_outside(cx, value))
                         && values.iter().all(|value| {
-                            Self::from_web(cx, value) || !Self::holds_string(cx, value)
+                            Self::from_outside(cx, value) || !Self::holds_string(cx, value)
                         })
                 }
-                _ => expr
-                    .res_local_id()
-                    .is_some_and(|binding| Self::binds_web(cx, binding)),
+                _ => expr.res_local_id().is_some_and(|binding| {
+                    Self::origin(cx, binding).is_some_and(|origin| Self::from_outside(cx, origin))
+                }),
             }
     }
 
+    /// Whether `fn_id` reads the environment or a command's output: it is a
+    /// function of `std::env` (`var`, `vars`, `args`), or a function of the
+    /// crate that calls one or reads a field of a `std::process::Output`,
+    /// such as a wrapper of `std::env::var` or of `Command::output`.
+    fn reads_outside(cx: &LateContext<'_>, fn_id: DefId) -> bool {
+        let of_env = |fn_id: DefId| cx.tcx.def_path_str(fn_id).starts_with("std::env::");
+        if of_env(fn_id) {
+            return true;
+        }
+        let Some(local) = fn_id.as_local() else {
+            return false;
+        };
+        let Some(body) = cx.tcx.hir_maybe_body_owned_by(local) else {
+            return false;
+        };
+        let typeck = cx.tcx.typeck(local);
+        for_each_expr(cx.tcx, body.value, |expr| match expr.kind {
+            ExprKind::Call(callee, _)
+                if let ExprKind::Path(QPath::Resolved(None, path)) = callee.kind
+                    && path.res.opt_def_id().is_some_and(of_env) =>
+            {
+                ControlFlow::Break(())
+            }
+            ExprKind::Field(inner, _)
+                if typeck
+                    .expr_ty_adjusted(inner)
+                    .peel_refs()
+                    .ty_adt_def()
+                    .is_some_and(|adt| {
+                        cx.tcx.def_path_str(adt.did()) == "std::process::Output"
+                    }) =>
+            {
+                ControlFlow::Break(())
+            }
+            _ => ControlFlow::Continue(()),
+        })
+        .is_some()
+    }
+
     /// Whether `values` has a value that returns, and each one that returns
-    /// is the value of a URL or an HTTP header.
-    fn all_from_web<'hir>(
+    /// is from outside the crate.
+    fn all_from_outside<'hir>(
         cx: &LateContext<'_>,
         values: impl Iterator<Item = &'hir Expr<'hir>>,
     ) -> bool {
         let mut values = values
             .filter(|value| !cx.typeck_results().expr_ty(value).is_never())
             .peekable();
-        values.peek().is_some() && values.all(|value| Self::from_web(cx, value))
+        values.peek().is_some() && values.all(|value| Self::from_outside(cx, value))
     }
 
     /// Whether the type of `value` holds a string anywhere.
@@ -531,11 +693,11 @@ impl Exemption {
         .is_some()
     }
 
-    /// Whether `callee` is a closure, or a binding of one, that returns the
-    /// value of a URL or an HTTP header.
-    fn closure_from_web(cx: &LateContext<'_>, callee: &Expr<'_>) -> bool {
+    /// Whether `callee` is a closure, or a binding of one, that returns a
+    /// value from outside the crate.
+    fn closure_from_outside(cx: &LateContext<'_>, callee: &Expr<'_>) -> bool {
         Self::closure_body(cx, callee)
-            .is_some_and(|body| Self::from_web(cx, cx.tcx.hir_body(body).value))
+            .is_some_and(|body| Self::from_outside(cx, cx.tcx.hir_body(body).value))
     }
 
     /// Whether `function` names a function of the standard library, such as
@@ -604,13 +766,14 @@ impl Exemption {
         }
     }
 
-    /// Whether `binding` holds the value of a URL or an HTTP header: a
-    /// binding the body never assigns to, of a `let`, `if let`, `match` or
-    /// `for` pattern on one and outside an `Err(…)`, or a parameter of a
-    /// closure passed to a method called on one.
-    fn binds_web(cx: &LateContext<'_>, binding: HirId) -> bool {
+    /// The value `binding` holds: its initialiser, the value its `let`,
+    /// `if let` or `match` pattern destructures outside an `Err(…)`, what its
+    /// `for` loop runs over, or the receiver of the method its closure is
+    /// passed to when it is the closure's parameter. `None` when the body
+    /// assigns to it, or it binds a `Result`'s error.
+    fn origin<'tcx>(cx: &LateContext<'tcx>, binding: HirId) -> Option<&'tcx Expr<'tcx>> {
         if let Some(init) = find_binding_init(cx, binding) {
-            return Self::from_web(cx, init);
+            return Some(init);
         }
         if !matches!(
             cx.tcx.hir_node(binding),
@@ -620,7 +783,7 @@ impl Exemption {
             })
         ) && Self::reassigned(cx, binding)
         {
-            return false;
+            return None;
         }
         let mut parents = cx.tcx.hir_parent_iter(binding).map(|(_, node)| node);
         let mut parent = parents.next();
@@ -631,18 +794,18 @@ impl Exemption {
                     .opt_def_id()
                     .is_some_and(|ctor| is_lang_item_or_ctor(cx, ctor, LangItem::ResultErr))
             {
-                return false;
+                return None;
             }
             parent = parents.next();
         }
         match parent {
             Some(Node::LetStmt(LetStmt {
                 init: Some(init), ..
-            })) => Self::from_web(cx, init),
+            })) => Some(init),
             Some(Node::Expr(Expr {
                 kind: ExprKind::Let(let_expr),
                 ..
-            })) => Self::from_web(cx, let_expr.init),
+            })) => Some(let_expr.init),
             Some(Node::Arm(_)) => match parents.next() {
                 Some(Node::Expr(Expr {
                     kind: ExprKind::Match(_, _, MatchSource::ForLoopDesugar),
@@ -652,12 +815,12 @@ impl Exemption {
                         Node::Expr(expr) => ForLoop::hir(expr),
                         _ => None,
                     })
-                    .is_some_and(|for_loop| Self::from_web(cx, for_loop.arg)),
+                    .map(|for_loop| for_loop.arg),
                 Some(Node::Expr(Expr {
                     kind: ExprKind::Match(scrutinee, ..),
                     ..
-                })) => Self::from_web(cx, scrutinee),
-                _ => false,
+                })) => Some(scrutinee),
+                _ => None,
             },
             Some(Node::Param(_)) => {
                 if let Some(Node::Expr(closure)) =
@@ -668,12 +831,12 @@ impl Exemption {
                         ..
                     }) = get_parent_expr(cx, closure)
                 {
-                    Self::from_web(cx, receiver)
+                    Some(receiver)
                 } else {
-                    false
+                    None
                 }
             }
-            _ => false,
+            _ => None,
         }
     }
 

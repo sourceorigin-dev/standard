@@ -24,6 +24,10 @@ name = "string_literal_logic"
 path = "ui/string_literal_logic.rs"
 
 [[example]]
+name = "string_literal_logic_test_support"
+path = "ui/string_literal_logic_test_support.rs"
+
+[[example]]
 name = "error_source_not_marked"
 path = "ui/error_source_not_marked.rs"
 

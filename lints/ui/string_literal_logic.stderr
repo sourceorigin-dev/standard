@@ -1,5 +1,5 @@
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:18:13
+  --> $DIR/string_literal_logic.rs:20:13
    |
 LL |     mode == "fast"
    |             ^^^^^^
@@ -9,7 +9,7 @@ LL |     mode == "fast"
    = note: `#[warn(string_literal_logic)]` on by default
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:22:5
+  --> $DIR/string_literal_logic.rs:24:5
    |
 LL |     "slow" != mode
    |     ^^^^^^
@@ -18,7 +18,7 @@ LL |     "slow" != mode
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: matching a value against a string literal
-  --> $DIR/string_literal_logic.rs:27:9
+  --> $DIR/string_literal_logic.rs:29:9
    |
 LL |         "fast" => 0,
    |         ^^^^^^
@@ -27,7 +27,7 @@ LL |         "fast" => 0,
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: matching a value against a string literal
-  --> $DIR/string_literal_logic.rs:28:9
+  --> $DIR/string_literal_logic.rs:30:9
    |
 LL |         "slow" | "slower" => 1,
    |         ^^^^^^
@@ -36,7 +36,7 @@ LL |         "slow" | "slower" => 1,
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:34:22
+  --> $DIR/string_literal_logic.rs:36:22
    |
 LL |     path.starts_with("/api") || path.to_owned().ends_with(".json")
    |                      ^^^^^^
@@ -45,7 +45,7 @@ LL |     path.starts_with("/api") || path.to_owned().ends_with(".json")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:34:59
+  --> $DIR/string_literal_logic.rs:36:59
    |
 LL |     path.starts_with("/api") || path.to_owned().ends_with(".json")
    |                                                           ^^^^^^^
@@ -54,7 +54,7 @@ LL |     path.starts_with("/api") || path.to_owned().ends_with(".json")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string constant
-  --> $DIR/string_literal_logic.rs:41:13
+  --> $DIR/string_literal_logic.rs:43:13
    |
 LL |     mode == FAST || SLOW != mode
    |             ^^^^
@@ -63,7 +63,7 @@ LL |     mode == FAST || SLOW != mode
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string constant
-  --> $DIR/string_literal_logic.rs:41:21
+  --> $DIR/string_literal_logic.rs:43:21
    |
 LL |     mode == FAST || SLOW != mode
    |                     ^^^^
@@ -72,7 +72,7 @@ LL |     mode == FAST || SLOW != mode
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: matching a value against a string constant
-  --> $DIR/string_literal_logic.rs:46:9
+  --> $DIR/string_literal_logic.rs:48:9
    |
 LL |         FAST => 0,
    |         ^^^^
@@ -81,7 +81,7 @@ LL |         FAST => 0,
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:52:13
+  --> $DIR/string_literal_logic.rs:54:13
    |
 LL |     mode == Some("fast")
    |             ^^^^^^^^^^^^
@@ -90,7 +90,7 @@ LL |     mode == Some("fast")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:57:23
+  --> $DIR/string_literal_logic.rs:59:23
    |
 LL |         .strip_prefix("Bearer ")
    |                       ^^^^^^^^^
@@ -99,7 +99,7 @@ LL |         .strip_prefix("Bearer ")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:58:39
+  --> $DIR/string_literal_logic.rs:60:39
    |
 LL |         .or_else(|| header.split_once(": ").map(|(_, value)| value))
    |                                       ^^^^
@@ -108,7 +108,7 @@ LL |         .or_else(|| header.split_once(": ").map(|(_, value)| value))
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: matching a value against a string literal
-  --> $DIR/string_literal_logic.rs:70:20
+  --> $DIR/string_literal_logic.rs:72:20
    |
 LL |     matches!(mode, "fast")
    |                    ^^^^^^
@@ -117,7 +117,7 @@ LL |     matches!(mode, "fast")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:118:17
+  --> $DIR/string_literal_logic.rs:122:17
    |
 LL |         name == "fast"
    |                 ^^^^^^
@@ -126,7 +126,7 @@ LL |         name == "fast"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:192:13
+  --> $DIR/string_literal_logic.rs:198:13
    |
 LL |     mode == "slow"
    |             ^^^^^^
@@ -135,7 +135,7 @@ LL |     mode == "slow"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:262:41
+  --> $DIR/string_literal_logic.rs:273:41
    |
 LL |     url.scheme() == scheme && scheme == "https"
    |                                         ^^^^^^^
@@ -144,7 +144,7 @@ LL |     url.scheme() == scheme && scheme == "https"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: matching a value against a string literal
-  --> $DIR/string_literal_logic.rs:273:10
+  --> $DIR/string_literal_logic.rs:284:10
    |
 LL |         ("fast", _) => true,
    |          ^^^^^^
@@ -153,7 +153,7 @@ LL |         ("fast", _) => true,
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:279:22
+  --> $DIR/string_literal_logic.rs:290:22
    |
 LL |     mode.unwrap() == "fast"
    |                      ^^^^^^
@@ -162,7 +162,7 @@ LL |     mode.unwrap() == "fast"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:321:23
+  --> $DIR/string_literal_logic.rs:332:23
    |
 LL |     request.body() == "paid"
    |                       ^^^^^^
@@ -171,7 +171,7 @@ LL |     request.body() == "paid"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:325:41
+  --> $DIR/string_literal_logic.rs:336:41
    |
 LL |     endpoints.keys().any(|name| name == "admin")
    |                                         ^^^^^^^
@@ -180,7 +180,7 @@ LL |     endpoints.keys().any(|name| name == "admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:329:13
+  --> $DIR/string_literal_logic.rs:340:13
    |
 LL |     mode == "fast"
    |             ^^^^^^
@@ -189,7 +189,7 @@ LL |     mode == "fast"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:357:35
+  --> $DIR/string_literal_logic.rs:368:35
    |
 LL |     mode_beside_url(mode, url) == "fast"
    |                                   ^^^^^^
@@ -198,7 +198,7 @@ LL |     mode_beside_url(mode, url) == "fast"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:363:32
+  --> $DIR/string_literal_logic.rs:374:32
    |
 LL |         Err(error) => error == "fast",
    |                                ^^^^^^
@@ -207,7 +207,7 @@ LL |         Err(error) => error == "fast",
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:392:12
+  --> $DIR/string_literal_logic.rs:403:12
    |
 LL |         == Some("admin")
    |            ^^^^^^^^^^^^^
@@ -216,7 +216,7 @@ LL |         == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:400:31
+  --> $DIR/string_literal_logic.rs:411:31
    |
 LL |     role_of(sessions, url) == "admin"
    |                               ^^^^^^^
@@ -225,7 +225,7 @@ LL |     role_of(sessions, url) == "admin"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:434:18
+  --> $DIR/string_literal_logic.rs:445:18
    |
 LL |     directive == "no-store"
    |                  ^^^^^^^^^^
@@ -234,7 +234,7 @@ LL |     directive == "no-store"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:458:58
+  --> $DIR/string_literal_logic.rs:469:58
    |
 LL |     headers.get("authorization").map(role_from_token) == Some("admin")
    |                                                          ^^^^^^^^^^^^^
@@ -243,7 +243,7 @@ LL |     headers.get("authorization").map(role_from_token) == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:463:47
+  --> $DIR/string_literal_logic.rs:474:47
    |
 LL |     headers.get("authorization").map(role) == Some("admin")
    |                                               ^^^^^^^^^^^^^
@@ -252,7 +252,7 @@ LL |     headers.get("authorization").map(role) == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:467:27
+  --> $DIR/string_literal_logic.rs:478:27
    |
 LL |     value.unwrap_err() == "fast"
    |                           ^^^^^^
@@ -261,7 +261,7 @@ LL |     value.unwrap_err() == "fast"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:471:20
+  --> $DIR/string_literal_logic.rs:482:20
    |
 LL |     value.err() == Some("fast")
    |                    ^^^^^^^^^^^^
@@ -270,7 +270,7 @@ LL |     value.err() == Some("fast")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:501:37
+  --> $DIR/string_literal_logic.rs:512:37
    |
 LL |     role.or_else(|| uri.query()) == Some("admin")
    |                                     ^^^^^^^^^^^^^
@@ -279,7 +279,7 @@ LL |     role.or_else(|| uri.query()) == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:518:21
+  --> $DIR/string_literal_logic.rs:529:21
    |
 LL |     session.role == "admin"
    |                     ^^^^^^^
@@ -288,7 +288,7 @@ LL |     session.role == "admin"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:557:29
+  --> $DIR/string_literal_logic.rs:568:29
    |
 LL |     claims(headers).role == "admin"
    |                             ^^^^^^^
@@ -297,7 +297,7 @@ LL |     claims(headers).role == "admin"
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:587:12
+  --> $DIR/string_literal_logic.rs:598:12
    |
 LL |         == Some("admin")
    |            ^^^^^^^^^^^^^
@@ -306,7 +306,7 @@ LL |         == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:599:12
+  --> $DIR/string_literal_logic.rs:610:12
    |
 LL |         == Some("admin")
    |            ^^^^^^^^^^^^^
@@ -315,7 +315,7 @@ LL |         == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:623:42
+  --> $DIR/string_literal_logic.rs:634:42
    |
 LL |     url.host_str().map(role_for_host) == Some("admin")
    |                                          ^^^^^^^^^^^^^
@@ -324,7 +324,7 @@ LL |     url.host_str().map(role_for_host) == Some("admin")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:634:12
+  --> $DIR/string_literal_logic.rs:645:12
    |
 LL |         == Some("localhost")
    |            ^^^^^^^^^^^^^^^^^
@@ -333,7 +333,7 @@ LL |         == Some("localhost")
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: comparing a value against a string literal
-  --> $DIR/string_literal_logic.rs:667:37
+  --> $DIR/string_literal_logic.rs:678:37
    |
 LL |         .is_some_and(|role| role == "admin")
    |                                     ^^^^^^^
@@ -341,5 +341,86 @@ LL |         .is_some_and(|role| role == "admin")
    = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
-warning: 38 warnings emitted
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:688:20
+   |
+LL |         if text == "GET" {
+   |                    ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: matching a value against a string literal
+  --> $DIR/string_literal_logic.rs:701:13
+   |
+LL |             "GET" => Ok(Self::Get),
+   |             ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:728:43
+   |
+LL |             .any(|known| message.contains(known))
+   |                                           ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:733:33
+   |
+LL |             if message.contains(known) {
+   |                                 ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:741:54
+   |
+LL |         [FAST, "slow"].iter().any(|known| message == *known)
+   |                                                      ^^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:785:40
+   |
+LL |     not_from_env("fast").as_deref() == Some("fast")
+   |                                        ^^^^^^^^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:801:21
+   |
+LL |     session.role == "admin"
+   |                     ^^^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:807:24
+   |
+LL |         image.contains("@sha256:")
+   |                        ^^^^^^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:829:22
+   |
+LL |         if method == *verb {
+   |                      ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 47 warnings emitted
 

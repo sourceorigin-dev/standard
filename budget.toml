@@ -1,8 +1,8 @@
 # Each crate's number of `#[expect]` lints (the standard's `budget` rule):
 # sourceorigin-standard's and xtask's are `string_literal_logic` exceptions,
-# one on the rules module and the rest on the strings Cargo, git, ci.yml and
-# the README hold; standard_lints's are on `register_lints`.
+# one on the rules module and the rest on the strings ci.yml and the README
+# hold; standard_lints's are on `register_lints`.
 [expect]
-sourceorigin-standard = 6
+sourceorigin-standard = 4
 xtask = 1
 standard_lints = 2
