@@ -235,10 +235,11 @@ impl Metadata {
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
 /// `[workspace.lints]`, in any of TOML's forms, but those the standard
-/// replaces in its workspace, which `workspace-lints` requires at `allow`.
+/// replaces in its workspace, which `workspace-lints` requires at `allow` in
+/// `[workspace.lints]`.
 fn allows(manifest: &toml::Table) -> usize {
-    let dylint = manifest
-        .get("workspace")
+    let workspace = manifest.get("workspace");
+    let dylint = workspace
         .and_then(|workspace| workspace.get("metadata"))
         .and_then(|metadata| metadata.get("dylint"))
         .is_some();
@@ -249,20 +250,17 @@ fn allows(manifest: &toml::Table) -> usize {
             .map(str::to_owned)
     };
     [
-        manifest.get("lints"),
-        manifest
-            .get("workspace")
-            .and_then(|workspace| workspace.get("lints")),
+        (manifest.get("lints"), false),
+        (workspace.and_then(|workspace| workspace.get("lints")), true),
     ]
     .into_iter()
-    .flatten()
-    .filter_map(toml::Value::as_table)
-    .flatten()
-    .filter_map(|(tool, lints)| Some((tool, lints.as_table()?)))
-    .flat_map(|(tool, lints)| {
-        lints
-            .iter()
-            .filter(move |(name, _)| LintLevel::replacement(tool, name, dylint).is_none())
+    .filter_map(|(tools, shared)| Some((tools?.as_table()?, shared)))
+    .flat_map(|(tools, shared)| tools.iter().map(move |(tool, lints)| (tool, lints, shared)))
+    .filter_map(|(tool, lints, shared)| Some((tool, lints.as_table()?, shared)))
+    .flat_map(|(tool, lints, shared)| {
+        lints.iter().filter(move |(name, _)| {
+            !shared || LintLevel::replacement(tool, name, dylint).is_none()
+        })
     })
     .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
     .count()
