@@ -7,7 +7,7 @@ and how to challenge the lint when it is wrong.
 
 | Lint | Flags |
 | --- | --- |
-| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum of the workspace, outside tests, unless its value is a constant (`false`, `None`, `Columns::NONE`) other than `()` |
+| [`wildcard_enum_local`](src/wildcard_enum_local.rs) | a `_` arm, or a catch-all binding arm that doesn't forward its binding, in a `match` on an enum `dylint.toml` lists, outside tests; an entry that names no enum is flagged at the root of the crate it names |
 | [`error_source_not_marked`](src/error_source_not_marked.rs) | an error field of a `thiserror` type that isn't `#[source]` or `#[from]` |
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate defined in the function's own module, which should be its method |
@@ -60,7 +60,15 @@ where it was a Clippy restriction lint each repository could turn on.
 [error_logged_with_debug]
 # The type that displays an error with its source chain, which the help names.
 chain_helper = "ErrorChain"
+
+[wildcard_enum_local]
+# The enums whose matches name every variant, by the path of their definition
+# or a re-export; with none, the lint flags nothing.
+enums = ["my_crate::events::Event"]
 ```
+
+List an enum when a new variant must force a decision wherever code
+matches on it, such as a state machine's states or a protocol's messages.
 
 ## Developing
 
@@ -77,10 +85,11 @@ warnings denied. It runs in CI only, as it needs the pinned nightly and
 
 Each lint's UI cases are an example, `ui/<lint>.rs`, with flagged and
 allowed cases, and `ui/<lint>.stderr` the diagnostics they produce with the
-library's other lints allowed; `tests/ui.rs` runs one test per lint. A case
-that needs other flags or a `dylint.toml` has its own example and test,
-`ui/<lint>_<case>.rs`. When a test fails, compiletest saves the actual
-output, and its path is in the failure.
+library's other lints allowed and the `dylint.toml` the lint needs;
+`tests/ui.rs` runs one test per lint. A case that needs other flags or
+another `dylint.toml` has its own example and test, `ui/<lint>_<case>.rs`.
+When a test fails, compiletest saves the actual output, and its path is in
+the failure.
 
 ### A new lint, or a stricter one
 

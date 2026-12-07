@@ -1,16 +1,18 @@
-//! `wildcard_enum_local`: catch-all arms on the workspace's own enums.
+//! `wildcard_enum_local`: catch-all arms on the enums `dylint.toml` lists.
 
 use std::ops::ControlFlow;
 
+use clippy_utils::diagnostics::span_lint_and_help;
+use clippy_utils::paths::{PathNS, lookup_path_str};
 use clippy_utils::res::MaybeResPath;
 use clippy_utils::visitors::{Descend, for_each_expr};
 use clippy_utils::{is_refutable, peel_hir_pat_refs, recurse_or_patterns};
 use rustc_hir::def::{CtorKind, DefKind, Res};
+use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_hir::{
-    Arm, Block, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind,
-    PatKind, UnOp,
+    Arm, Expr, ExprKind, HirId, LetStmt, MatchSource, Node, Pat, PatExpr, PatExprKind, PatKind,
 };
-use rustc_lint::{LateContext, LateLintPass};
+use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty::{self, AdtDef, VariantDef};
 use rustc_span::ExpnKind;
 
@@ -19,27 +21,89 @@ use crate::report::Report;
 
 dylint_linting::declare_lint! {
     /// Flags a `_` arm, or a catch-all binding arm (`other`, `other @ _`)
-    /// whose body doesn't forward its binding, in a `match` on an enum
-    /// defined in this workspace. A use inside a macro
-    /// (`eprintln!("{other:?}")`, `unreachable!`), a `let _ =` or a
-    /// `let _name =` doesn't forward it. Name the remaining variants instead
-    /// (`Kind::B | Kind::C =>`).
+    /// whose body doesn't forward its binding, in a `match` on an enum listed
+    /// under `[wildcard_enum_local] enums` in `dylint.toml`
+    /// (`"my_crate::events::Event"`). A use inside a macro, a `let _ =` or a
+    /// `let _name =` doesn't forward it. Name the remaining variants instead.
+    /// Also flags, at the crate's root, an entry whose first segment names
+    /// the crate being linted but which names no enum.
     ///
-    /// Not flagged: enums of other crates (`std::io::ErrorKind`, serde,
-    /// Docker types), `#[non_exhaustive]` enums of another workspace crate,
-    /// guarded arms, matches a macro expands to, and test code (`#[test]`
+    /// Not flagged: a `#[non_exhaustive]` enum of another crate, guarded
+    /// arms, matches a macro expands to, and test code (`#[test]`
     /// functions, `#[cfg(test)]` items and integration tests).
     pub WILDCARD_ENUM_LOCAL,
     Warn,
-    "a catch-all arm in a `match` on an enum defined in this workspace"
+    "a catch-all arm in a `match` on an enum `dylint.toml` lists"
 }
 
-dylint_linting::declare_lint_pass!(WildcardEnumLocal => [WILDCARD_ENUM_LOCAL]);
+/// The pass, with the enums `dylint.toml` lists.
+pub(crate) struct WildcardEnumLocal {
+    /// The paths `dylint.toml`'s `enums` lists.
+    listed: Vec<String>,
+    /// The enums those paths resolve to in the crate being linted, which
+    /// [`LateLintPass::check_crate`] fills.
+    enums: Vec<DefId>,
+}
+
+dylint_linting::impl_lint_pass!(WildcardEnumLocal => [WILDCARD_ENUM_LOCAL]);
+
+/// The lint's table in the linted workspace's `dylint.toml`.
+#[derive(Default, serde::Deserialize)]
+struct Config {
+    /// The paths of the enums whose matches are checked, each
+    /// `crate_name::module::Enum`.
+    enums: Vec<String>,
+}
+
+impl WildcardEnumLocal {
+    /// The pass, configured from `[wildcard_enum_local]` in `dylint.toml`.
+    pub(crate) fn configured() -> Self {
+        let config: Config = dylint_linting::config_or_default("wildcard_enum_local");
+        Self {
+            listed: config.enums,
+            enums: Vec::new(),
+        }
+    }
+
+    /// Whether the lint checks a `match` on `adt`: `dylint.toml` lists it,
+    /// and it isn't another crate's `#[non_exhaustive]` enum.
+    fn checks(&self, adt: AdtDef<'_>) -> bool {
+        self.enums.contains(&adt.did())
+            && (adt.did().is_local() || !adt.is_variant_list_non_exhaustive())
+    }
+}
 
 impl<'tcx> LateLintPass<'tcx> for WildcardEnumLocal {
+    fn check_crate(&mut self, cx: &LateContext<'tcx>) {
+        let krate = cx.tcx.crate_name(LOCAL_CRATE);
+        for path in &self.listed {
+            let enums: Vec<DefId> = lookup_path_str(cx.tcx, PathNS::Type, path)
+                .into_iter()
+                .filter(|&id| cx.tcx.def_kind(id) == DefKind::Enum)
+                .collect();
+            if enums.is_empty() && path.split("::").next() == Some(krate.as_str()) {
+                span_lint_and_help(
+                    cx,
+                    WILDCARD_ENUM_LOCAL,
+                    cx.sess()
+                        .source_map()
+                        .span_until_char(cx.tcx.def_span(CRATE_DEF_ID), '\n'),
+                    format!(
+                        "`{path}`, under `[wildcard_enum_local]` in `dylint.toml`, names no enum \
+                         of `{krate}`"
+                    ),
+                    None,
+                    "write the path of an enum this crate defines or re-exports, or remove the \
+                     entry",
+                );
+            }
+            self.enums.extend(enums);
+        }
+    }
+
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
         if let Some(enum_match) = EnumMatch::of(cx, expr)
-            && enum_match.in_workspace()
+            && self.checks(enum_match.adt)
             && let Some(catch_all) = enum_match.catch_all()
             && !cx.in_tests(expr.hir_id)
         {
@@ -54,7 +118,7 @@ impl<'tcx> LateLintPass<'tcx> for WildcardEnumLocal {
                 .collect();
             Report::new(
                 WILDCARD_ENUM_LOCAL,
-                format!("catch-all arm on `{path}`, an enum of this workspace"),
+                format!("catch-all arm on `{path}`, which `dylint.toml` lists"),
                 format!(
                     "match its remaining variants by name: `{}`",
                     names.join(" | ")
@@ -91,70 +155,13 @@ impl<'a, 'tcx> EnumMatch<'a, 'tcx> {
         }
     }
 
-    /// Whether the enum is defined in this workspace (see
-    /// `Code::in_workspace`). A `#[non_exhaustive]` enum of another crate
-    /// needs its catch-all arm.
-    fn in_workspace(&self) -> bool {
-        let did = self.adt.did();
-        did.is_local() || (!self.adt.is_variant_list_non_exhaustive() && self.cx.in_workspace(did))
-    }
-
     /// The first catch-all arm, unless every arm is one, or that arm's body
-    /// uses its binding or is a constant other than `()`, which, as `{}`
-    /// does, ignores the other variants.
+    /// uses its binding.
     fn catch_all(&self) -> Option<&'tcx Arm<'tcx>> {
         let catch_all = self.arms.iter().find(|arm| Self::is_catch_all(arm))?;
         (self.arms.iter().any(|arm| !Self::is_catch_all(arm))
-            && !self.uses_binding(catch_all.body, catch_all.pat)
-            && (matches!(catch_all.body.kind, ExprKind::Tup([])) || !self.constant(catch_all.body)))
+            && !self.uses_binding(catch_all.body, catch_all.pat))
         .then_some(catch_all)
-    }
-
-    /// Whether `expr` is a constant: a literal (`false`, `-1`), a `const`
-    /// or associated `const` (`Columns::NONE`), a unit variant (`None`), or
-    /// a tuple, array, borrow, block or variant (`Some(0)`, `Ok(())`) of
-    /// constants.
-    fn constant(&self, expr: &Expr<'_>) -> bool {
-        match expr.kind {
-            ExprKind::Lit(_) => true,
-            ExprKind::Path(ref path) => matches!(
-                self.cx.qpath_res(path, expr.hir_id),
-                Res::Def(
-                    DefKind::Const { .. }
-                        | DefKind::AssocConst { .. }
-                        | DefKind::Ctor(_, CtorKind::Const),
-                    _
-                )
-            ),
-            ExprKind::Call(
-                Expr {
-                    kind: ExprKind::Path(path),
-                    hir_id,
-                    ..
-                },
-                values,
-            ) => {
-                matches!(
-                    self.cx.qpath_res(path, *hir_id),
-                    Res::Def(DefKind::Ctor(..), _)
-                ) && values.iter().all(|value| self.constant(value))
-            }
-            ExprKind::Tup(values) | ExprKind::Array(values) => {
-                values.iter().all(|value| self.constant(value))
-            }
-            ExprKind::Unary(UnOp::Neg, inner) | ExprKind::AddrOf(_, _, inner) => {
-                self.constant(inner)
-            }
-            ExprKind::Block(
-                Block {
-                    stmts: [],
-                    expr: Some(tail),
-                    ..
-                },
-                _,
-            ) => self.constant(tail),
-            _ => false,
-        }
     }
 
     /// Whether `pat` binds the value it matches (`other`, `outer @ other @ _`)

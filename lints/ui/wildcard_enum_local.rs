@@ -1,6 +1,9 @@
-//! `wildcard_enum_local`'s cases: a catch-all arm on an enum this crate
-//! defines is flagged; one forwarding its binding or valued a constant but
-//! `()`, one on a foreign enum, or a match naming every variant, is not.
+//! `wildcard_enum_local`'s cases, with `dylint.toml` listing `Kind`,
+//! `events::Event`, a struct, and a missing enum of this crate and of
+//! another: a catch-all arm on a listed enum is flagged, a constant one too;
+//! one forwarding its binding, one on an enum it doesn't list, or a match
+//! naming every variant, is not. The struct and this crate's missing enum
+//! are flagged at the crate's root; the other crate's entry is not.
 
 use std::io::ErrorKind;
 
@@ -111,12 +114,16 @@ fn forwards_nested_binding(kind: &Kind) -> u8 {
     }
 }
 
-#[derive(Debug)]
-enum Event {
-    Start,
-    Stop,
-    Pause,
+mod events {
+    #[derive(Debug)]
+    pub enum Event {
+        Start,
+        Stop,
+        Pause,
+    }
 }
+
+use events::Event;
 
 fn logged_binding(event: Event) -> u8 {
     match event {
@@ -159,45 +166,10 @@ struct Columns {
     count: u8,
 }
 
-impl Columns {
-    const NONE: Self = Self { count: 0 };
-}
-
-const NOTHING: u8 = 0;
-
-fn constant_assoc(event: &Event) -> Columns {
+fn constant(event: &Event) -> bool {
     match event {
-        Event::Start => Columns { count: 1 },
-        _ => Columns::NONE,
-    }
-}
-
-fn constant_item(event: &Event) -> u8 {
-    match event {
-        Event::Start => 1,
-        _ => NOTHING,
-    }
-}
-
-fn constant_literals(event: &Event) -> (bool, i8, &'static str) {
-    match event {
-        Event::Start => (true, 1, "start"),
-        _ => (false, -1, ""),
-    }
-}
-
-fn constant_variants(event: &Event) -> Option<Result<(), u8>> {
-    match event {
-        Event::Start => None,
-        Event::Stop => Some(Ok(())),
-        _ => Some(Err(0)),
-    }
-}
-
-fn constant_unit_variant(event: &Event) -> Option<Kind> {
-    match event {
-        Event::Start => Some(Kind::Tuple(1)),
-        _other => Some(Kind::Unit),
+        Event::Start => true,
+        _ => false,
     }
 }
 
@@ -205,6 +177,18 @@ fn computed(event: &Event) -> Option<Kind> {
     match event {
         Event::Start => None,
         _ => Some(Kind::Tuple(fallback())),
+    }
+}
+
+enum Unlisted {
+    One,
+    Two,
+}
+
+fn unlisted(value: &Unlisted) -> Columns {
+    match value {
+        Unlisted::One => Columns { count: 1 },
+        _ => Columns { count: 0 },
     }
 }
 
