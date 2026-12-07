@@ -1,6 +1,6 @@
 //! `wildcard_enum_local`'s cases: a catch-all arm on an enum this crate
-//! defines is flagged; one whose body forwards its binding or is a
-//! constant, one on a foreign enum, or a match naming every variant, is not.
+//! defines is flagged; one forwarding its binding or valued a constant but
+//! `()`, one on a foreign enum, or a match naming every variant, is not.
 
 use std::io::ErrorKind;
 
@@ -209,3 +209,10 @@ fn computed(event: &Event) -> Option<Kind> {
 }
 
 fn main() {}
+
+fn ignored(kind: &Kind) {
+    match kind {
+        Kind::Unit => println!("unit"),
+        _ => (),
+    }
+}

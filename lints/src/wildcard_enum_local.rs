@@ -100,12 +100,13 @@ impl<'a, 'tcx> EnumMatch<'a, 'tcx> {
     }
 
     /// The first catch-all arm, unless every arm is one, or that arm's body
-    /// uses its binding or is a constant.
+    /// uses its binding or is a constant other than `()`, which, as `{}`
+    /// does, ignores the other variants.
     fn catch_all(&self) -> Option<&'tcx Arm<'tcx>> {
         let catch_all = self.arms.iter().find(|arm| Self::is_catch_all(arm))?;
         (self.arms.iter().any(|arm| !Self::is_catch_all(arm))
             && !self.uses_binding(catch_all.body, catch_all.pat)
-            && !self.constant(catch_all.body))
+            && (matches!(catch_all.body.kind, ExprKind::Tup([])) || !self.constant(catch_all.body)))
         .then_some(catch_all)
     }
 

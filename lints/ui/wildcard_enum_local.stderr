@@ -80,5 +80,14 @@ LL |         _ => Some(Kind::Tuple(fallback())),
    = help: match its remaining variants by name: `Event::Stop | Event::Pause`
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(wildcard_enum_local, reason = "..."))]`, or change the lint in sourceorigin-standard
 
-warning: 9 warnings emitted
+warning: catch-all arm on `Kind`, an enum of this workspace
+  --> $DIR/wildcard_enum_local.rs:216:9
+   |
+LL |         _ => (),
+   |         ^
+   |
+   = help: match its remaining variants by name: `Kind::Tuple(_) | Kind::Struct { .. }`
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(wildcard_enum_local, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 10 warnings emitted
 
