@@ -46,6 +46,8 @@ paths = ["budget.toml"]
 
 [pr-checks]
 scopes = ["a"]
+enforce-lint-exceptions = false
+frozen-files = ["migrations/*.sql"]
 
 [pr-checks.deviations]
 pr-title = "a bot names its own"
@@ -100,6 +102,45 @@ test('a change to standard.toml that loosens it, or does anything else, needs ap
     await findings([file('standard.toml', 'added')], { head: { 'standard.toml': '' } }),
     ['standard.toml: this adds standard.toml, which sets how the rules apply.'],
   );
+});
+
+test('a [pr-checks] setting moved to its stricter side needs no approval, one moved back or beside it does', async () => {
+  for (const [from, to] of [
+    ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true'],
+    ['enforce-lint-exceptions = false\n', ''],
+    ['scopes = ["a"]', 'scopes = []'],
+    ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = []\nenforce-lint-exceptions = true\napprovers = []'],
+  ]) {
+    assert.deepEqual(await changes(from, to), [], `${from} -> ${to}`);
+  }
+  for (const [from, to] of [
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = []'],
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = ["migrations/*.sql", "schema.sql"]'],
+    ['scopes = ["a"]', 'scopes = ["a"]\nissue-prefix = "PQD-"'],
+    ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = ["a", "b"]\nenforce-lint-exceptions = true'],
+    ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true\napprovers = ["an-agent"]'],
+  ]) {
+    assert.deepEqual(await changes(from, to), loosens, `${from} -> ${to}`);
+  }
+  const enforced = STANDARD.replace('enforce-lint-exceptions = false', 'enforce-lint-exceptions = true');
+  assert.deepEqual(await changes(enforced, STANDARD, true), loosens);
+  assert.deepEqual(await changes('[deviations.wording]\nreason = "r"\n', '[deviations]\nwording = "r"\n', true), loosens);
+  const approvers = (list) => `[pr-checks]\napprovers = ${JSON.stringify(list)}\n`;
+  assert.deepEqual(await changes(approvers(['owner', 'bot']), approvers(['bot']), true), loosens);
+});
+
+test('a path that reads differently in TOML than as written needs approval', async () => {
+  const scoped = (path) => `[deviations.wording]\nreason = "r"\npaths = [${path}]\n`;
+  assert.deepEqual(await changes(scoped('"docs/two  words.md"'), scoped('"docs/two words.md"'), true), loosens);
+  assert.deepEqual(await changes(scoped("'gen/\\U0000002A.rs'"), scoped('"gen/\\U0000002A.rs"'), true), loosens);
+});
+
+test('a string that closes on extra quotes hides nothing after it', async () => {
+  const base = '[deviations]\nbudget = "generated"\n\n[pr-checks]\nfrozen-files = ["migrations/*.sql"]\n';
+  const head =
+    '[pr-checks]\nfrozen-files = ["migrations/*.sql", \'\'\'a\'\'\'\']\n\n' +
+    '[deviations]\nbudget = "generated"\ndoc-length = \'\'\'x\'\'\'\n';
+  assert.deepEqual(await changes(base, head, true), loosens);
 });
 
 test("a manifest's allowed lints are budget.toml's to count, so only its raise needs approval", async () => {

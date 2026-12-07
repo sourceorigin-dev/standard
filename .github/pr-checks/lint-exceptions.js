@@ -42,7 +42,7 @@ const lintExceptions = {
     for (const { path, status, previous } of await pr.files()) {
       const rule = lintExceptions.ruleFile(path) ?? (previous && lintExceptions.ruleFile(previous));
       if (rule) {
-        const tightens = path === PATH && status === 'modified' && (await lintExceptions.tightens(pr));
+        const tightens = path === PATH && status === 'modified' && (await lintExceptions.tightens(pr, settings.known));
         if (!tightens) {
           findings.push({ path, message: `this ${VERBS[status] ?? 'changes'} ${rule}, which sets how the rules apply.` });
         }
@@ -78,14 +78,18 @@ const lintExceptions = {
 
   /** Whether the pull request's change to standard.toml only tightens it:
    * it removes deviations, removes entries from a deviation's `paths` or
-   * `crates`, or rewords a reason, and changes nothing else. A side that
-   * can't be read as standard.toml loosens it. */
-  async tightens(pr) {
-    const before = lintExceptions.standard(await lintExceptions.read(pr, pr.base, PATH));
-    const after = lintExceptions.standard(await lintExceptions.read(pr, pr.head, PATH));
-    if (!before || !after) return false;
+   * `crates`, rewords a reason, or moves a `[pr-checks]` setting to its
+   * stricter side (`Settings.tightenedBy`), and changes nothing else. A side
+   * that can't be read as standard.toml loosens it; `known` are the check
+   * names a deviation may name. */
+  async tightens(pr, known) {
+    const [base, head] = await Promise.all([pr.base, pr.head].map((sha) => pr.fileAt(sha, PATH)));
+    const before = lintExceptions.standard(new Toml(base ?? ''));
+    const after = lintExceptions.standard(new Toml(head ?? ''));
+    if (!before || !after || !new Settings(base, known).tightenedBy(new Settings(head, known))) return false;
     const settings = [...new Set([...before.settings.keys(), ...after.settings.keys()])];
-    if (settings.some((key) => before.settings.get(key) !== after.settings.get(key))) return false;
+    const changed = (key) => !key.startsWith('pr-checks.') && before.settings.get(key) !== after.settings.get(key);
+    if (settings.some(changed)) return false;
     return [...after.deviations].every(([rule, scope]) => {
       if (!before.deviations.has(rule)) return false;
       const was = before.deviations.get(rule);
@@ -116,7 +120,7 @@ const lintExceptions = {
       const deviation = /^((?:pr-checks\.)?deviations)\.([^.]+)(?:\.(reason|paths|crates))?$/.exec(key);
       if (!deviation) {
         if (/^(pr-checks\.)?deviations(\.|$)/.test(key) || settings.has(key)) return null;
-        settings.set(key, value.replace(/\s+/g, ' '));
+        settings.set(key, Toml.squeeze(value));
         continue;
       }
       const [, table, rule, field = 'everywhere'] = deviation;
@@ -129,7 +133,7 @@ const lintExceptions = {
     const deviations = new Map();
     for (const [rule, fields] of written) {
       if ('everywhere' in fields && Object.keys(fields).length > 1) return null;
-      const scoped = SCOPES.some((list) => fields[list]);
+      const scoped = !('everywhere' in fields);
       deviations.set(rule, scoped ? Object.fromEntries(SCOPES.map((list) => [list, new Set(fields[list] ?? [])])) : null);
     }
     return { settings, deviations };

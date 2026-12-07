@@ -24,8 +24,10 @@ test('the [pr-checks] table and its deviations read', () => {
 test('an unknown key or a wrong value fails, naming its line', () => {
   for (const [text, message] of [
     ['[pr-checks]\nscope = ["a"]', /standard\.toml:2: `scope` of `\[pr-checks\]` must be one of scopes/],
+    ['[pr-checks]\n__proto__ = []', /`__proto__` of `\[pr-checks\]` must be one of scopes/],
     ['[pr-checks]\nscopes = "a"', /standard\.toml:2: `scopes` .* must be an array of strings/],
     ['[pr-checks]\nscopes = [1]', /must be an array of strings/],
+    ['[pr-checks]\nfrozen-files = ["migrations/{a,b.sql"]', /`frozen-files` .* must be an array of globs/],
     ['[pr-checks.deviations]\npr-size = "big"', /`pr-size` .* must be one of pr-title/],
     ['[pr-checks.deviations]\npr-title = ""', /`pr-title` .* must be one of pr-title, given as/],
   ]) {

@@ -37,9 +37,35 @@ test('quoted keys and array table headers read as their names', () => {
   );
 });
 
+test('a single-line string a backslash runs past its line is unread', () => {
+  assert.deepEqual(new Toml('a = "b\\\nc"\nd = 1\n').unread, [1, 2]);
+});
+
+test("a multi-line string's closing quotes take up to two more", () => {
+  assert.deepEqual(
+    new Toml("a = ['''x'''', '''y'''']\n[t]\nb = 1\n").entries.map(({ table, key }) => `${table}.${key}`),
+    ['.a', 't.b'],
+  );
+});
+
 test('strings read whatever their quotes', () => {
   assert.equal(Toml.string('"a\\"b"'), 'a"b');
   assert.equal(Toml.string("'a\\b'"), 'a\\b');
   assert.equal(Toml.string('"""a\nb"""'), 'a\nb');
   assert.equal(Toml.string('12'), null);
+});
+
+test('basic strings decode as TOML 1.1 does, and an escape it lacks reads as no string', () => {
+  for (const [value, text] of [
+    ['"\\U0001F600 \\u00e9 \\x41\\e"', '\u{1F600} \u00e9 A\x1b'],
+    ['"""\na \\"b\\" \\\n    c"""', 'a "b" c'],
+    ["'''\r\nx\r\ny'''", 'x\r\ny'],
+    ['"""\\\n\u00a0a"""', '\u00a0a'],
+    ['"\\nexample"', '\nexample'],
+    ['"""\nexample"""', 'example'],
+    ['"\\q"', null],
+    ['"\\uD800"', null],
+  ]) {
+    assert.equal(Toml.string(value), text, value);
+  }
 });
