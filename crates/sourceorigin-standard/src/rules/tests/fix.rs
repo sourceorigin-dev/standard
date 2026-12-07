@@ -89,7 +89,7 @@ fn fix_makes_every_mechanical_fix_and_says_what_it_changed() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:6: `missing_docs` is `allow`, but the standard requires it: make it `warn` \
+            "Cargo.toml:9: `missing_docs` is `allow`, but the standard requires it: make it `warn` \
           (workspace-lints)"
         ]
     );

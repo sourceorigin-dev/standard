@@ -39,7 +39,7 @@ A repository adopts the standard in six steps:
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
-- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, each Clippy lint it replaces with a check of its own to `allow` (`too_many_lines`, which the Dylint lint of that name replaces), and every other lint to `warn` or `allow`.
+- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, each Clippy lint it replaces with a Dylint lint to `allow` where `[workspace.metadata.dylint]` loads the lints (`too_many_lines`), and every other lint to `warn` or `allow`.
 - `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, `deny.toml`, `rustfmt.toml`, `clippy.toml`, `rust-toolchain.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.
 - `unsafe-modules`: `#[expect(unsafe_code, …)]` sits only inside the modules `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or `build_script_build` (a target's root module is its crate's name), and every listed module holds one.

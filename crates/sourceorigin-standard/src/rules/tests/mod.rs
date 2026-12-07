@@ -116,8 +116,12 @@ impl Fixture {
     }
 }
 
-/// The standard's lint block, which every fixture workspace sets.
-const LINTS: &str = "[workspace.lints.rust]
+/// The standard's lint block, which every fixture workspace sets, loading
+/// the standard's Dylint lints.
+const LINTS: &str = "[workspace.metadata.dylint]
+libraries = []
+
+[workspace.lints.rust]
 unsafe_code = \"warn\"
 missing_docs = \"warn\"
 

@@ -34,6 +34,17 @@ pub(super) struct Workspace {
     /// Each tool's lints, such as `clippy`'s, each with its setting.
     #[serde(default)]
     pub(super) lints: BTreeMap<String, BTreeMap<Spanned<String>, Setting>>,
+    /// Tools' settings, such as `[workspace.metadata.dylint]`'s libraries.
+    #[serde(default)]
+    metadata: toml::Table,
+}
+
+impl Workspace {
+    /// Whether it loads Dylint libraries, as `[workspace.metadata.dylint]`
+    /// does the standard's lints.
+    pub(super) fn loads_dylint(&self) -> bool {
+        self.metadata.contains_key("dylint")
+    }
 }
 
 /// A lint's setting in a manifest: its level, alone or in a table beside

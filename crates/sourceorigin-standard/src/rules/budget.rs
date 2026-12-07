@@ -212,8 +212,14 @@ impl Metadata {
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
 /// `[workspace.lints]`, in any of TOML's forms, but those the standard
-/// replaces, which `workspace-lints` requires at `allow`.
+/// replaces in a workspace loading Dylint libraries, which `workspace-lints`
+/// requires at `allow` there.
 fn allows(manifest: &toml::Table) -> usize {
+    let dylint = manifest
+        .get("workspace")
+        .and_then(|workspace| workspace.get("metadata"))
+        .and_then(|metadata| metadata.get("dylint"))
+        .is_some();
     let level = |setting: &toml::Value| {
         setting
             .as_str()
@@ -234,7 +240,7 @@ fn allows(manifest: &toml::Table) -> usize {
     .flat_map(|(tool, lints)| {
         lints
             .iter()
-            .filter(|(name, _)| LintLevel::replacement(tool, name).is_none())
+            .filter(move |(name, _)| !dylint || LintLevel::replacement(tool, name).is_none())
     })
     .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
     .count()

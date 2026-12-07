@@ -26,8 +26,9 @@ const REQUIRED: [(&str, &str); 14] = [
     ("clippy", "self_named_module_files"),
 ];
 
-/// The Clippy lints the standard replaces with checks of its own, which the
-/// workspace sets to `allow`, as `(lint, replacement)`.
+/// The Clippy lints the standard replaces with checks of its own, which a
+/// workspace loading Dylint libraries sets to `allow`, as
+/// `(lint, replacement)`. A workspace that doesn't keeps Clippy's.
 const REPLACED: [(&str, &str); 1] = [(
     "too_many_lines",
     "the Dylint lint `too_many_lines`, which spares test code and a body that is only a `match`",
@@ -46,6 +47,9 @@ pub(super) struct LintLevel {
     pub(super) level: Level,
     /// Its line in the root manifest, from 1.
     line: usize,
+    /// What replaces it, when the standard replaces it and the workspace
+    /// loads Dylint libraries.
+    replacement: Option<&'static str>,
 }
 
 impl LintLevel {
@@ -57,6 +61,8 @@ impl LintLevel {
             .iter()
             .flat_map(|(tool, lints)| {
                 lints.iter().map(move |(name, setting)| Self {
+                    replacement: Self::replacement(tool, name.get_ref())
+                        .filter(|_| root.value.workspace.loads_dylint()),
                     tool: tool.clone(),
                     line: root.line(name),
                     name: name.get_ref().clone(),
@@ -94,14 +100,14 @@ impl LintLevel {
     /// Whether the workspace allows it as an exception: it is `allow`, and
     /// not a lint the standard replaces.
     pub(super) fn allowed(&self) -> bool {
-        self.level == Level::Allow && Self::replacement(&self.tool, &self.name).is_none()
+        self.level == Level::Allow && self.replacement.is_none()
     }
 
     /// The level the standard sets it to, if it sets one: `warn` for a
     /// lint it requires, `allow` for one it replaces, and for any other,
     /// `warn` in place of `deny` or `forbid`.
     fn fixed(&self) -> Option<Level> {
-        match (Self::replacement(&self.tool, &self.name), self.level) {
+        match (self.replacement, self.level) {
             (Some(_), Level::Allow) => None,
             (Some(_), _) => Some(Level::Allow),
             (None, Level::Deny | Level::Forbid) => Some(Level::Warn),
@@ -147,7 +153,7 @@ impl Repository {
                 Some(_) => None,
             });
         let levels = self.lint_levels.iter().filter_map(|lint| {
-            let message = match (LintLevel::replacement(&lint.tool, &lint.name), lint.level) {
+            let message = match (lint.replacement, lint.level) {
                 (Some(_), Level::Allow) | (None, Level::Warn) => return None,
                 (Some(replacement), level) => format!(
                     "`{}` is `{level}`, but the standard replaces it with {replacement}: make \
@@ -204,16 +210,21 @@ impl Repository {
         }
     }
 
-    /// Each lint the standard requires or replaces that `[workspace.lints]`
-    /// doesn't set, fixed by adding it under its tool's table, at `warn` or
-    /// `allow`.
+    /// Each lint the standard requires, or replaces where the workspace
+    /// loads Dylint libraries, that `[workspace.lints]` doesn't set, fixed
+    /// by adding it under its tool's table, at `warn` or `allow`.
     fn unset_lints(&self) -> Checked {
+        let dylint = self
+            .root_manifest
+            .as_ref()
+            .is_some_and(|root| root.value.workspace.loads_dylint());
         let unset: Vec<(&str, &str, Level)> = REQUIRED
             .into_iter()
             .map(|(tool, name)| (tool, name, Level::Warn))
             .chain(
                 REPLACED
                     .into_iter()
+                    .filter(|_| dylint)
                     .map(|(name, _)| ("clippy", name, Level::Allow)),
             )
             .filter(|(tool, name, _)| {

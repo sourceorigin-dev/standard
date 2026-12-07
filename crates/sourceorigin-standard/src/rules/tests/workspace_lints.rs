@@ -42,11 +42,11 @@ fn every_required_lint_warns_and_others_warn_or_allow() {
         [
             "Cargo.toml:1: the standard requires `panic = \"warn\"` in \
              `[workspace.lints.clippy]` (workspace-lints)",
-            "Cargo.toml:5: `unsafe_code` is `forbid`: make it `warn`, which `-D warnings` makes \
+            "Cargo.toml:8: `unsafe_code` is `forbid`: make it `warn`, which `-D warnings` makes \
              an error (workspace-lints)",
-            "Cargo.toml:6: `missing_docs` is `allow`, but the standard requires it: make it \
+            "Cargo.toml:9: `missing_docs` is `allow`, but the standard requires it: make it \
              `warn` (workspace-lints)",
-            "Cargo.toml:10: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+            "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
              makes an error (workspace-lints)",
         ]
     );
@@ -87,7 +87,7 @@ fn a_replaced_lint_is_allow_and_counts_against_no_budget() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:21: `clippy::too_many_lines` is `warn`, but the standard replaces it with \
+            "Cargo.toml:24: `clippy::too_many_lines` is `warn`, but the standard replaces it with \
              the Dylint lint `too_many_lines`, which spares test code and a body that is only a \
              `match`: make it `allow` (workspace-lints)"
         ]
@@ -120,5 +120,18 @@ fn fix_adds_a_replaced_lint_at_allow() {
         ]
     );
     fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+}
+
+#[test]
+fn a_workspace_without_dylint_keeps_clippys_lint() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS
+        .replace("[workspace.metadata.dylint]\nlibraries = []\n\n", "")
+        .replace("too_many_lines = \"allow\"\n", "");
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+    );
     assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
 }

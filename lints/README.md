@@ -86,8 +86,8 @@ A lint that is wrong more than once is changed here instead.
 A lint that replaces Clippy's (`too_many_lines`) does so because Clippy's
 can't be configured to spare what it spares, such as test code. The
 workspace sets Clippy's to `allow` in `[workspace.lints.clippy]`, as the
-crate's `workspace-lints` rule requires, and an exception names the Dylint
-lint: `#[expect(clippy::too_many_lines)]` becomes the `cfg_attr` form above.
+crate's `workspace-lints` rule requires of a workspace with
+`[workspace.metadata.dylint]`, and an exception names the Dylint lint: `#[expect(clippy::too_many_lines)]` becomes the `cfg_attr` form above.
 
 `dylint.toml`, beside the workspace's `Cargo.toml`, configures the lints:
 
