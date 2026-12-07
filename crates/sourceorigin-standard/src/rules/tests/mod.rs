@@ -139,6 +139,7 @@ allow_attributes_without_reason = \"warn\"
 undocumented_unsafe_blocks = \"warn\"
 self_named_module_files = \"warn\"
 too_many_lines = \"allow\"
+map_err_ignore = \"allow\"
 ";
 
 /// The configuration files every fixture holds, as the standard has them,

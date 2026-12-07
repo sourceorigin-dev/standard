@@ -31,10 +31,7 @@ impl Modules {
             return Ok(Self::default());
         }
         let json = Workspace::new(root).output("just", &["--dump", "--dump-format", "json"])?;
-        serde_json::from_str(&json).map_err(|_| Error::Shape {
-            file: PATH,
-            expected: "a `just --dump --dump-format json` listing its modules and recipes",
-        })
+        serde_json::from_str(&json).map_err(|source| Error::JustDump { source })
     }
 
     /// The recipe path the words after `just` name, such as `web test` for

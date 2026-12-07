@@ -131,6 +131,14 @@ pub enum Error {
         #[source]
         source: yaml_rust2::ScanError,
     },
+    /// `just --dump --dump-format json` isn't the listing of the justfile's
+    /// modules and recipes it reads.
+    #[error("read the justfile's modules and recipes from `just --dump --dump-format json`")]
+    JustDump {
+        /// Where and why the JSON doesn't fit.
+        #[source]
+        source: serde_json::Error,
+    },
     /// A file it reads isn't shaped as GitHub or paths-filter expect.
     #[error("{file}: expected {expected}")]
     Shape {

@@ -153,8 +153,8 @@ rules! {
     /// `[workspace.lints]` sets each lint the standard requires (the `rust`
     /// and `clippy` lints of its lint block) to `warn`, each Clippy lint it
     /// replaces with a Dylint lint to `allow` where `[workspace.metadata.dylint]`
-    /// loads the lints (`too_many_lines`), and every other lint to `warn` or
-    /// `allow`.
+    /// loads the lints (`too_many_lines`, `map_err_ignore`), and every other
+    /// lint to `warn` or `allow`.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.

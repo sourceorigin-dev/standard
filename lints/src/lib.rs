@@ -17,6 +17,7 @@ mod error;
 mod error_logged_with_debug;
 mod error_source_not_marked;
 mod free_fn_with_owner;
+mod map_err_ignore;
 mod report;
 mod string_literal_logic;
 mod too_many_lines;
@@ -50,5 +51,6 @@ pub fn register_lints(sess: &rustc_session::Session, store: &mut rustc_lint::Lin
         free_fn_with_owner::FREE_FN_WITH_OWNER => free_fn_with_owner::FreeFnWithOwner,
         boxed_dyn_error_in_api::BOXED_DYN_ERROR_IN_API => boxed_dyn_error_in_api::BoxedDynErrorInApi,
         too_many_lines::TOO_MANY_LINES => too_many_lines::TooManyLines,
+        map_err_ignore::MAP_ERR_IGNORE => map_err_ignore::MapErrIgnore,
     );
 }
