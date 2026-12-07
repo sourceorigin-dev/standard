@@ -21,8 +21,8 @@ text: URLs and HTTP headers, the environment (`std::env::var`, `vars`,
 `args`), command output (`std::process::Output`'s `stdout` and `stderr`),
 what a function of the crate returns when it reads either, and the fields
 of a dependency's structs, such as a Docker client's models. Nor is test-support
-code, which a `#[cfg]` naming `test` or a feature named for tests (`fake`,
-`mock`, `test-support`) compiles in.
+code, which a `#[cfg]` compiles in only with `test` or a feature named for
+tests (`fake`, `mock`, `test-support`; not `latest-api`).
 
 Take the first that applies, at each place it flags:
 
