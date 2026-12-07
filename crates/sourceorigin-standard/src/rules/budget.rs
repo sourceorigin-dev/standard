@@ -12,8 +12,9 @@ use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::level::Level;
 use super::modules::Modules;
-use super::source::{Source, Unparsed};
+use super::source::{LintAttribute, Source, Unparsed};
 use super::toml_file::TomlFile;
+use super::walk::{Inspect, Scope, Walk};
 use super::workspace_lints::LintLevel;
 use super::{Error, Finding, Repository};
 use crate::metadata::{Metadata, MetadataError, TargetKind};
@@ -21,6 +22,28 @@ use crate::workspace::{CommandError, Workspace};
 
 /// Where the budget lives, from the repository's root.
 pub(super) const PATH: &str = "budget.toml";
+
+/// The lints `clippy.toml` lets tests break, which Clippy still checks in
+/// test code a feature compiles too, such as `test-util` fixtures: their
+/// `#[expect]` there costs no budget.
+const TEST_LINTS: [&str; 3] = ["clippy::expect_used", "clippy::panic", "clippy::dbg_macro"];
+
+/// The [`TEST_LINTS`] a file's test code expects.
+#[derive(Default)]
+struct TestExpects(usize);
+
+impl Inspect for TestExpects {
+    fn attribute(&mut self, attribute: &syn::Attribute, scope: Scope) {
+        if scope.test {
+            self.0 += LintAttribute::parse(attribute)
+                .iter()
+                .filter(|lint| lint.level == Level::Expect)
+                .flat_map(|lint| &lint.lints)
+                .filter(|lint| TEST_LINTS.contains(&lint.as_str()))
+                .count();
+        }
+    }
+}
 
 /// One table of `budget.toml`: each crate's, or manifest's, ceiling for one
 /// kind of exception.
@@ -443,12 +466,15 @@ impl Repository {
             return Checked::default();
         }
         let expects = self.per_crate(|source| {
+            let mut free = TestExpects::default();
+            Walk::file(source, self.modules.is_test(&source.path), &mut free);
             source
                 .lints
                 .iter()
                 .filter(|lint| lint.level == Level::Expect)
                 .map(|lint| lint.lints.len())
-                .sum()
+                .sum::<usize>()
+                - free.0
         });
         let marked = |marker: &str| {
             self.per_crate(|source| {

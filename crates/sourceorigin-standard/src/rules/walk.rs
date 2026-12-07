@@ -33,6 +33,10 @@ pub(super) trait Inspect {
 
     /// A function or method with a body, before the nodes inside it.
     fn function(&mut self, _function: Function<'_>, _scope: Scope) {}
+
+    /// An attribute, inner or outer, in the scope of the item it is on;
+    /// none in a macro's arguments, which the compiler hasn't expanded.
+    fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope) {}
 }
 
 /// A function or method with a body.
@@ -47,6 +51,8 @@ pub(super) struct Function<'a> {
 pub(super) struct Walk<'a, I> {
     inspect: &'a mut I,
     scope: Scope,
+    /// Inside a macro's arguments.
+    in_macro: bool,
 }
 
 impl<'a, I: Inspect> Walk<'a, I> {
@@ -59,6 +65,7 @@ impl<'a, I: Inspect> Walk<'a, I> {
                 test: test || source.syntax.attrs.test(),
                 constant: false,
             },
+            in_macro: false,
         };
         walk.visit_file(&source.syntax);
     }
@@ -111,6 +118,13 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_trait_item_const(syn::TraitItemConst) const |_| true;
     }
 
+    fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
+        if !self.in_macro {
+            self.inspect.attribute(attribute, self.scope);
+        }
+        visit::visit_attribute(self, attribute);
+    }
+
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         self.inspect.call(call, self.scope);
         visit::visit_expr_call(self, call);
@@ -125,9 +139,11 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         self.inspect.macro_call(call, self.scope);
         if let Ok(arguments) = call.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated)
         {
+            let outer = std::mem::replace(&mut self.in_macro, true);
             for argument in &arguments {
                 self.visit_expr(argument);
             }
+            self.in_macro = outer;
         }
     }
 }
