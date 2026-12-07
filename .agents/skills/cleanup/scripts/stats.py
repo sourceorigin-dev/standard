@@ -4,7 +4,10 @@ Usage: python3 -I stats.py [REPO] [--since REV] [--json OUT]
 
 Prints a summary and, with --json, writes every per-file record and the
 history to OUT for charts. Generated files are the ones .gitattributes marks
-linguist-generated, and lockfiles are Cargo.lock, flake.lock and pnpm-lock.yaml. Rust lines
+linguist-generated, and lockfiles are Cargo.lock, flake.lock and pnpm-lock.yaml.
+The skills synced from sourceorigin-standard, each a directory of
+.agents/skills whose SKILL.md carries the sync marker, aren't counted at all:
+they are copies of another repository's files. Rust lines
 are classified by a small lexer: a line is code, a doc comment (/// or //!), a
 plain comment or blank, and a line with code and a trailing comment counts as
 code. Rust test code is whole files under tests/, tests.rs files, and modules
@@ -56,7 +59,10 @@ if git("rev-parse", "--is-shallow-repository").strip() == "true":
 if since and subprocess.run(["git", "rev-parse", "--verify", "--quiet", since + "^{commit}"],
                             capture_output=True).returncode:
     sys.exit(f"--since {since}: no such commit here")
-files = git("ls-files", "-z").split("\0")[:-1]
+SYNC_MARKER = "<!-- Synced from the sourceorigin-standard crate"
+SYNCED = tuple(p[:-len("SKILL.md")] for p in git("ls-files", "-z", ".agents/skills/*/SKILL.md").split("\0")[:-1]
+               if SYNC_MARKER in open(p, encoding="utf-8", errors="replace").read())
+files = [p for p in git("ls-files", "-z").split("\0")[:-1] if not p.startswith(SYNCED)]
 LOCKFILE = re.compile(r"(^|/)(Cargo\.lock|flake\.lock|pnpm-lock\.yaml)$")
 
 
@@ -304,7 +310,8 @@ def sources_at(rev):
     tree may predate the mark."""
     blobs = [l.split("\t", 1) for l in git("ls-tree", "-r", "-z", rev).split("\0")[:-1]]
     blobs = [(meta.split()[2], p) for meta, p in blobs
-             if meta.split()[1] == "blob" and meta.split()[0] != "120000" and p.endswith(SOURCE_EXT)]
+             if meta.split()[1] == "blob" and meta.split()[0] != "120000" and p.endswith(SOURCE_EXT)
+             and not p.startswith(SYNCED)]
     paths = [p for _, p in blobs]
     generated = marked_generated(paths, f"--source={rev}") | marked_generated(paths)
     blobs = [(sha, p) for sha, p in blobs if p not in generated]
@@ -378,7 +385,7 @@ for l in git("log", "--reverse", "--first-parent", "--no-renames", "--numstat",
         cur = {"sha": sha, "date": date, "subject": " ".join(subject)}
     elif l.strip():
         added, deleted, path = l.split("\t", 2)
-        if added != "-":
+        if added != "-" and not path.startswith(SYNCED):
             running[hist_cat(path)] += int(added) - int(deleted)
             cur.update(running)
 if cur: history.append(cur)

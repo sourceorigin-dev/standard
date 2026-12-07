@@ -34,18 +34,19 @@ skill: never work around it.
 - **Do the work yourself.** Start no subagents or background agents, except
   the fresh doc-comment reviewer `file-pr` asks for, and wait for it: each
   one uses as much memory as you do, on a machine that runs every lane.
-  Don't end your turn while a command, check or CI run you wait on is still
-  running: ending your turn ends your task, and that work is lost.
+  Don't end your turn while a command or check you started is still
+  running: ending your turn ends your task, and that work is lost. CI is
+  the exception: don't wait on it.
 
 ## Checks
 
 Export `CARGO_BUILD_JOBS` for every cargo command. Run `just check-changed
 <base>`, with your PR's base: it runs CI's checks for only what you changed.
 It leaves slow jobs to CI and prints their commands: run those yourself when
-`AGENTS.md` says CI skips them on drafts, and otherwise read their results on
-the PR before you report. The Dylint lints run only in CI: read their result
-too. Don't run `just validate`: it builds the whole
-workspace.
+`AGENTS.md` says CI skips them on drafts. Push and report without waiting on
+CI: the orchestrator watches every PR's checks, the Dylint lints included,
+and sends you each failure to fix. Don't run `just validate`: it builds the
+whole workspace.
 
 Prove each "unchanged" claim against the PR's base: `--help` output,
 rendered pages and HTTP responses, the public API (`cargo semver-checks` for

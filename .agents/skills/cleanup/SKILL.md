@@ -35,9 +35,19 @@ agent, branch, PR, review state and finding, and the files each task holds.
 Files are free once the task holding them has reported and its PRs touching
 them have merged. Start no task on files that aren't free. A forced edit
 outside an area (a renamed item's callers, a docs reference) is the
-exception: the agent holding those files rebases over it. After compaction, a
-usage limit or a T3 restart, check the ledger and restart only what didn't
-finish.
+exception: the agent holding those files rebases over it.
+
+A T3 restart can end a delegate's run without a report, and then no
+completion wakes you. So each time you wake, and after compaction or a usage
+limit, list your delegates' threads (`t3_thread_list` with
+`includeSubagents`) and compare them with the ledger. A delegate is lost when
+its latest run ended cancelled, interrupted or failed without a final report,
+and no newer run follows: T3 resumes some on its own, so read the thread
+first. Resume a lost delegate with `t3_thread_send` to its thread, which
+keeps its context and worktree, telling it to check its worktree and
+continue. If it can't resume, start a replacement with the same brief plus
+what its thread shows it had done: its branch, commits and PRs, which it
+continues from. Restart only what didn't finish.
 
 ## Audit
 
@@ -157,6 +167,12 @@ the head SHA, the base branch (the parent PR's branch for a stacked PR),
 description, and every merged helper or test that could have changed
 behaviour.
 
+You watch CI, not the delegates: they push and report without waiting on
+it. `watch_pull_request` each PR once you link it, and when a check fails,
+read its log with `ci_logs` and send the failure to the thread of the
+delegate that owns the PR. A delegate that waits on CI holds its memory and
+a slot for nothing, and a T3 restart loses the wait.
+
 - Check each finding against the code before acting on it.
 - Send real findings to the implementer's thread with `t3_thread_send`.
 - After a fix that rewrites code, run a new, narrower review.
@@ -172,14 +188,19 @@ pushing or commenting, check each changed claim against the code, check the
 wording against the `docs` skill, and run the repository's docs check. It
 reports findings with severity and `file:line`.
 
-When a PR's review is clean and it is rebased, mark it ready. Mark a few at
-a time, and the next once their slow jobs have started: the slow jobs share
-a small pool of runners, and a job that waits too long, such as a macOS one,
-is cancelled before it starts. A PR that adds an exception waits for the
-owner's `approved-exception` label: ask for it, and never add it yourself or
-have a delegate add it. Follow its two required checks, `ci` and
-`standard / pr-checks`, with `babysit-pr`, and update its `[!NOTE]` line to
-name who reviewed it. The owner merges.
+Every PR of the pass stays a draft: the owner marks it ready, or asks you
+to. Repositories that run slow jobs only on ready PRs say so in `AGENTS.md`,
+and the delegates run those jobs' commands themselves (the agent brief says
+so). When a PR's review is clean, it is rebased and its two required checks,
+`ci` and `standard / pr-checks`, pass, update its `[!NOTE]` line to name who
+reviewed it and list it in the report as ready. A PR that adds an exception
+waits for the owner's `approved-exception` label: ask for it, and never add
+it yourself or have a delegate add it. The owner merges.
+
+When the owner asks you to mark PRs ready, mark a few at a time, and the
+next once their slow jobs have started: the slow jobs share a small pool of
+runners, and a job that waits too long, such as a macOS one, is cancelled
+before it starts.
 
 When something lands on `main`, have each agent rebase and apply its cleanup
 to the new code, and start the boundary themes and fixes whose files are now
