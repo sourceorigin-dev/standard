@@ -337,7 +337,9 @@ impl<T: fmt::Display> fmt::Display for Names<'_, T> {
 impl<F: Filter> Ci<F> {
     /// Runs the checks the change since the merge base of HEAD and `base`
     /// needs, from `root`, the repository's root, printing each step and a
-    /// summary, and returns [`ExitCode::FAILURE`] when a check failed.
+    /// summary, and returns [`ExitCode::FAILURE`] when a check failed. A
+    /// failed check skips the rest of its job, as in CI; other jobs still
+    /// run.
     ///
     /// # Errors
     ///
@@ -379,17 +381,22 @@ impl<F: Filter> Ci<F> {
             {
                 println!("{}: {scope}.", job.id);
             }
+            let mut failed: Option<String> = None;
             for recipe in job.recipes {
                 let condition = workflow.condition(job.id, recipe);
-                let scope = match &scope {
-                    None => Err(format!("no change matches {}", job.trigger)),
-                    Some(_) if !condition.holds(&matched) => {
+                let scope = match (&scope, &failed) {
+                    (None, _) => Err(format!("no change matches {}", job.trigger)),
+                    (Some(_), Some(first)) => Err(format!("`{first}` failed before it")),
+                    (Some(_), None) if !condition.holds(&matched) => {
                         Err(format!("no change matches {condition}"))
                     }
-                    Some(scope) => Ok(scope),
+                    (Some(scope), None) => Ok(scope),
                 };
                 let mut step = Step::plan(job.id, recipe, scope);
                 step.run(workspace)?;
+                if step.outcome == Outcome::Failed {
+                    failed = Some(step.command.join(" "));
+                }
                 steps.push(step);
             }
         }

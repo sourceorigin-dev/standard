@@ -399,6 +399,8 @@ agent can hand work back without running the whole suite or guessing.
   on them, from `cargo metadata`, plus the `builds` edges of
   `standard.toml`. A path the filters cover but no crate owns, such as `Cargo.lock`,
   widens them to the whole workspace.
+- A failed check skips the rest of its job, as a failed step does in CI,
+  while the other jobs still run.
 - It leaves slow jobs to CI and prints their commands, prints a summary of
   every check (passed, FAILED, skipped or left to CI, with the reason), and
   fails if a check failed.
