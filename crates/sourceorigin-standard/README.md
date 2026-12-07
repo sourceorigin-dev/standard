@@ -384,7 +384,13 @@ agent can hand work back without running the whole suite or guessing.
   picomatch globs with `dot: true`, YAML anchors resolved, `!` negating a
   pattern, and the `predicate-quantifier` (`some`, `every` or
   `some-with-excludes`) of the workflow's paths-filter step.
-- It runs the recipes of each job the matched filters start. Recipes that
+- It runs the recipes of each job the matched filters start, but those
+  whose step has an `if:` of its own on the `changes` outputs that the
+  change doesn't meet: a job that audits dependencies only when they change
+  carries `if: needs.changes.outputs.deny == 'true'` on its `just audit`
+  step, and `check-changed` reads that from `ci.yml`. It reads such an
+  `if:` only as outputs compared with `'true'` and joined by `||`, and runs
+  a step with any other `if:` whenever its job runs. Recipes that
   take crates run on the crates the change touches and every crate depending
   on them, from `cargo metadata`, plus the `builds` edges of
   `standard.toml`. A path the filters cover but no crate owns, such as `Cargo.lock`,
@@ -400,7 +406,8 @@ a filter the enum doesn't, or misses one it does. [`Ci::check_workflow`],
 called from a unit test, fails when the table and
 `.github/workflows/ci.yml` disagree: a job in neither the table nor its
 `ignored` list, a job whose `if:` reads the `changes` outputs of other
-filters than its trigger names, or one whose `run:` scripts, matrix entries
+filters than its trigger names, a job or step whose `if:` reads an output
+`changes` doesn't set, or a job whose `run:` scripts, matrix entries
 included, call other `just` recipes than the table's. A recipe compares by
 its path through the justfile's modules, which `just --dump` lists, and not
 by its arguments: `just web test --fast` runs `web test`, which `just web`
@@ -555,7 +562,8 @@ check-changed *ARGS:
 
 - `.github/workflows/ci.yml` has a `changes` job whose dorny/paths-filter
   step has an `id` and reads `filters: .github/filters.yml`. The other jobs
-  read its outputs as `needs.changes.outputs.<name>`, and each output reads
+  and their steps read its outputs as `needs.changes.outputs.<name>` in
+  their `if:`, and each output reads
   the filters it is built from as `steps.<id>.outputs.<filter>`.
 - The filters are globs or lists of them. paths-filter's maps from change
   types to globs (`added: '**'`) and picomatch's extglobs (`!(docs)/**`) are

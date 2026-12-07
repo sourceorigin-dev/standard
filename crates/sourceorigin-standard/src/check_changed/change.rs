@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use super::{Error, Filter, Job, Recipe, Run};
+use super::{Error, Recipe, Run};
 use crate::CommandError;
 use crate::config::Builds;
 use crate::metadata::Metadata;
@@ -149,17 +149,17 @@ pub(super) enum Outcome {
 }
 
 impl Step {
-    /// Plans `recipe` of `job`: skipped when `scope` is `None`, as the
-    /// change doesn't start the job, else as its [`Run`] says for a change
-    /// reaching `scope`.
-    pub(super) fn plan<F: Filter>(job: &Job<F>, recipe: &Recipe, scope: Option<&Scope>) -> Self {
+    /// Plans `recipe` of the job `job`: skipped for the reason `scope`
+    /// gives when the change doesn't run its step, else as its [`Run`] says
+    /// for a change reaching `scope`.
+    pub(super) fn plan(job: &'static str, recipe: &Recipe, scope: Result<&Scope, String>) -> Self {
         let mut command: Vec<String> = recipe.command.iter().map(ToString::to_string).collect();
         let outcome = match scope {
-            None => Outcome::Skipped(format!("no change matches {}", job.trigger)),
-            Some(scope) => recipe.run.outcome(scope, &mut command),
+            Err(why) => Outcome::Skipped(why),
+            Ok(scope) => recipe.run.outcome(scope, &mut command),
         };
         Self {
-            job: job.id,
+            job,
             command,
             outcome,
         }

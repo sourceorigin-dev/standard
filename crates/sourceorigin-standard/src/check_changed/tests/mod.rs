@@ -64,6 +64,10 @@ const FMT_CHECK: Recipe = Recipe {
     command: &["just", "fmt-check"],
     run: Run::Workspace,
 };
+const AUDIT: Recipe = Recipe {
+    command: &["just", "audit"],
+    run: Run::Workspace,
+};
 const LINT: Recipe = Recipe {
     command: &["just", "lint"],
     run: Run::Crates {
@@ -99,7 +103,7 @@ const CI: Ci<Filter> = Ci {
         Job {
             id: "checks",
             trigger: Trigger::AnyOf(&[Filter::Rust, Filter::Deny]),
-            recipes: &[FMT_CHECK],
+            recipes: &[FMT_CHECK, AUDIT],
         },
         Job {
             id: "rust",
