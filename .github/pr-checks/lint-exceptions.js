@@ -31,8 +31,8 @@ const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
  * that rises or appears. As every budget equals
  * its count, each new `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
  * `// EXTERNAL:` or lint a manifest allows shows as one. The approval is the `approved-exception` label,
- * added by an approver after the latest push; report-only mode lists
- * without failing.
+ * added by an approver, which stands until a file the check flags changes;
+ * report-only mode lists without failing.
  */
 const lintExceptions = {
   name: 'lint-exceptions',
@@ -55,15 +55,15 @@ const lintExceptions = {
     return findings.map((finding) => ({
       ...finding,
       message:
-        `${finding.message} A loosened rule needs the \`${APPROVED}\` label, added after the ` +
-        `latest push by an approver (\`approvers\` under \`[pr-checks]\` in ${PATH}: ${approvers}): ` +
-        `ask one, and say in the exception's reason why the rule is wrong here.`,
+        `${finding.message} A loosened rule needs the \`${APPROVED}\` label, added by an approver ` +
+        `(\`approvers\` under \`[pr-checks]\` in ${PATH}: ${approvers}), which stands until a file this ` +
+        `check flags changes: ask one, and say in the exception's reason why the rule is wrong here.`,
     }));
   },
 
-  async waiver(pr, settings) {
+  async waiver(pr, settings, findings) {
     if (!settings.enforceLintExceptions) return 'the repository runs this check in report-only mode';
-    return pr.approval(settings.approvers);
+    return pr.approval(settings.approvers, findings.map(({ path }) => path));
   },
 
   /** The rule file `path` is, as `RULE_FILES` names it, or `undefined`. */

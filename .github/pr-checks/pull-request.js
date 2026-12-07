@@ -63,16 +63,18 @@ class PullRequest {
   }
 
   /** Why the exceptions it makes may stand: the `approved-exception`
-   * label, added by one of `approvers` (in any case) after its head commit
-   * was last pushed, so a later push needs it added again. `undefined`
-   * without one. The push time is the newest entry of the head
-   * repository's activity log for the head branch, which no workflow or
-   * user can skip or delete: a push, fast-forward, force-push or the
-   * branch's creation, even while the pull request conflicts. It must have
-   * moved the branch to the head commit; otherwise, or with no entry, or a
+   * label, added by one of `approvers` (in any case) after the latest push,
+   * or, when `paths` are given, after an earlier push of a commit at which
+   * each of `paths` reads as at its head commit, so the approval stands
+   * until one of them changes. Without `paths`, a later push needs the label
+   * added again. `undefined` without one. Pushes are the head repository's
+   * activity log for the head branch, which no workflow or user can skip or
+   * delete: a push, fast-forward, force-push or the branch's creation, even
+   * while the pull request conflicts. The newest must have moved the branch
+   * to the head commit; otherwise, or with no entry before the label, or a
    * log the token can't read, there is no approval. So a log that lags
    * behind the branch fails closed. */
-  async approval(approvers) {
+  async approval(approvers, paths) {
     if (!this.labels.includes(APPROVED)) return undefined;
     const events = await this.github.paginate(this.github.rest.issues.listEvents, {
       ...this.repo,
@@ -82,22 +84,29 @@ class PullRequest {
     const labeled = events.filter(({ event, label }) => event === 'labeled' && label?.name === APPROVED).at(-1);
     const login = labeled?.actor?.login ?? '';
     if (!approvers.some((approver) => approver.toLowerCase() === login.toLowerCase())) return undefined;
-    let latest;
+    let pushes;
     try {
-      const { data } = await this.github.rest.repos.listActivities({
+      pushes = await this.github.paginate(this.github.rest.repos.listActivities, {
         owner: this.headOwner,
         repo: this.headName,
         ref: `refs/heads/${this.headRef}`,
-        per_page: 1,
+        per_page: 100,
       });
-      [latest] = data;
     } catch (error) {
       if (error.status === 403 || error.status === 404) return undefined;
       throw error;
     }
-    if (latest?.after !== this.head) return undefined;
-    if (!(Date.parse(labeled.created_at) > Date.parse(latest.timestamp))) return undefined;
-    return `${login} added the \`${APPROVED}\` label after the latest push`;
+    if (pushes[0]?.after !== this.head) return undefined;
+    const pushed = pushes.find(({ timestamp }) => Date.parse(timestamp) < Date.parse(labeled.created_at));
+    if (!pushed) return undefined;
+    if (pushed === pushes[0]) return `${login} added the \`${APPROVED}\` label after the latest push`;
+    if (!paths) return undefined;
+    const unchanged = [...new Set(paths)];
+    for (const path of unchanged) {
+      const [then, now] = await Promise.all([pushed.after, this.head].map((sha) => this.fileAt(sha, path)));
+      if (then !== now) return undefined;
+    }
+    return `${login} added the \`${APPROVED}\` label at ${pushed.after}, and ${unchanged.join(', ')} haven't changed since`;
   }
 
   /** The text of the file at `path` in commit `sha`, or `null` if it has

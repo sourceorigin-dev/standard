@@ -78,6 +78,6 @@ test('a deliberate change stands with the approval lint exceptions take', async 
   const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
   const activity = [Fake.push('2026-11-23T10:00:00Z')];
   const labels = [{ name: 'approved-exception' }];
-  assert.match(await frozenFiles.waiver(await Fake.pr({ labels }, { events, activity }), settings), /^Owner added the/);
-  assert.equal(await frozenFiles.waiver(await Fake.pr(), settings), undefined);
+  assert.match(await frozenFiles.waiver(await Fake.pr({ labels }, { events, activity }), settings, []), /^Owner added the/);
+  assert.equal(await frozenFiles.waiver(await Fake.pr(), settings, []), undefined);
 });
