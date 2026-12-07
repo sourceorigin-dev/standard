@@ -9,7 +9,7 @@ use super::{Finding, Repository};
 
 /// The lints the standard requires the workspace to set to `warn`, as
 /// `[workspace.lints.<tool>] <lint>`.
-const REQUIRED: [(&str, &str); 14] = [
+const REQUIRED: [(&str, &str); 13] = [
     ("rust", "unsafe_code"),
     ("rust", "missing_docs"),
     ("clippy", "all"),
@@ -23,22 +23,40 @@ const REQUIRED: [(&str, &str); 14] = [
     ("clippy", "allow_attributes"),
     ("clippy", "allow_attributes_without_reason"),
     ("clippy", "undocumented_unsafe_blocks"),
-    ("clippy", "self_named_module_files"),
 ];
 
-/// The Clippy lints the standard replaces with checks of its own, which a
-/// workspace loading Dylint libraries sets to `allow`, as
-/// `(lint, replacement)`. A workspace that doesn't keeps Clippy's.
-const REPLACED: [(&str, &str); 2] = [
-    (
-        "too_many_lines",
-        "the Dylint lint `too_many_lines`, which spares test code and a body that is only a `match`",
-    ),
-    (
-        "map_err_ignore",
-        "the Dylint lint `map_err_ignore`, which spares an error that carries nothing, such as \
-         tokio's `Elapsed`",
-    ),
+/// A Clippy lint the standard replaces with a check of its own, which the
+/// workspace sets to `allow`.
+struct Replaced {
+    /// Its name in `[workspace.lints.clippy]`.
+    lint: &'static str,
+    /// Whether the check is a Dylint lint, which only a workspace whose
+    /// `[workspace.metadata.dylint]` loads the lints runs: one that doesn't
+    /// keeps Clippy's.
+    dylint: bool,
+    /// The check, as a violation names it.
+    by: &'static str,
+}
+
+/// The Clippy lints the standard replaces.
+const REPLACED: [Replaced; 3] = [
+    Replaced {
+        lint: "too_many_lines",
+        dylint: true,
+        by: "the Dylint lint `too_many_lines`, which spares test code and a body that is only a \
+             `match`",
+    },
+    Replaced {
+        lint: "map_err_ignore",
+        dylint: true,
+        by: "the Dylint lint `map_err_ignore`, which spares an error that carries nothing, such \
+             as tokio's `Elapsed`",
+    },
+    Replaced {
+        lint: "self_named_module_files",
+        dylint: false,
+        by: "the rule `parent-mod-rs`, which passes a `foo.rs` whose only child modules are tests",
+    },
 ];
 
 /// Clippy's groups among them, which sit at priority -1 so single lints
@@ -54,8 +72,7 @@ pub(super) struct LintLevel {
     pub(super) level: Level,
     /// Its line in the root manifest, from 1.
     line: usize,
-    /// What replaces it, when the standard replaces it and the workspace
-    /// loads Dylint libraries.
+    /// What replaces it, when the standard replaces it in this workspace.
     replacement: Option<&'static str>,
 }
 
@@ -68,8 +85,11 @@ impl LintLevel {
             .iter()
             .flat_map(|(tool, lints)| {
                 lints.iter().map(move |(name, setting)| Self {
-                    replacement: Self::replacement(tool, name.get_ref())
-                        .filter(|_| root.value.workspace.loads_dylint()),
+                    replacement: Self::replacement(
+                        tool,
+                        name.get_ref(),
+                        root.value.workspace.loads_dylint(),
+                    ),
                     tool: tool.clone(),
                     line: root.line(name),
                     name: name.get_ref().clone(),
@@ -96,12 +116,15 @@ impl LintLevel {
     }
 
     /// What replaces the lint `name` of `tool`'s table, such as `clippy`'s
-    /// `too_many_lines`, when the standard replaces it.
-    pub(super) fn replacement(tool: &str, name: &str) -> Option<&'static str> {
+    /// `too_many_lines`, when the standard replaces it in a workspace that
+    /// loads the Dylint lints when `dylint`.
+    pub(super) fn replacement(tool: &str, name: &str, dylint: bool) -> Option<&'static str> {
         REPLACED
-            .into_iter()
-            .find(|(replaced, _)| tool == "clippy" && name == *replaced)
-            .map(|(_, replacement)| replacement)
+            .iter()
+            .find(|replaced| {
+                tool == "clippy" && name == replaced.lint && (dylint || !replaced.dylint)
+            })
+            .map(|replaced| replaced.by)
     }
 
     /// Whether the workspace allows it as an exception: it is `allow`, and
@@ -217,9 +240,9 @@ impl Repository {
         }
     }
 
-    /// Each lint the standard requires, or replaces where the workspace
-    /// loads Dylint libraries, that `[workspace.lints]` doesn't set, fixed
-    /// by adding it under its tool's table, at `warn` or `allow`.
+    /// Each lint the standard requires, or replaces in this workspace (see
+    /// `Replaced`), that `[workspace.lints]` doesn't set, fixed by adding it
+    /// under its tool's table, at `warn` or `allow`.
     fn unset_lints(&self) -> Checked {
         let dylint = self
             .root_manifest
@@ -230,9 +253,9 @@ impl Repository {
             .map(|(tool, name)| (tool, name, Level::Warn))
             .chain(
                 REPLACED
-                    .into_iter()
-                    .filter(|_| dylint)
-                    .map(|(name, _)| ("clippy", name, Level::Allow)),
+                    .iter()
+                    .filter(|replaced| dylint || !replaced.dylint)
+                    .map(|replaced| ("clippy", replaced.lint, Level::Allow)),
             )
             .filter(|(tool, name, _)| {
                 !self
@@ -244,7 +267,7 @@ impl Repository {
         let missing = unset.iter().map(|&(tool, name, level)| Finding {
             path: ROOT.into(),
             line: 1,
-            message: match LintLevel::replacement(tool, name) {
+            message: match LintLevel::replacement(tool, name, dylint) {
                 Some(replacement) => format!(
                     "the standard replaces `{tool}::{name}` with {replacement}: add \
                      `{name} = \"{level}\"` to `[workspace.lints.{tool}]`"
