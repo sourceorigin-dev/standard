@@ -28,6 +28,10 @@ impl<'tcx> LateLintPass<'tcx> for MapErrIgnore {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
         if let ExprKind::MethodCall(method, receiver, [closure], _) = expr.kind
             && method.ident.name == Symbol::intern("map_err")
+            && cx
+                .typeck_results()
+                .type_dependent_def_id(expr.hir_id)
+                .is_some_and(|method| cx.tcx.inherent_impl_of_assoc(method).is_some())
             && let ExprKind::Closure(&Closure {
                 body, fn_decl_span, ..
             }) = closure.kind
