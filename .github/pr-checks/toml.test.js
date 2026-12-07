@@ -61,6 +61,7 @@ test('basic strings decode as TOML 1.1 does, and an escape it lacks reads as no 
     ['"""\na \\"b\\" \\\n    c"""', 'a "b" c'],
     ["'''\r\nx\r\ny'''", 'x\r\ny'],
     ['"""\\\n\u00a0a"""', '\u00a0a'],
+    ['"""a\\\r\n\r\n b"""', 'ab'],
     ['"\\nexample"', '\nexample'],
     ['"""\nexample"""', 'example'],
     ['"\\q"', null],
