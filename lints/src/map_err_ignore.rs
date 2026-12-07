@@ -39,7 +39,7 @@ impl<'tcx> LateLintPass<'tcx> for MapErrIgnore {
             && matches!(parameter.pat.kind, PatKind::Wild)
             && !expr.span.from_expansion()
             && let Some(error) = Self::error(cx, cx.typeck_results().expr_ty(receiver).peel_refs())
-            && !Self::carries_nothing(cx, error)
+            && !Self::carries_nothing(cx, error.peel_refs())
             && !cx.in_tests(expr.hir_id)
         {
             Report::new(

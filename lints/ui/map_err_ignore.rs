@@ -60,3 +60,7 @@ fn main() {
     );
     let _ = (Elapsed(()), Kind::Short, Kind::Long);
 }
+
+fn borrowed_unit(result: &Result<u8, ()>) -> Result<&u8, u8> {
+    result.as_ref().map_err(|_| 0)
+}
