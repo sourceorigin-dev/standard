@@ -43,3 +43,15 @@ fn std_locks_are_disallowed_for_parking_lot() {
     fixture.fix_rule(Rule::ClippyConfig);
     assert_eq!(fixture.violations(Rule::ClippyConfig), Vec::<String>::new());
 }
+
+#[test]
+fn std_locks_are_added_to_a_table_array() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        "clippy.toml",
+        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n\n\
+         [[disallowed-types]]\npath = \"std::rc::Rc\"\n",
+    );
+    fixture.fix_rule(Rule::ClippyConfig);
+    assert_eq!(fixture.violations(Rule::ClippyConfig), Vec::<String>::new());
+}

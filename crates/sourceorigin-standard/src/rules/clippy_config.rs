@@ -71,9 +71,13 @@ impl Repository {
             if listed {
                 continue;
             }
-            let entry = format!(
-                "{{ path = \"{path}\", reason = \"{POISONS}\", replacement = \"{replacement}\" }}"
-            );
+            let entry: toml_edit::InlineTable = [
+                ("path", path),
+                ("reason", POISONS),
+                ("replacement", replacement),
+            ]
+            .into_iter()
+            .collect();
             checked.findings.push(Finding {
                 path: PATH.into(),
                 line: disallowed.map_or(1, |(line, _)| line),
@@ -89,15 +93,12 @@ impl Repository {
                     let types = document
                         .entry(DISALLOWED)
                         .or_insert_with(|| toml_edit::value(toml_edit::Array::new()));
-                    if let Some(types) = types.as_array_mut() {
-                        let entry: toml_edit::InlineTable = [
-                            ("path", path),
-                            ("reason", POISONS),
-                            ("replacement", replacement),
-                        ]
-                        .into_iter()
-                        .collect();
-                        types.push_formatted(toml_edit::Value::from(entry).decorated("\n    ", ""));
+                    if let Some(tables) = types.as_array_of_tables_mut() {
+                        tables.push(entry.clone().into_table());
+                    } else if let Some(types) = types.as_array_mut() {
+                        types.push_formatted(
+                            toml_edit::Value::from(entry.clone()).decorated("\n    ", ""),
+                        );
                         types.set_trailing_comma(true);
                         types.set_trailing("\n");
                     }
