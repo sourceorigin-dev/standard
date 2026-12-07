@@ -234,10 +234,10 @@ impl Metadata {
 }
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
-/// `[workspace.lints]`, in any of TOML's forms, but those the standard
-/// replaces in its workspace, which `workspace-lints` requires at `allow` in
-/// `[workspace.lints]`.
-fn allows(manifest: &toml::Table) -> usize {
+/// `[workspace.lints]`, in any of TOML's forms, but, in the root manifest's
+/// `[workspace.lints]`, those the standard replaces in its workspace, which
+/// `workspace-lints` requires at `allow` there.
+fn allows(manifest: &toml::Table, root: bool) -> usize {
     let workspace = manifest.get("workspace");
     let dylint = workspace
         .and_then(|workspace| workspace.get("metadata"))
@@ -251,15 +251,15 @@ fn allows(manifest: &toml::Table) -> usize {
     };
     [
         (manifest.get("lints"), false),
-        (workspace.and_then(|workspace| workspace.get("lints")), true),
+        (workspace.and_then(|workspace| workspace.get("lints")), root),
     ]
     .into_iter()
-    .filter_map(|(tools, shared)| Some((tools?.as_table()?, shared)))
-    .flat_map(|(tools, shared)| tools.iter().map(move |(tool, lints)| (tool, lints, shared)))
-    .filter_map(|(tool, lints, shared)| Some((tool, lints.as_table()?, shared)))
-    .flat_map(|(tool, lints, shared)| {
+    .filter_map(|(tools, exempt)| Some((tools?.as_table()?, exempt)))
+    .flat_map(|(tools, exempt)| tools.iter().map(move |(tool, lints)| (tool, lints, exempt)))
+    .filter_map(|(tool, lints, exempt)| Some((tool, lints.as_table()?, exempt)))
+    .flat_map(|(tool, lints, exempt)| {
         lints.iter().filter(move |(name, _)| {
-            !shared || LintLevel::replacement(tool, name, dylint).is_none()
+            !exempt || LintLevel::replacement(tool, name, dylint).is_none()
         })
     })
     .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
@@ -291,7 +291,10 @@ pub(super) fn manifest_allows(
     let mut counts = BTreeMap::new();
     for path in paths {
         if let Some(manifest) = TomlFile::<toml::Table>::load(root, &path, unreadable)? {
-            counts.insert(path.to_string_lossy().into_owned(), allows(&manifest.value));
+            counts.insert(
+                path.to_string_lossy().into_owned(),
+                allows(&manifest.value, path == Path::new(super::manifest::ROOT)),
+            );
         }
     }
     Ok(counts)
