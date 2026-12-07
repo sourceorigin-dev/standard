@@ -239,8 +239,9 @@ rules! {
     /// `use_field_init_shorthand = true`.
     RustfmtConfig = "rustfmt-config" => rustfmt_config,
     /// `clippy.toml` sets `allow-expect-in-tests`, `allow-panic-in-tests`
-    /// and `allow-dbg-in-tests` to `true`, and never
-    /// `allow-unwrap-in-tests`.
+    /// and `allow-dbg-in-tests` to `true`, never `allow-unwrap-in-tests`,
+    /// and lists `std::sync::Mutex` and `std::sync::RwLock` in
+    /// `disallowed-types`, so code locks with `parking_lot`'s.
     ClippyConfig = "clippy-config" => clippy_config,
     /// `.config/nextest.toml`'s default profile sets a `slow-timeout`, every
     /// `slow-timeout` in it has a `terminate-after`, and no profile or
