@@ -4,7 +4,7 @@ use super::super::filters::Quantifier;
 use super::super::modules::Modules;
 use super::super::workflow::Workflow;
 use super::super::{Drift, Error};
-use super::{CI, Filter};
+use super::{AUDIT, CI, FMT_CHECK, Filter, UI_CHECK};
 use crate::check_changed::{Ci, Job, Recipe, Run, Trigger};
 
 /// A workflow matching [`CI`].
@@ -27,6 +27,8 @@ jobs:
     if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.deny == 'true'
     steps:
       - run: just fmt-check
+      - if: needs.changes.outputs.deny == 'true'
+        run: just audit
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -93,6 +95,14 @@ fn drift_between_the_table_and_the_workflow_is_named() {
             }],
         ),
         (
+            "      - if: needs.changes.outputs.deny == 'true'\n",
+            "      - if: needs.changes.outputs.audit == 'true'\n",
+            vec![Drift::UnknownOutput {
+                job: "checks".to_owned(),
+                output: "audit".to_owned(),
+            }],
+        ),
+        (
             "  ci:\n    if: always()\n    needs: [changes, checks, rust, ui, docs]\n",
             "",
             vec![Drift::StaleIgnore { job: "ci" }],
@@ -136,6 +146,42 @@ fn drift_between_the_table_and_the_workflow_is_named() {
         let workflow = Workflow::parse(&WORKFLOW.replace(from, to), Modules::default())
             .expect("the workflow parses");
         assert_eq!(CI.drifts(&workflow), drifts, "{from} -> {to}");
+    }
+}
+
+/// A step's `if:` reading `changes` outputs runs it only for their filters;
+/// one reading none, such as `runner.os == 'Linux'`, runs whenever its job
+/// does, and so does a recipe another step runs unconditionally.
+#[test]
+fn a_step_runs_when_its_own_if_holds() {
+    let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
+    let audit = workflow.condition("checks", &AUDIT);
+    assert_eq!(audit.to_string(), "`deny`");
+    assert!(audit.holds(&BTreeSet::from([Filter::Rust, Filter::Deny])));
+    assert!(!audit.holds(&BTreeSet::from([Filter::Rust])));
+    let unconditional = workflow.condition("checks", &FMT_CHECK);
+    assert!(unconditional.holds(&BTreeSet::<Filter>::new()));
+
+    for (from, to) in [
+        (
+            "      - run: just ui-check\n",
+            "      - if: runner.os == 'Linux'\n        run: just ui-check\n",
+        ),
+        (
+            "      - run: just ui-check\n",
+            "      - if: needs.changes.outputs.deny == 'true'\n        run: just ui-check\n      \
+             - run: just ui-check --fast\n",
+        ),
+    ] {
+        let workflow = Workflow::parse(&WORKFLOW.replace(from, to), Modules::default())
+            .expect("the workflow parses");
+        assert_eq!(CI.drifts(&workflow), [], "{to}");
+        assert!(
+            workflow
+                .condition("ui", &UI_CHECK)
+                .holds(&BTreeSet::<Filter>::new()),
+            "{to}"
+        );
     }
 }
 

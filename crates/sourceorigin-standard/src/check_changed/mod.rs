@@ -4,7 +4,8 @@
 //! A repository describes its CI as a [`Ci`] table: each job of
 //! `.github/workflows/ci.yml`, the [`Filter`]s of `.github/filters.yml` that
 //! start it, and the [`Recipe`]s it runs. [`Ci::run`] runs the recipes of the
-//! jobs the changed paths start, narrowed to the crates they reach, and
+//! jobs the changed paths start, but those whose step's own `if:` the change
+//! doesn't meet, narrowed to the crates they reach, and
 //! [`Ci::check_workflow`] fails when the table and `ci.yml` disagree.
 
 mod change;
@@ -76,7 +77,10 @@ pub enum Trigger<F: 'static> {
     AnyOf(&'static [F]),
 }
 
-/// A check a job runs.
+/// A check a job runs. When the `ci.yml` step that runs it has an `if:`
+/// reading `changes` outputs, such as `if: needs.changes.outputs.deny ==
+/// 'true'`, [`Ci::run`] runs it only for a change matching one of their
+/// filters, as CI does.
 #[derive(Clone, Copy, Debug)]
 pub struct Recipe {
     /// The command that runs it on the whole workspace, such as
@@ -261,7 +265,8 @@ pub enum Drift {
         /// The `just` recipes its `run:` scripts call.
         workflow: BTreeSet<String>,
     },
-    /// A job's `if:` reads an output the `changes` job doesn't set.
+    /// A job's `if:`, or one of its steps', reads an output the `changes`
+    /// job doesn't set.
     #[error("job `{job}` reads `needs.changes.outputs.{output}`, which `changes` doesn't set")]
     UnknownOutput {
         /// The job's key.
@@ -339,7 +344,7 @@ impl<F: Filter> Ci<F> {
     /// When a file it reads is missing or malformed, the table and the
     /// workflow disagree ([`Error::Drift`]), or a command can't run.
     pub fn run(&self, root: &Path, base: &str) -> Result<ExitCode, Error> {
-        let filters = self.load(root)?;
+        let (workflow, filters) = self.load(root)?;
         let workspace = Workspace::new(root);
         let (merge_base, paths) = workspace.changed_paths(base)?;
         if paths.is_empty() {
@@ -375,7 +380,15 @@ impl<F: Filter> Ci<F> {
                 println!("{}: {scope}.", job.id);
             }
             for recipe in job.recipes {
-                let mut step = Step::plan(job, recipe, scope.as_ref());
+                let condition = workflow.condition(job.id, recipe);
+                let scope = match &scope {
+                    None => Err(format!("no change matches {}", job.trigger)),
+                    Some(_) if !condition.holds(&matched) => {
+                        Err(format!("no change matches {condition}"))
+                    }
+                    Some(scope) => Ok(scope),
+                };
+                let mut step = Step::plan(job.id, recipe, scope);
                 step.run(workspace)?;
                 steps.push(step);
             }
@@ -418,14 +431,15 @@ impl<F: Filter> Ci<F> {
         self.load(root).map(drop)
     }
 
-    /// The filters under `root`, matched as the workflow's paths-filter step
-    /// matches them, once the table and the workflow agree.
-    fn load(&self, root: &Path) -> Result<Filters<F>, Error> {
+    /// The workflow under `root`, and its filters, matched as its
+    /// paths-filter step matches them, once the table and the workflow
+    /// agree.
+    fn load(&self, root: &Path) -> Result<(Workflow, Filters<F>), Error> {
         let workflow = Workflow::load(root)?;
         let filters = Filters::load(root, workflow.quantifier)?;
         let drifts = self.drifts(&workflow);
         if drifts.is_empty() {
-            Ok(filters)
+            Ok((workflow, filters))
         } else {
             Err(Error::Drift(drifts))
         }
@@ -446,16 +460,7 @@ impl<F: Filter> Ci<F> {
                 drifts.push(Drift::Missing { job: job.id });
                 continue;
             };
-            let mut filters = BTreeSet::new();
-            for output in &found.outputs {
-                match workflow.outputs.get(output) {
-                    Some(built_from) => filters.extend(built_from.iter().cloned()),
-                    None => drifts.push(Drift::UnknownOutput {
-                        job: job.id.to_owned(),
-                        output: output.clone(),
-                    }),
-                }
-            }
+            let filters = workflow.filters(&found.outputs);
             let table = job.trigger.names();
             if table != filters {
                 drifts.push(Drift::Trigger {
@@ -466,6 +471,20 @@ impl<F: Filter> Ci<F> {
             }
         }
         for (id, found) in &workflow.jobs {
+            let read = found
+                .recipes
+                .values()
+                .flatten()
+                .chain(&found.outputs)
+                .collect::<BTreeSet<_>>();
+            drifts.extend(
+                read.into_iter()
+                    .filter(|output| !workflow.outputs.contains_key(*output))
+                    .map(|output| Drift::UnknownOutput {
+                        job: id.clone(),
+                        output: output.clone(),
+                    }),
+            );
             let entries: Vec<&Job<F>> = self
                 .jobs
                 .iter()
@@ -482,11 +501,12 @@ impl<F: Filter> Ci<F> {
                 .flat_map(|job| job.recipes)
                 .filter_map(|recipe| recipe.just(&workflow.modules))
                 .collect();
-            if table != found.recipes {
+            let recipes: BTreeSet<String> = found.recipes.keys().cloned().collect();
+            if table != recipes {
                 drifts.push(Drift::Recipes {
                     job: first.id,
                     table,
-                    workflow: found.recipes.clone(),
+                    workflow: recipes,
                 });
             }
         }

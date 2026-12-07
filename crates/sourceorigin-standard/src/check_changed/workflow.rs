@@ -1,14 +1,16 @@
 //! `.github/workflows/ci.yml`, reduced to how its jobs read the `changes`
 //! job's path filters.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::path::Path;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-use super::Error;
 use super::filters::{self, Quantifier};
 use super::modules::Modules;
+use super::{Error, Filter, Names, Recipe};
 
 /// Where the workflow lives, from the repository's root.
 pub(super) const PATH: &str = ".github/workflows/ci.yml";
@@ -40,11 +42,53 @@ pub(super) struct WorkflowJob {
     /// The `changes` outputs its `if:` reads.
     pub(super) outputs: BTreeSet<String>,
     /// The `just` recipes its `run:` scripts call, matrix entries included,
-    /// each as its path through the justfile's modules, such as `web test`.
-    pub(super) recipes: BTreeSet<String>,
+    /// each as its path through the justfile's modules, such as `web test`,
+    /// with the `changes` outputs its step's `if:` reads: none when the step
+    /// runs whenever the job does, or when another step runs it
+    /// unconditionally.
+    pub(super) recipes: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// The filters whose `changes` outputs a step's `if:` reads, so that it
+/// runs when a change matches any of them: none when it runs whenever its
+/// job does.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Condition(BTreeSet<String>);
+
+impl Condition {
+    /// Whether a change matching `matched` runs the step.
+    pub(super) fn holds<F: Filter>(&self, matched: &BTreeSet<F>) -> bool {
+        self.0.is_empty() || matched.iter().any(|filter| self.0.contains(filter.name()))
+    }
+}
+
+impl fmt::Display for Condition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Names(&self.0).fmt(f)
+    }
 }
 
 impl Workflow {
+    /// The filters the `changes` outputs `outputs` are built from, leaving
+    /// out those `changes` doesn't set.
+    pub(super) fn filters(&self, outputs: &BTreeSet<String>) -> BTreeSet<String> {
+        outputs
+            .iter()
+            .filter_map(|output| self.outputs.get(output))
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    /// When the step that runs `recipe` in the job `job` runs, by its `if:`.
+    pub(super) fn condition(&self, job: &str, recipe: &Recipe) -> Condition {
+        let outputs = recipe
+            .just(&self.modules)
+            .and_then(|path| self.jobs.get(job)?.recipes.get(&path))
+            .map_or_default(|outputs| self.filters(outputs));
+        Condition(outputs)
+    }
+
     /// Loads the workflow under `root`, and the modules of its justfile.
     pub(super) fn load(root: &Path) -> Result<Self, Error> {
         let path = root.join(PATH);
@@ -104,8 +148,10 @@ impl Workflow {
         let jobs = jobs
             .iter()
             .filter_map(|(id, job)| {
-                let mut recipes = BTreeSet::new();
-                Self::recipes(job, &modules, &mut recipes);
+                let mut recipes = BTreeMap::new();
+                for (_, node) in job.as_hash().into_iter().flatten() {
+                    Self::recipes(node, &modules, &mut recipes);
+                }
                 Some((
                     id.as_str()?.to_owned(),
                     WorkflowJob {
@@ -125,7 +171,8 @@ impl Workflow {
 
     /// Adds the `just` recipes the `run:` scripts anywhere in `node` call,
     /// through `modules`, such as `lint` in `just lint`, `docs` in
-    /// `nix develop --command just docs` or `web test` in `just web test`.
+    /// `nix develop --command just docs` or `web test` in `just web test`,
+    /// each with the `changes` outputs the `if:` beside its `run:` reads.
     #[cfg_attr(
         dylint_lib = "standard_lints",
         expect(
@@ -133,20 +180,22 @@ impl Workflow {
             reason = "reads ci.yml's `run` steps and their `just` commands, which the YAML holds as text"
         )
     )]
-    fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeSet<String>) {
+    fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeMap<String, BTreeSet<String>>) {
         match node {
             Yaml::Hash(entries) => {
+                let condition = Self::references(&node["if"], "needs.changes.outputs.");
                 for (key, value) in entries {
                     match (key.as_str(), value.as_str()) {
                         (Some("run"), Some(script)) => {
                             let words: Vec<&str> = script.split_whitespace().collect();
-                            recipes.extend(
-                                words
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, word)| **word == "just")
-                                    .filter_map(|(at, _)| modules.path(&words[at + 1..])),
-                            );
+                            let called = words
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, word)| **word == "just")
+                                .filter_map(|(at, _)| modules.path(&words[at + 1..]));
+                            for recipe in called {
+                                Self::add(recipes, recipe, &condition);
+                            }
                         }
                         _ => Self::recipes(value, modules, recipes),
                     }
@@ -158,6 +207,28 @@ impl Workflow {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Adds `recipe`, run when `condition` holds, to `recipes`: a recipe two
+    /// steps run holds when either's condition does.
+    fn add(
+        recipes: &mut BTreeMap<String, BTreeSet<String>>,
+        recipe: String,
+        condition: &BTreeSet<String>,
+    ) {
+        match recipes.entry(recipe) {
+            Entry::Vacant(entry) => {
+                entry.insert(condition.clone());
+            }
+            Entry::Occupied(mut entry) if !entry.get().is_empty() => {
+                if condition.is_empty() {
+                    entry.get_mut().clear();
+                } else {
+                    entry.get_mut().extend(condition.iter().cloned());
+                }
+            }
+            Entry::Occupied(_) => {}
         }
     }
 

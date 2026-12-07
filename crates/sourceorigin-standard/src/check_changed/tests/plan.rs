@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::super::change::{Crate, Outcome, Scope, Step};
-use super::{CI, DOC_TEST, FMT_CHECK, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, UI_CHECK};
+use super::{DOC_TEST, FMT_CHECK, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, UI_CHECK};
 
 fn crates(names: &[(&str, bool)]) -> Scope {
     Scope::Crates(
@@ -16,14 +16,9 @@ fn crates(names: &[(&str, bool)]) -> Scope {
 }
 
 /// The command and outcome of `recipe` in the job `id`, for a change
-/// reaching `scope`, or starting no job.
-fn plan(id: &str, recipe: &Recipe, scope: Option<&Scope>) -> (String, Outcome) {
-    let job = CI
-        .jobs
-        .iter()
-        .find(|job| job.id == id)
-        .expect("the job is in the table");
-    let step = Step::plan(job, recipe, scope);
+/// reaching `scope`, or not running its step.
+fn plan(id: &'static str, recipe: &Recipe, scope: Option<&Scope>) -> (String, Outcome) {
+    let step = Step::plan(id, recipe, scope.ok_or_else(|| "why".to_owned()));
     (step.command.join(" "), step.outcome)
 }
 
@@ -74,7 +69,7 @@ fn checks_the_change_doesnt_need_are_skipped() {
     );
     assert_eq!(
         plan("ui", &UI_CHECK, None).1,
-        Outcome::Skipped("no change matches `ui`".to_owned())
+        Outcome::Skipped("why".to_owned())
     );
 }
 
