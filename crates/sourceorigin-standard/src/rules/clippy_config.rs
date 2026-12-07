@@ -1,5 +1,5 @@
 //! `clippy-config`: tests may expect, panic and print, but never unwrap, and
-//! code locks with `parking_lot`, whose locks don't poison.
+//! code locks with `parking_lot`, not `std`.
 
 use super::fix::{Checked, Fix};
 use super::settings::Value;
@@ -27,13 +27,14 @@ const LOCKS: [(&str, &str); 2] = [
     ("std::sync::RwLock", "parking_lot::RwLock"),
 ];
 
-/// Why `disallowed-types` lists the `std` locks.
+/// The `reason` of each `disallowed-types` entry the fix adds.
 const POISONS: &str = "it poisons, so every lock unwraps";
 
 impl Repository {
-    /// Each required setting `clippy.toml` lacks or sets otherwise,
-    /// `allow-unwrap-in-tests = true`, which the fix removes, and each
-    /// `std` lock `disallowed-types` doesn't list, which the fix adds.
+    /// Each required setting `clippy.toml` lacks or sets otherwise, and each
+    /// `std` lock its `disallowed-types` doesn't list, which the fix adds.
+    /// Also `allow-unwrap-in-tests` set to anything but `false`, which the
+    /// fix removes.
     pub(super) fn clippy_config(&self) -> Checked {
         let Some(clippy) = &self.clippy else {
             return Checked::default();

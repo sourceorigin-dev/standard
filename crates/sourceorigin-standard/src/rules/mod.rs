@@ -241,8 +241,7 @@ rules! {
     /// `clippy.toml` sets `allow-expect-in-tests`, `allow-panic-in-tests`
     /// and `allow-dbg-in-tests` to `true`, never `allow-unwrap-in-tests`,
     /// and lists `std::sync::Mutex` and `std::sync::RwLock` in
-    /// `disallowed-types`, as they poison and make every lock unwrap: code
-    /// locks with `parking_lot`'s.
+    /// `disallowed-types`, so code locks with `parking_lot`'s.
     ClippyConfig = "clippy-config" => clippy_config,
     /// `.config/nextest.toml`'s default profile sets a `slow-timeout`, every
     /// `slow-timeout` in it has a `terminate-after`, and no profile or
