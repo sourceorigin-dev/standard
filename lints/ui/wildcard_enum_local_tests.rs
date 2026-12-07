@@ -9,10 +9,14 @@ enum Event {
     Pause,
 }
 
+fn fallback() -> u8 {
+    0
+}
+
 fn production(event: &Event) -> u8 {
     match event {
         Event::Start => 1,
-        _ => 0,
+        _ => fallback(),
     }
 }
 

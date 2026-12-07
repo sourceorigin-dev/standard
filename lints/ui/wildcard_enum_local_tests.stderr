@@ -1,7 +1,7 @@
 warning: catch-all arm on `Event`, an enum of this workspace
-  --> $DIR/wildcard_enum_local_tests.rs:15:9
+  --> $DIR/wildcard_enum_local_tests.rs:19:9
    |
-LL |         _ => 0,
+LL |         _ => fallback(),
    |         ^
    |
    = help: match its remaining variants by name: `Event::Stop | Event::Pause`
