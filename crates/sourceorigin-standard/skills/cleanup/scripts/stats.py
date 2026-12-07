@@ -61,7 +61,7 @@ if since and subprocess.run(["git", "rev-parse", "--verify", "--quiet", since + 
     sys.exit(f"--since {since}: no such commit here")
 SYNC_MARKER = "<!-- Synced from the sourceorigin-standard crate"
 SYNCED = tuple(p[:-len("SKILL.md")] for p in git("ls-files", "-z", ".agents/skills/*/SKILL.md").split("\0")[:-1]
-               if SYNC_MARKER in open(p, encoding="utf-8", errors="replace").read())
+               if os.path.isfile(p) and SYNC_MARKER in open(p, encoding="utf-8", errors="replace").read())
 files = [p for p in git("ls-files", "-z").split("\0")[:-1] if not p.startswith(SYNCED)]
 LOCKFILE = re.compile(r"(^|/)(Cargo\.lock|flake\.lock|pnpm-lock\.yaml)$")
 
