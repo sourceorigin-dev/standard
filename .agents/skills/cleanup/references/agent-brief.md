@@ -70,12 +70,16 @@ change a test just to make it pass.
   `main`.
 - Open each PR as a **draft** with `file-pr`, titled
   `refactor(<scope>): <what got simpler>` (or `refactor: …` without a
-  scope). Its description says:
-  - `Part of <n>`
-  - what was hard to read and how you fixed it
-  - every test you merged or removed
-  - files edited outside your area, and why
-  - what you compared to prove the rest unchanged
+  scope). Its description fills every heading of the repository's
+  `.github/pull_request_template.md`, which the `pr-body` check requires,
+  and puts these under them:
+  - under `## What and why`: `Part of <n>`, what was hard to read and how
+    you fixed it, and files edited outside your area, and why
+  - under `## Testing`: what you compared to prove the rest unchanged, and
+    every test you merged or removed
+  - under any other heading, such as a checklist: its refactor item
+    ticked, or, where it has none, each item answered for a refactor, such
+    as "no behaviour changes, so no surface or doc changes"
 - Don't mark a PR ready, and never add the `approved-exception` label:
   report each exception your PR adds, and why, for the owner to approve.
 
