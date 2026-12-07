@@ -34,7 +34,7 @@ impl<'tcx> LateLintPass<'tcx> for MapErrIgnore {
             && let [parameter] = cx.tcx.hir_body(body).params
             && matches!(parameter.pat.kind, PatKind::Wild)
             && !expr.span.from_expansion()
-            && let Some(error) = Self::error(cx, cx.typeck_results().expr_ty(receiver))
+            && let Some(error) = Self::error(cx, cx.typeck_results().expr_ty(receiver).peel_refs())
             && !Self::carries_nothing(cx, error)
             && !cx.in_tests(expr.hir_id)
         {
