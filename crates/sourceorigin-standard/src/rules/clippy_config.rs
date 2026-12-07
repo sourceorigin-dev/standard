@@ -22,8 +22,7 @@ const UNWRAP: &str = "allow-unwrap-in-tests";
 const DISALLOWED: &str = "disallowed-types";
 
 /// The `std` locks `disallowed-types` must list, each with the lock its
-/// `reason` names instead. A `replacement` would make Clippy suggest
-/// replacing a whole `use` line or generic type with the bare path.
+/// `reason` names instead.
 const LOCKS: [(&str, &str); 2] = [
     ("std::sync::Mutex", "parking_lot::Mutex"),
     ("std::sync::RwLock", "parking_lot::RwLock"),

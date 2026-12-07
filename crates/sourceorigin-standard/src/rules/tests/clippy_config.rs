@@ -28,15 +28,17 @@ fn std_locks_are_disallowed_for_parking_lot() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         "clippy.toml",
-        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n\
-         disallowed-types = [{ path = \"std::sync::Mutex\" }, \"std::rc::Rc\"]\n",
+        "allow-expect-in-tests = true\nallow-panic-in-tests = true\nallow-dbg-in-tests = true\n",
     );
     assert_eq!(
         fixture.violations(Rule::ClippyConfig),
         [
-            "clippy.toml:4: `disallowed-types` doesn't list `std::sync::RwLock`: add `{ path = \
+            "clippy.toml:1: `disallowed-types` doesn't list `std::sync::Mutex`: add `{ path = \
+             \"std::sync::Mutex\", reason = \"it poisons, so every lock unwraps: lock with \
+             `parking_lot::Mutex`\" }` to it (clippy-config)",
+            "clippy.toml:1: `disallowed-types` doesn't list `std::sync::RwLock`: add `{ path = \
              \"std::sync::RwLock\", reason = \"it poisons, so every lock unwraps: lock with \
-             `parking_lot::RwLock`\" }` to it (clippy-config)"
+             `parking_lot::RwLock`\" }` to it (clippy-config)",
         ]
     );
     fixture.fix_rule(Rule::ClippyConfig);
