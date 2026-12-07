@@ -69,8 +69,8 @@ class Toml {
 
   /** A basic string's text with its escapes decoded: the single-character
    * ones, `\xHH`, `\uHHHH`, `\UHHHHHHHH`, and a backslash ending a line,
-   * which drops the spaces, tabs and newlines after it. `null` for any other escape or a
-   * code point that isn't a Unicode scalar value. */
+   * which drops the spaces, tabs and newlines after it. `null` for any
+   * other escape or a code point that isn't a Unicode scalar value. */
   static unescape(text) {
     let valid = true;
     const decoded = text.replace(
