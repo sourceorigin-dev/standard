@@ -823,3 +823,12 @@ fn counts_of_literals(n: usize, k: usize) -> bool {
     let verbs = ["GET", "POST"].len();
     n == verbs || ["GET", "POST"].iter().enumerate().any(|(i, _)| i == k)
 }
+
+fn position(method: &str) -> Option<usize> {
+    for (i, verb) in ["GET", "POST"].iter().rev().enumerate() {
+        if method == *verb {
+            return Some(i);
+        }
+    }
+    None
+}

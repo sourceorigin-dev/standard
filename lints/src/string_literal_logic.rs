@@ -181,7 +181,7 @@ impl StringLiteralLogic {
 
     /// Whether `expr` is an array of strings `constant` finds, a borrow of
     /// one, or an iterator over its items (`.iter()`, `.into_iter()`,
-    /// `.copied()`, `.cloned()`).
+    /// `.copied()`, `.cloned()`, `.rev()`, `.enumerate()`).
     fn literals(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
         match expr.kind {
             ExprKind::Array(items) => {
@@ -190,7 +190,7 @@ impl StringLiteralLogic {
             ExprKind::MethodCall(method, inner, [], _)
                 if matches!(
                     method.ident.as_str(),
-                    "iter" | "into_iter" | "copied" | "cloned"
+                    "iter" | "into_iter" | "copied" | "cloned" | "rev" | "enumerate"
                 ) =>
             {
                 Self::literals(cx, inner)

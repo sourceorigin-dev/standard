@@ -413,5 +413,14 @@ LL |         image.contains("@sha256:")
    = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
 
-warning: 46 warnings emitted
+warning: comparing a value against a string literal
+  --> $DIR/string_literal_logic.rs:829:22
+   |
+LL |         if method == *verb {
+   |                      ^^^^^
+   |
+   = help: convert to a type that already exists (`http::Method`, a dependency's enum) where the value enters; else parse it there, in `FromStr`, `TryFrom<&str>`, serde or a `parse_*` function, into an enum of the domain's whole closed set; for free text, keep the comparison under the exception below. An enum of one name and a catch-all is not a fix: it only moves this comparison
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(string_literal_logic, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 47 warnings emitted
 
