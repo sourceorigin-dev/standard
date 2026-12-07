@@ -13,6 +13,7 @@ and how to challenge the lint when it is wrong.
 | [`error_logged_with_debug`](src/error_logged_with_debug.rs) | an error a `tracing` event formats through `Debug` (`?error`, `{error:?}`) |
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`) in a library's public API |
+| [`too_many_lines`](src/too_many_lines.rs) | a function whose body holds more than 100 lines of code, outside tests, unless the body is only a `match`; it replaces Clippy's lint of that name |
 
 ## Fixing `string_literal_logic`
 
@@ -81,6 +82,12 @@ Dylint too:
 ```
 
 A lint that is wrong more than once is changed here instead.
+
+A lint that replaces Clippy's (`too_many_lines`) does so because Clippy's
+can't be configured to spare what it spares, such as test code. The
+workspace sets Clippy's to `allow` in `[workspace.lints.clippy]`, as the
+crate's `workspace-lints` rule requires of a workspace with
+`[workspace.metadata.dylint]`, and an exception names the Dylint lint: `#[expect(clippy::too_many_lines)]` becomes the `cfg_attr` form above.
 
 `dylint.toml`, beside the workspace's `Cargo.toml`, configures the lints:
 

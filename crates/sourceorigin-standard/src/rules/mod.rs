@@ -151,8 +151,10 @@ macro_rules! rules {
 rules! {
     /// Every workspace crate's manifest has `[lints] workspace = true`;
     /// `[workspace.lints]` sets each lint the standard requires (the `rust`
-    /// and `clippy` lints of its lint block) to `warn`, and every other lint
-    /// to `warn` or `allow`.
+    /// and `clippy` lints of its lint block) to `warn`, each Clippy lint it
+    /// replaces with a Dylint lint to `allow` where `[workspace.metadata.dylint]`
+    /// loads the lints (`too_many_lines`), and every other lint to `warn` or
+    /// `allow`.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.
@@ -176,10 +178,11 @@ rules! {
     /// exactly what `budget.toml`'s `[expect]` table gives it, and its lines
     /// starting `// INVARIANT:` exactly what `[invariant]` does, those
     /// starting `// wall-clock:` what `[wall-clock]` does and those starting
-    /// `// EXTERNAL:` what `[external]` does, in the files its targets reach; each manifest's lints set to `allow` number what
-    /// `[allow]` gives its path. Zero for one a table doesn't list. The
-    /// crates of other workspaces in the repository count too, but not a
-    /// Dylint library's UI cases, which are test fixtures.
+    /// `// EXTERNAL:` what `[external]` does, in the files its targets
+    /// reach; each manifest's lints set to `allow`, but those
+    /// `workspace-lints` requires, number what `[allow]` gives its path. Zero
+    /// for one a table doesn't list. The crates of other workspaces in the
+    /// repository count too, but not a Dylint library's UI cases.
     Budget = "budget" => budget,
     /// Rust files `.gitattributes` marks `linguist-generated` contain no lint
     /// attribute (`allow`, `expect`, `warn`, `deny` or `forbid`, inner or
