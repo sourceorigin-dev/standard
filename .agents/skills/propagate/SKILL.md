@@ -49,7 +49,9 @@ DirkEngine takes the generic rules only, until its API overhaul.
    - a fix, or a rule accepting more: a patch;
    - a stricter or new rule, or a new setting: still a patch while at 0.x, but
      consumers will get new findings;
-   - a change to the public API: consumers' xtask code must change.
+   - a change to the public API: consumers' xtask code must change;
+   - a new Dylint lint: report-only at `Allow`, and the next release raises
+     it to `Warn` once what consumers reported is fixed in the lint.
 2. **Open a release pull request:** bump `version` in the root `Cargo.toml`,
    run `cargo update -w`, and point the README's caller-workflow comment at the
    new tag. The description is the release notes. For each consumer, list what
@@ -96,7 +98,12 @@ stack without the owner.
    code, and ask the owner when it changes behaviour, which code it allows, or
    who approves what.
 8. **Dylint lints**, once the consumer uses them: bump the `rev` pinned in its
-   Dylint configuration to the release commit.
+   Dylint configuration to the release commit. A lint the release adds at
+   `Allow` is report-only: run it with
+   `DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --all-targets`, and
+   list its findings in the pull request, a count and a sample, without
+   fixing them. File what it gets wrong as an issue on the standard. A lint
+   the release raises to `Warn` is fixed like step 5's findings.
 9. **Verify:** `just check-changed` and `just standard` pass locally.
 
 Open the pull request with the `file-pr` skill, using the consumer's template

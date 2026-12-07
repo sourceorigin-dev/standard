@@ -81,3 +81,25 @@ library's other lints allowed; `tests/ui.rs` runs one test per lint. A case
 that needs other flags or a `dylint.toml` has its own example and test,
 `ui/<lint>_<case>.rs`. When a test fails, compiletest saves the actual
 output, and its path is in the failure.
+
+### A new lint, or a stricter one
+
+A new lint ships report-only for one release, so it runs on the
+repositories' code before anyone has to satisfy it. Its `declare_lint!`
+level is `Allow`, and its UI example turns it on with `#![warn(<lint>)]`.
+When a repository moves to that release, it runs the lint without
+enforcing it:
+
+```sh
+DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --all-targets
+```
+
+The repository passes its other lints, so every warning is the new lint's.
+Its pull request reports them, a count and a sample, without fixing them,
+and what the lint gets wrong is fixed here. The next release declares the
+lint `Warn`, and only then do the repositories fix what it flags.
+
+A change that makes a lint flag code it didn't before lists, in its pull
+request, the new findings in each repository, so the owner sees the sweep
+before merging: run the changed lint on a local checkout of each, with a
+`CARGO_TARGET_DIR` of its own, without changing the checkout.
