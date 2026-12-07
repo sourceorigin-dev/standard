@@ -21,12 +21,12 @@ three ways:
 - **Rules:** `just standard` runs them (`cargo xtask standard`), and so does
   CI, on every change.
 - **Dylint lints:** the rules that need types, in one library,
-  `standard_lints`. CI runs them, and a warning fails the build. Some
-  replace a Clippy lint that can't be configured to spare what they spare,
-  such as `too_many_lines`, which spares tests and a body that is only a
-  `match`, and `map_err_ignore`, which spares an error that carries nothing:
-  a workspace that loads them sets Clippy's to `allow`, and an exception
-  names the Dylint lint.
+  `standard_lints`. CI runs them, and a warning fails the build. One
+  replaces a Clippy lint that can't be configured to spare what it spares:
+  `map_err_ignore`, which spares an error that carries nothing. A workspace
+  that loads them sets Clippy's to `allow`, and an exception names the
+  Dylint lint. Nothing caps a function's length, so Clippy's
+  `too_many_lines` is `allow` too.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, a test with each fix, a Dependencies
   section for a new dependency, and approval for each exception it adds.

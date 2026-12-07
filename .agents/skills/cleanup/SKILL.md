@@ -58,7 +58,8 @@ continues from. Restart only what didn't finish.
    -1 --first-parent --before=<date> origin/main`. Not where the last pass
    started, which still holds what that pass removed. It needs `cloc`. It
    prints the duplicated lines then and now, and the files where they grew
-   most. Chart the result with `html_preview` and `html_render`, including
+   most, and the longest functions outside tests: a pointer for reading, not
+   a cap, since the standard sets none. Chart the result with `html_preview` and `html_render`, including
    growth over time from the JSON.
 2. Measure the standard's friction: `cargo xtask standard report >
    <scratchpad>/report.json`. Rank the rules by their deviations (a

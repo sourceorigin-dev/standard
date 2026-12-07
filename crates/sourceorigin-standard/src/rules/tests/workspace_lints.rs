@@ -74,7 +74,7 @@ fn fix_adds_each_required_lint_the_workspace_lacks() {
 }
 
 #[test]
-fn a_replaced_lint_is_allow_and_counts_against_no_budget() {
+fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     let fixture = Fixture::new();
     let lints = super::LINTS.replace(
         "too_many_lines = \"allow\"",
@@ -87,9 +87,8 @@ fn a_replaced_lint_is_allow_and_counts_against_no_budget() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:24: `clippy::too_many_lines` is `warn`, but the standard replaces it with \
-             the Dylint lint `too_many_lines`, which spares test code and a body that is only a \
-             `match`: make it `allow` (workspace-lints)"
+            "Cargo.toml:24: `clippy::too_many_lines` is `warn`, but the standard sets no cap on \
+             a function's length: make it `allow` (workspace-lints)"
         ]
     );
     fixture.fix_rule(Rule::WorkspaceLints);
@@ -104,7 +103,7 @@ fn a_replaced_lint_is_allow_and_counts_against_no_budget() {
 }
 
 #[test]
-fn fix_adds_a_replaced_lint_at_allow() {
+fn fix_adds_a_turned_off_lint_at_allow() {
     let fixture = Fixture::new();
     let lints = super::LINTS.replace("too_many_lines = \"allow\"\n", "");
     fixture.add_crate("core", INHERITS).write(
@@ -114,9 +113,9 @@ fn fix_adds_a_replaced_lint_at_allow() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:1: the standard replaces `clippy::too_many_lines` with the Dylint lint \
-             `too_many_lines`, which spares test code and a body that is only a `match`: add \
-             `too_many_lines = \"allow\"` to `[workspace.lints.clippy]` (workspace-lints)"
+            "Cargo.toml:1: `clippy::too_many_lines` is unset, but the standard sets no cap on a \
+             function's length: add `too_many_lines = \"allow\"` to `[workspace.lints.clippy]` \
+             (workspace-lints)"
         ]
     );
     fixture.fix_rule(Rule::WorkspaceLints);
@@ -124,7 +123,7 @@ fn fix_adds_a_replaced_lint_at_allow() {
 }
 
 #[test]
-fn a_workspace_without_dylint_keeps_clippys_lint_but_not_one_a_rule_replaces() {
+fn a_workspace_without_dylint_still_turns_off_what_no_dylint_lint_replaces() {
     let fixture = Fixture::new();
     let lints = super::LINTS
         .replace("[workspace.metadata.dylint]\nlibraries = []\n\n", "")
@@ -137,9 +136,13 @@ fn a_workspace_without_dylint_keeps_clippys_lint_but_not_one_a_rule_replaces() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:1: the standard replaces `clippy::self_named_module_files` with the rule \
-             `parent-mod-rs`, which passes a `foo.rs` whose only child modules are tests: add \
-             `self_named_module_files = \"allow\"` to `[workspace.lints.clippy]` (workspace-lints)"
+            "Cargo.toml:1: `clippy::too_many_lines` is unset, but the standard sets no cap on a \
+             function's length: add `too_many_lines = \"allow\"` to `[workspace.lints.clippy]` \
+             (workspace-lints)",
+            "Cargo.toml:1: `clippy::self_named_module_files` is unset, but the standard replaces \
+             it with the rule `parent-mod-rs`, which passes a `foo.rs` whose only child modules \
+             are tests: add `self_named_module_files = \"allow\"` to `[workspace.lints.clippy]` \
+             (workspace-lints)",
         ]
     );
 }

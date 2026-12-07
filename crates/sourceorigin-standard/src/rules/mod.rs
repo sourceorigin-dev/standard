@@ -142,13 +142,14 @@ macro_rules! rules {
 }
 
 rules! {
-    /// Every workspace crate's manifest has `[lints] workspace = true`;
+    /// Every workspace crate's manifest has `[lints] workspace = true`.
     /// `[workspace.lints]` sets each lint the standard requires (the `rust`
     /// and `clippy` lints of its lint block) to `warn`, each Clippy lint it
-    /// replaces with a check of its own to `allow` (`self_named_module_files`,
-    /// which `parent-mod-rs` replaces, and, where `[workspace.metadata.dylint]`
-    /// loads the Dylint lints, `too_many_lines` and `map_err_ignore`), and
-    /// every other lint to `warn` or `allow`.
+    /// turns off to `allow`, and every other lint to `warn` or `allow`. It
+    /// turns off `too_many_lines`, as it caps no function's length,
+    /// `self_named_module_files`, which `parent-mod-rs` replaces, and, where
+    /// `[workspace.metadata.dylint]` loads the Dylint lints, `map_err_ignore`,
+    /// which the Dylint lint of that name replaces.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.

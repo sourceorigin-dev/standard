@@ -12,7 +12,6 @@ const LINTS: &[&str] = &[
     "error_logged_with_debug",
     "free_fn_with_owner",
     "boxed_dyn_error_in_api",
-    "too_many_lines",
     "map_err_ignore",
 ];
 
@@ -46,7 +45,6 @@ lints!(
     error_logged_with_debug,
     free_fn_with_owner,
     boxed_dyn_error_in_api,
-    too_many_lines,
     map_err_ignore,
 );
 
@@ -63,13 +61,6 @@ fn error_logged_with_debug_configured() {
 #[test]
 fn wildcard_enum_local_tests() {
     ui("wildcard_enum_local", "wildcard_enum_local_tests")
-        .rustc_flags(["--test"])
-        .run();
-}
-
-#[test]
-fn too_many_lines_tests() {
-    ui("too_many_lines", "too_many_lines_tests")
         .rustc_flags(["--test"])
         .run();
 }
