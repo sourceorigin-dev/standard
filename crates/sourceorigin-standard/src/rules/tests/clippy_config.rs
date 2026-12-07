@@ -34,10 +34,9 @@ fn std_locks_are_disallowed_for_parking_lot() {
     assert_eq!(
         fixture.violations(Rule::ClippyConfig),
         [
-            "clippy.toml:4: `disallowed-types` doesn't list `std::sync::RwLock`, which poisons and \
-          makes every lock unwrap: add `{ path = \"std::sync::RwLock\", reason = \"it poisons, \
-          so every lock unwraps\", replacement = \"parking_lot::RwLock\" }` to it, and lock with \
-          `parking_lot::RwLock` (clippy-config)"
+            "clippy.toml:4: `disallowed-types` doesn't list `std::sync::RwLock`: add `{ path = \
+             \"std::sync::RwLock\", reason = \"it poisons, so every lock unwraps: lock with \
+             `parking_lot::RwLock`\" }` to it (clippy-config)"
         ]
     );
     fixture.fix_rule(Rule::ClippyConfig);

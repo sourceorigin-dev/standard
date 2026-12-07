@@ -21,13 +21,15 @@ const UNWRAP: &str = "allow-unwrap-in-tests";
 /// The setting listing the types Clippy's `disallowed_types` flags.
 const DISALLOWED: &str = "disallowed-types";
 
-/// The `std` locks `disallowed-types` must list, each with its replacement.
+/// The `std` locks `disallowed-types` must list, each with the lock its
+/// `reason` names instead. A `replacement` would make Clippy suggest
+/// replacing a whole `use` line or generic type with the bare path.
 const LOCKS: [(&str, &str); 2] = [
     ("std::sync::Mutex", "parking_lot::Mutex"),
     ("std::sync::RwLock", "parking_lot::RwLock"),
 ];
 
-/// The `reason` of each `disallowed-types` entry the fix adds.
+/// How the `reason` of each `disallowed-types` entry the fix adds starts.
 const POISONS: &str = "it poisons, so every lock unwraps";
 
 impl Repository {
@@ -71,20 +73,14 @@ impl Repository {
             if listed {
                 continue;
             }
-            let entry: toml_edit::InlineTable = [
-                ("path", path),
-                ("reason", POISONS),
-                ("replacement", replacement),
-            ]
-            .into_iter()
-            .collect();
+            let reason = format!("{POISONS}: lock with `{replacement}`");
+            let entry: toml_edit::InlineTable = [("path", path), ("reason", reason.as_str())]
+                .into_iter()
+                .collect();
             checked.findings.push(Finding {
                 path: PATH.into(),
                 line: disallowed.map_or(1, |(line, _)| line),
-                message: format!(
-                    "`{DISALLOWED}` doesn't list `{path}`, which poisons and makes every \
-                     lock unwrap: add `{entry}` to it, and lock with `{replacement}`"
-                ),
+                message: format!("`{DISALLOWED}` doesn't list `{path}`: add `{entry}` to it"),
             });
             checked.fixes.push(Fix::toml(
                 PATH,
@@ -96,8 +92,14 @@ impl Repository {
                     if let Some(tables) = types.as_array_of_tables_mut() {
                         tables.push(entry.clone().into_table());
                     } else if let Some(types) = types.as_array_mut() {
+                        let trailing = types.trailing().as_str().unwrap_or_default();
+                        let prefix = if trailing.contains('\n') {
+                            format!("{trailing}    ")
+                        } else {
+                            "\n    ".to_owned()
+                        };
                         types.push_formatted(
-                            toml_edit::Value::from(entry.clone()).decorated("\n    ", ""),
+                            toml_edit::Value::from(entry.clone()).decorated(prefix, ""),
                         );
                         types.set_trailing_comma(true);
                         types.set_trailing("\n");
