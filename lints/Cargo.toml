@@ -56,6 +56,10 @@ path = "ui/too_many_lines.rs"
 name = "too_many_lines_tests"
 path = "ui/too_many_lines_tests.rs"
 
+[[example]]
+name = "map_err_ignore"
+path = "ui/map_err_ignore.rs"
+
 [dependencies]
 # Pinned to the toolchain's nightly (rust-toolchain.toml), which each release
 # builds against, and to the cargo-dylint CI installs.

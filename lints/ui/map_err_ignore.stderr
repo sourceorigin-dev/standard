@@ -1,0 +1,30 @@
+warning: this closure drops the `std::num::ParseIntError` it is given, and with it what went wrong
+  --> $DIR/map_err_ignore.rs:24:32
+   |
+LL |     text.parse::<u8>().map_err(|_| Refused("not a number"))
+   |                                ^^^
+   |
+   = help: keep it as the new error's source, `|error| …`; an error that carries nothing, whose type is zero-sized, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(map_err_ignore, reason = "..."))]`, or change the lint in sourceorigin-standard
+   = note: `#[warn(map_err_ignore)]` on by default
+
+warning: this closure drops the `Kind` it is given, and with it what went wrong
+  --> $DIR/map_err_ignore.rs:28:20
+   |
+LL |     result.map_err(|_| Refused("which kind is lost"))
+   |                    ^^^
+   |
+   = help: keep it as the new error's source, `|error| …`; an error that carries nothing, whose type is zero-sized, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(map_err_ignore, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this closure drops the `E` it is given, and with it what went wrong
+  --> $DIR/map_err_ignore.rs:32:20
+   |
+LL |     result.map_err(|_| Refused("unknown"))
+   |                    ^^^
+   |
+   = help: keep it as the new error's source, `|error| …`; an error that carries nothing, whose type is zero-sized, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(map_err_ignore, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 3 warnings emitted
+

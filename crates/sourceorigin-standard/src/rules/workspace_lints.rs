@@ -29,10 +29,17 @@ const REQUIRED: [(&str, &str); 14] = [
 /// The Clippy lints the standard replaces with checks of its own, which a
 /// workspace loading Dylint libraries sets to `allow`, as
 /// `(lint, replacement)`. A workspace that doesn't keeps Clippy's.
-const REPLACED: [(&str, &str); 1] = [(
-    "too_many_lines",
-    "the Dylint lint `too_many_lines`, which spares test code and a body that is only a `match`",
-)];
+const REPLACED: [(&str, &str); 2] = [
+    (
+        "too_many_lines",
+        "the Dylint lint `too_many_lines`, which spares test code and a body that is only a `match`",
+    ),
+    (
+        "map_err_ignore",
+        "the Dylint lint `map_err_ignore`, which spares an error that carries nothing, such as \
+         tokio's `Elapsed`",
+    ),
+];
 
 /// Clippy's groups among them, which sit at priority -1 so single lints
 /// can override them.

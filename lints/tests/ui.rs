@@ -14,6 +14,7 @@ const LINTS: &[&str] = &[
     "free_fn_with_owner",
     "boxed_dyn_error_in_api",
     "too_many_lines",
+    "map_err_ignore",
 ];
 
 /// The test of `lint` on the example `example`.
@@ -48,6 +49,7 @@ lints!(
     free_fn_with_owner,
     boxed_dyn_error_in_api,
     too_many_lines,
+    map_err_ignore,
 );
 
 #[test]

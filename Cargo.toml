@@ -68,6 +68,7 @@ allow_attributes_without_reason = "warn"
 undocumented_unsafe_blocks = "warn"
 # Modules with children live in `foo/mod.rs`, never a `foo.rs` beside `foo/`.
 self_named_module_files = "warn"
-# The standard's Dylint lint of the same name replaces it: it spares test code
-# and a body that is only a `match`.
+# The standard's Dylint lints of the same names replace them: they spare test
+# code, a body that is only a `match`, and an error that carries nothing.
 too_many_lines = "allow"
+map_err_ignore = "allow"
