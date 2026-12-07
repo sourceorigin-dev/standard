@@ -236,3 +236,24 @@ fn a_file_a_cfg_attr_path_or_a_macro_reaches_counts() {
         .write("budget.toml", "[expect]\ncore = 2\n");
     assert_eq!(fixture.violations(Rule::Budget), [] as [&str; 0]);
 }
+
+#[test]
+fn test_code_expects_what_tests_may_break_for_free() {
+    let fixture = Fixture::new();
+    fixture
+        .add_crate("core", INHERITS)
+        .write(
+            "crates/core/src/lib.rs",
+            "#[cfg(any(test, feature = \"test-util\"))]\nmod fixtures;\n\
+             #[cfg(feature = \"test-util\")]\n\
+             #[expect(clippy::expect_used, clippy::too_many_lines, reason = \"r\")]\nfn g() {}\n\
+             #[expect(clippy::panic, reason = \"r\")]\nfn h() {}\n",
+        )
+        .write(
+            "crates/core/src/fixtures.rs",
+            "#![expect(clippy::expect_used, reason = \"r\")]\n\
+             #[expect(clippy::panic, clippy::dbg_macro, dead_code, reason = \"r\")]\nfn f() {}\n",
+        )
+        .write("budget.toml", "[expect]\ncore = 3\n");
+    assert_eq!(fixture.violations(Rule::Budget), [] as [&str; 0]);
+}

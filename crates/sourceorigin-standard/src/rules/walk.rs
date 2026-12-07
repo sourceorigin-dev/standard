@@ -33,6 +33,9 @@ pub(super) trait Inspect {
 
     /// A function or method with a body, before the nodes inside it.
     fn function(&mut self, _function: Function<'_>, _scope: Scope) {}
+
+    /// An attribute, inner or outer, in the scope of the item it is on.
+    fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope) {}
 }
 
 /// A function or method with a body.
@@ -109,6 +112,11 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;
         visit_trait_item_const(syn::TraitItemConst) const |_| true;
+    }
+
+    fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
+        self.inspect.attribute(attribute, self.scope);
+        visit::visit_attribute(self, attribute);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {

@@ -113,6 +113,13 @@ request as the code that needs it, and say why in its description. A new
 `allow` raises its number in `budget.toml` (`[allow]` counts a manifest's by
 its path): the same question.
 
+Test code a feature compiles too, such as `#[cfg(any(test, feature =
+"test-util"))]` fixtures, is the exception: Clippy's `allow-*-in-tests`
+miss it, so it expects `clippy::expect_used`, `clippy::panic` or
+`clippy::dbg_macro` without asking. Expect them once, on its `mod`
+declaration or as the file's `#![expect]`, not on each function; that
+costs no budget.
+
 ## Approval of an exception
 
 The PR checks' `lint-exceptions` check fails a pull request that loosens a

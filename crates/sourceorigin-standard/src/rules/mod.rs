@@ -173,16 +173,16 @@ rules! {
     /// `build_script_build` (a target's root module is its crate's name),
     /// and every listed module holds one.
     UnsafeModules = "unsafe-modules" => unsafe_modules,
-    /// Each crate's `#[expect]` lints (each lint an `#[expect]` names,
-    /// inner, outer, through `cfg_attr` or in a `macro_rules!` body) number
-    /// exactly what `budget.toml`'s `[expect]` table gives it, and its lines
-    /// starting `// INVARIANT:` exactly what `[invariant]` does, those
-    /// starting `// wall-clock:` what `[wall-clock]` does and those starting
-    /// `// EXTERNAL:` what `[external]` does, in the files its targets
-    /// reach; each manifest's lints set to `allow`, but those
-    /// `workspace-lints` requires, number what `[allow]` gives its path. Zero
-    /// for one a table doesn't list. The crates of other workspaces in the
-    /// repository count too, but not a Dylint library's UI cases.
+    /// Each crate's `#[expect]` lints (each lint an `#[expect]` names, inner,
+    /// outer, through `cfg_attr` or in a `macro_rules!` body) number exactly
+    /// what `budget.toml`'s `[expect]` table gives it, its lines starting
+    /// `// INVARIANT:` what `[invariant]` does, `// wall-clock:` what
+    /// `[wall-clock]` does and `// EXTERNAL:` what `[external]` does, in the
+    /// files its targets reach; each manifest's `allow`ed lints, but those
+    /// `workspace-lints` requires, what `[allow]` gives its path. Zero for one
+    /// a table doesn't list. Other workspaces' crates count too, but not a
+    /// Dylint library's UI cases, nor test code's `#[expect]` of `expect_used`,
+    /// `panic` and `dbg_macro`: Clippy checks a test feature's code.
     Budget = "budget" => budget,
     /// Rust files `.gitattributes` marks `linguist-generated` contain no lint
     /// attribute (`allow`, `expect`, `warn`, `deny` or `forbid`, inner or
