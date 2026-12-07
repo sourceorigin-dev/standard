@@ -234,12 +234,12 @@ impl Metadata {
 }
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
-/// `[workspace.lints]`, in any of TOML's forms, but those the standard
-/// replaces in a workspace loading Dylint libraries, which `workspace-lints`
-/// requires at `allow` there.
-fn allows(manifest: &toml::Table) -> usize {
-    let dylint = manifest
-        .get("workspace")
+/// `[workspace.lints]`, in any of TOML's forms, but, in the root manifest's
+/// `[workspace.lints]`, those the standard replaces in its workspace, which
+/// `workspace-lints` requires at `allow` there.
+fn allows(manifest: &toml::Table, root: bool) -> usize {
+    let workspace = manifest.get("workspace");
+    let dylint = workspace
         .and_then(|workspace| workspace.get("metadata"))
         .and_then(|metadata| metadata.get("dylint"))
         .is_some();
@@ -250,20 +250,17 @@ fn allows(manifest: &toml::Table) -> usize {
             .map(str::to_owned)
     };
     [
-        manifest.get("lints"),
-        manifest
-            .get("workspace")
-            .and_then(|workspace| workspace.get("lints")),
+        (manifest.get("lints"), false),
+        (workspace.and_then(|workspace| workspace.get("lints")), root),
     ]
     .into_iter()
-    .flatten()
-    .filter_map(toml::Value::as_table)
-    .flatten()
-    .filter_map(|(tool, lints)| Some((tool, lints.as_table()?)))
-    .flat_map(|(tool, lints)| {
-        lints
-            .iter()
-            .filter(move |(name, _)| !dylint || LintLevel::replacement(tool, name).is_none())
+    .filter_map(|(tools, exempt)| Some((tools?.as_table()?, exempt)))
+    .flat_map(|(tools, exempt)| tools.iter().map(move |(tool, lints)| (tool, lints, exempt)))
+    .filter_map(|(tool, lints, exempt)| Some((tool, lints.as_table()?, exempt)))
+    .flat_map(|(tool, lints, exempt)| {
+        lints.iter().filter(move |(name, _)| {
+            !exempt || LintLevel::replacement(tool, name, dylint).is_none()
+        })
     })
     .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
     .count()
@@ -294,7 +291,10 @@ pub(super) fn manifest_allows(
     let mut counts = BTreeMap::new();
     for path in paths {
         if let Some(manifest) = TomlFile::<toml::Table>::load(root, &path, unreadable)? {
-            counts.insert(path.to_string_lossy().into_owned(), allows(&manifest.value));
+            counts.insert(
+                path.to_string_lossy().into_owned(),
+                allows(&manifest.value, path == Path::new(super::manifest::ROOT)),
+            );
         }
     }
     Ok(counts)

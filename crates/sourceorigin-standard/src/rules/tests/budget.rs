@@ -188,7 +188,7 @@ fn another_workspaces_virtual_root_has_an_allow_budget() {
         .write(
             "other/Cargo.toml",
             "[workspace]\nmembers = [\"member\"]\nresolver = \"3\"\n\n\
-             [workspace.lints.clippy]\npedantic = \"allow\"\n",
+             [workspace.lints.clippy]\npedantic = \"allow\"\nself_named_module_files = \"allow\"\n",
         )
         .write(
             "other/member/Cargo.toml",
@@ -208,7 +208,7 @@ fn another_workspaces_virtual_root_has_an_allow_budget() {
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
-            "other/Cargo.toml:1: `other/Cargo.toml` has 1 lints set to `allow`, over its budget of \
+            "other/Cargo.toml:1: `other/Cargo.toml` has 2 lints set to `allow`, over its budget of \
           0: remove one, or raise `other/Cargo.toml` under `[allow]` in budget.toml, which the \
           owner reviews (budget)"
         ]

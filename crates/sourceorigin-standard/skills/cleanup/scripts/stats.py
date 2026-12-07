@@ -469,7 +469,8 @@ else:
         if d:
             print(f"    {d:>6,}  {p}")
 
-# `foo.rs` next to `foo/` is caught by clippy::self_named_module_files. The
+# `foo.rs` next to `foo/` with children outside tests is caught by the
+# standard's parent-mod-rs rule. The
 # other half of the layout rule is that a `mod.rs` needs children, a tests.rs
 # at least. An integration test's shared `tests/<name>/mod.rs` is exempt.
 lonely = [p for p in rs if p.endswith("/mod.rs") and not re.search(r"(^|/)tests/[^/]+/mod\.rs$", p)

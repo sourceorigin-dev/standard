@@ -100,19 +100,17 @@ impl Repository {
     }
 
     /// The directory the child modules of the module at `path` live in,
-    /// and where the file moves first for it to have children, such as
-    /// `foo.rs` to `foo/mod.rs`. `None` for a crate root other than
-    /// `lib.rs` or `main.rs`, such as `src/bin/tool.rs`, whose child would
-    /// be a target of its own.
-    fn child_dir(&self, path: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    /// and whether it is a directory below `path`'s, as `foo/` is for
+    /// `foo.rs`. `None` for a crate root other than `lib.rs` or `main.rs`,
+    /// such as `src/bin/tool.rs`, whose child would be a target of its own.
+    fn child_dir(&self, path: &Path) -> Option<(PathBuf, bool)> {
         let name = path.file_name()?;
         let root = self.metadata.is_crate_root(path);
         let dir = Modules::child_dir(path, root);
         if root {
-            return (name == "lib.rs" || name == "main.rs").then_some((dir, None));
+            return (name == "lib.rs" || name == "main.rs").then_some((dir, false));
         }
-        let moved = (name != "mod.rs").then(|| dir.join("mod.rs"));
-        Some((dir, moved))
+        Some((dir, name != "mod.rs"))
     }
 
     /// The fixes moving `tests` to a file of its own, or why that needs
@@ -140,11 +138,15 @@ impl Repository {
         {
             return Err("its braces share their lines with code".to_owned());
         }
-        let Some((dir, moved)) = self.child_dir(&source.path) else {
+        let Some((dir, deeper)) = self.child_dir(&source.path) else {
             return Err("its file is a binary's root, beside which a file is a target".to_owned());
         };
-        if moved.is_some() && self.named_by_path(&source.path) {
-            return Err("a `#[path]` attribute names its file, which would move".to_owned());
+        if self.named_by_path(&source.path) {
+            return Err(
+                "a `#[path]` attribute names its file, whose child modules rustc looks for \
+                 beside it"
+                    .to_owned(),
+            );
         }
         let child = dir.join(format!("{ident}.rs"));
         if self.files.contains(&child) {
@@ -155,21 +157,13 @@ impl Repository {
             return Err(format!("`{}/` exists", child_dir.display()));
         }
         let body = Body(lines.get(open.line..close.line - 1).unwrap_or_default());
-        let outside: Vec<&str> = lines
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !tests.lines.contains(&(at + 1)))
-            .map(|(_, line)| *line)
-            .collect();
-        if body.0.iter().any(|line| line.contains("#[path"))
-            || (moved.is_some() && Source::names_files(&outside.join("\n")))
-        {
+        if body.0.iter().any(|line| line.contains("#[path")) {
             return Err("moving it would change what a relative path in it names".to_owned());
         }
-        let Some(text) = body.text(moved.is_some()) else {
+        let Some(text) = body.text(deeper) else {
             return Err("an include macro in it can't be pointed one directory up".to_owned());
         };
-        let mut fixes = vec![
+        Ok(vec![
             Fix::lines(
                 &source.path,
                 format!("move the tests of `{ident}` to `{}`", child.display()),
@@ -182,18 +176,7 @@ impl Repository {
                 text,
             )
             .resolving(source.path.clone()),
-        ];
-        if let Some(moved) = moved {
-            fixes.push(Fix::move_to(
-                &source.path,
-                format!(
-                    "move to `{}`, as it now has a child module",
-                    moved.display()
-                ),
-                moved,
-            ));
-        }
-        Ok(fixes)
+        ])
     }
 }
 

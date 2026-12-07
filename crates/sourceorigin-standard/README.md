@@ -22,7 +22,7 @@ A repository adopts the standard in six steps:
 3. `[workspace.lints]` sets every lint the standard requires to `warn`, and
    `just lint` passes `-D warnings`; a lint outside that set may be `allow`
    there, in one reviewed place. Each Clippy lint the standard replaces with
-   one of its [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
+   a rule or one of its [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
    as Clippy's can't be configured to match, is `allow` there, and counts
    against no budget.
 4. It commits `standard.toml` when it needs settings or deviations, and
@@ -39,7 +39,7 @@ A repository adopts the standard in six steps:
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
-- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, each Clippy lint it replaces with a Dylint lint to `allow` where `[workspace.metadata.dylint]` loads the lints (`too_many_lines`, `map_err_ignore`), and every other lint to `warn` or `allow`.
+- `workspace-lints`: Every workspace crate's manifest has `[lints] workspace = true`; `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, each Clippy lint it replaces with a check of its own to `allow` (`self_named_module_files`, which `parent-mod-rs` replaces, and, where `[workspace.metadata.dylint]` loads the Dylint lints, `too_many_lines` and `map_err_ignore`), and every other lint to `warn` or `allow`.
 - `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, `deny.toml`, `rustfmt.toml`, `clippy.toml`, `rust-toolchain.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.
 - `unsafe-modules`: `#[expect(unsafe_code, …)]` sits only inside the modules `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or `build_script_build` (a target's root module is its crate's name), and every listed module holds one.
@@ -74,6 +74,7 @@ A repository adopts the standard in six steps:
 - `docs-images`: Every image in a Markdown file, outside code and the skills synced from this crate, has alt text: `![what it shows](…)`, or an `<img>` with a non-empty `alt`.
 - `wording`: No Markdown file but a synced skill's holds, as a word of its prose (not code, a link's destination, an HTML tag or a URL, nor part of a name such as `my_lib`, `lib.rs` or `lib@example.com`), a spelling `standard.toml`'s `[wording]` rejects, such as `"Source Origin" = "SourceOrigin"`.
 - `childless-mod-rs`: A module is `foo/mod.rs` only when its directory holds another Rust file, parsed or not; otherwise it is `foo.rs`. A `mod.rs` beside an integration test's, benchmark's or example's root, such as `tests/common/mod.rs`, passes, and so does one under `src/bin`, where binaries share modules.
+- `parent-mod-rs`: A module with a child module outside test code is `foo/mod.rs`, not `foo.rs` beside `foo/`: a `foo.rs` whose only children are test code, as `inline-limits` defines it, such as the `foo/tests.rs` its `#[cfg(test)] mod tests;` declares, passes, and so does a target's root. A file no target reaches is no child.
 - `inline-tests`: An inline `#[cfg(test)] mod … { }` (or one whose `cfg` requires a feature named for tests) at the top level of a file a target reaches outside test code spans fewer than 50 lines or at most 30% of the file's; a larger one is a file of its own, `mod tests;`.
 - `inline-limits`: `Duration::from_*` with a number, or arithmetic on numbers, sits only in a `const` or `static` item, a `const fn` or test code: a limit, timeout or size is a named constant. Test code is what a test attribute such as `#[tokio::test]`, or a `cfg` requiring `test` or a feature named for tests (`test-util`), marks, the files such a module declares, and integration tests and benchmarks.
 - `no-json-macro`: Code outside tests, in the crates `standard.toml`'s `no-json-macro` lists, invokes no `json!`: it serializes structs. Each name there is a workspace crate.

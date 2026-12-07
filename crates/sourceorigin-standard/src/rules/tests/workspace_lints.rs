@@ -124,14 +124,22 @@ fn fix_adds_a_replaced_lint_at_allow() {
 }
 
 #[test]
-fn a_workspace_without_dylint_keeps_clippys_lint() {
+fn a_workspace_without_dylint_keeps_clippys_lint_but_not_one_a_rule_replaces() {
     let fixture = Fixture::new();
     let lints = super::LINTS
         .replace("[workspace.metadata.dylint]\nlibraries = []\n\n", "")
-        .replace("too_many_lines = \"allow\"\n", "");
+        .replace("too_many_lines = \"allow\"\n", "")
+        .replace("self_named_module_files = \"allow\"\n", "");
     fixture.add_crate("core", INHERITS).write(
         "Cargo.toml",
         &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
     );
-    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:1: the standard replaces `clippy::self_named_module_files` with the rule \
+             `parent-mod-rs`, which passes a `foo.rs` whose only child modules are tests: add \
+             `self_named_module_files = \"allow\"` to `[workspace.lints.clippy]` (workspace-lints)"
+        ]
+    );
 }

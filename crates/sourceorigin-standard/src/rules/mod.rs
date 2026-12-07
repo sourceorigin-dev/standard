@@ -43,6 +43,7 @@ mod markdown;
 mod modules;
 mod nextest_config;
 mod no_json_macro;
+mod parent_mod_rs;
 mod pr_template;
 mod recipes;
 mod recipes_only;
@@ -152,9 +153,10 @@ rules! {
     /// Every workspace crate's manifest has `[lints] workspace = true`;
     /// `[workspace.lints]` sets each lint the standard requires (the `rust`
     /// and `clippy` lints of its lint block) to `warn`, each Clippy lint it
-    /// replaces with a Dylint lint to `allow` where `[workspace.metadata.dylint]`
-    /// loads the lints (`too_many_lines`, `map_err_ignore`), and every other
-    /// lint to `warn` or `allow`.
+    /// replaces with a check of its own to `allow` (`self_named_module_files`,
+    /// which `parent-mod-rs` replaces, and, where `[workspace.metadata.dylint]`
+    /// loads the Dylint lints, `too_many_lines` and `map_err_ignore`), and
+    /// every other lint to `warn` or `allow`.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.
@@ -329,6 +331,12 @@ rules! {
     /// `tests/common/mod.rs`, passes, and so does one under `src/bin`, where
     /// binaries share modules.
     ChildlessModRs = "childless-mod-rs" => childless_mod_rs,
+    /// A module with a child module outside test code is `foo/mod.rs`, not
+    /// `foo.rs` beside `foo/`: a `foo.rs` whose only children are test
+    /// code, as `inline-limits` defines it, such as the `foo/tests.rs` its
+    /// `#[cfg(test)] mod tests;` declares, passes, and so does a target's
+    /// root. A file no target reaches is no child.
+    ParentModRs = "parent-mod-rs" => parent_mod_rs,
     /// An inline `#[cfg(test)] mod … { }` (or one whose `cfg` requires a
     /// feature named for tests) at the top level of a file a target reaches
     /// outside test code spans fewer than 50 lines or at most 30% of the

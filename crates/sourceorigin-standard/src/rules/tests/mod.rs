@@ -26,6 +26,7 @@ mod job_timeouts;
 mod layout;
 mod nextest_config;
 mod no_json_macro;
+mod parent_mod_rs;
 mod pr_template;
 mod recipes;
 mod recipes_only;
@@ -137,7 +138,7 @@ dbg_macro = \"warn\"
 allow_attributes = \"warn\"
 allow_attributes_without_reason = \"warn\"
 undocumented_unsafe_blocks = \"warn\"
-self_named_module_files = \"warn\"
+self_named_module_files = \"allow\"
 too_many_lines = \"allow\"
 map_err_ignore = \"allow\"
 ";

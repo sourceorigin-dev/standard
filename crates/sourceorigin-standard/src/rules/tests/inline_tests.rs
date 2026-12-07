@@ -70,14 +70,7 @@ fn inline_tests_over_30_percent_of_their_file_move_to_a_file_of_their_own() {
         fixture.violations(Rule::InlineTests),
         [
             oversized("big.rs", 5, 54, 58, "big/tests.rs", ""),
-            oversized(
-                "includes.rs",
-                2,
-                51,
-                52,
-                "includes/tests.rs",
-                "moving it would change what a relative path in it names"
-            ),
+            oversized("includes.rs", 2, 51, 52, "includes/tests.rs", ""),
             oversized("nested/mod.rs", 1, 51, 51, "nested/tests.rs", ""),
             oversized(
                 "shared/mod.rs",
@@ -108,7 +101,7 @@ fn inline_tests_over_30_percent_of_their_file_move_to_a_file_of_their_own() {
             .expect("the file is read")
     };
     assert_eq!(
-        read("big/mod.rs"),
+        read("big.rs"),
         "pub fn one() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests;\n"
     );
     assert_eq!(
@@ -120,7 +113,12 @@ fn inline_tests_over_30_percent_of_their_file_move_to_a_file_of_their_own() {
     );
     assert_eq!(read("nested/mod.rs"), "#[cfg(test)]\nmod tests;\n");
     assert_eq!(read("nested/tests.rs"), tests(16, ""));
-    assert_eq!(fixture.violations(Rule::InlineTests).len(), 3);
+    assert_eq!(
+        read("includes.rs"),
+        "const DATA: &str = include_str!(\"data.txt\");\n#[cfg(test)]\nmod tests;\n"
+    );
+    assert_eq!(fixture.violations(Rule::InlineTests).len(), 2);
+    assert_eq!(fixture.violations(Rule::ParentModRs), Vec::<String>::new());
     assert_eq!(
         fixture.violations(Rule::ChildlessModRs),
         Vec::<String>::new()
@@ -173,7 +171,7 @@ fn a_file_a_path_attribute_names_keeps_its_tests_by_hand() {
             63,
             64,
             "platform_linux/tests.rs",
-            "a `#[path]` attribute names its file, which would move"
+            "a `#[path]` attribute names its file, whose child modules rustc looks for beside it"
         )]
     );
 }
