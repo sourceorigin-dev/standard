@@ -19,7 +19,7 @@ const TEST_ATTRIBUTE = /^\+\s*#\[(\w+::)*\w*test(_case)?\b/m;
  * manifests, which a dependency bump changes and the build and audit check,
  * and agent skills, prose with scripts that have no test suite (a test
  * beside one would be synced into every repository with it). */
-const UNTESTABLE = /(^|\/)(Cargo\.(lock|toml)|flake\.lock|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum))$|(^|\/)skills\/[^/]+\//;
+const UNTESTABLE = /(^|\/)(Cargo\.(lock|toml)|flake\.lock|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum))$|^(\.agents\/|\.claude\/|crates\/[^/]+\/)skills\/[^/]+\//;
 
 /** An image in a description: Markdown, HTML, or a pasted attachment. */
 const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s|https:\/\/github\.com\/user-attachments\/assets\//i;

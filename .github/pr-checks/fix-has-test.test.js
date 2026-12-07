@@ -68,7 +68,7 @@ test('a fix changing only lockfiles, manifests or skills passes, one also changi
   for (const paths of [['Cargo.lock'], ['Cargo.toml', 'crates/a/Cargo.toml', 'Cargo.lock'], ['web/package.json', 'web/pnpm-lock.yaml'], ['flake.lock'], ['.agents/skills/cleanup/scripts/stats.py', 'crates/sourceorigin-standard/skills/cleanup/scripts/stats.py']]) {
     assert.deepEqual(await findings({ title: 'fix: a' }, paths.map((path) => file(path))), [], paths.join());
   }
-  for (const paths of [['Cargo.lock', 'src/lib.rs'], ['crates/a/src/skills/b.rs'], ['skills.md']]) {
+  for (const paths of [['Cargo.lock', 'src/lib.rs'], ['crates/a/src/skills/b/mod.rs'], ['skills.md']]) {
     assert.equal((await findings({ title: 'fix: a' }, paths.map((path) => file(path)))).length, 1, paths.join());
   }
 });

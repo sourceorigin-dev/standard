@@ -275,7 +275,8 @@ check: a deviation in `standard.toml`, or a change to the check here.
   UI test case in `lints/ui/`, or another language's test file), carries
   the `visual` label and images in its description, or changes only files
   no test reaches: lockfiles and manifests, as a dependency bump does, and
-  agent skills (`skills/<name>/`), whose scripts have no test suite. A fix
+  agent skills (`.agents/skills/<name>/`, `.claude/skills/<name>/`
+  or `crates/<crate>/skills/<name>/`), whose scripts have no test suite. A fix
   whose honest test would need fault injection or a loaded machine shows
   its reproduction under `## Testing` and needs the same approval as a lint
   exception.
