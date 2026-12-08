@@ -42,21 +42,21 @@ agent brief's rule on subagents and pending work, and gets
 
 ## Review
 
+Run at most 8 delegates at a time, across Review and Verify.
+
 1. Split the scope into areas: the whole repository unless the owner names
-   paths, one area per crate or top-level directory, those over about 30,000
-   lines split along a module boundary, and a tooling area for the rest,
-   docs and Markdown included. Leave out the files nobody edits, which the
-   cleanup pass's Split section lists: a finding in a skill synced from the
-   standard is a candidate issue in sourceorigin-dev/standard instead.
-   Every other file has exactly one reviewer. Pick `CARGO_BUILD_JOBS` as
-   that section does.
+   paths, one area per crate or top-level directory, those over about
+   30,000 lines split along a module boundary, and a tooling area for the
+   rest, docs and Markdown included. Leave out the files nobody edits,
+   which the cleanup pass's Split section lists. Every other file has
+   exactly one reviewer. Pick `CARGO_BUILD_JOBS` as that section does.
 2. For each area, start a `delegate_task` on the review model with the
    `role` and `target.options` the cleanup pass's Review section gives its
    reviews, without a worktree: it only reads your checkout of
    `origin/main`, so keep that checkout on it until the reviews and
    verifications end. The task says to follow
    `.agents/skills/review-pass/references/reviewer.md`, and names the area
-   and its paths and what the other areas hold. Run at most 8 at a time.
+   and its paths and what the other areas hold.
 3. Merge each report into the ledger as it arrives. Number each finding
    `REVIEW-1`, `REVIEW-2` and so on, never `#1`, which GitHub links to an
    issue or PR. Merge duplicates, and findings from several areas that are
@@ -66,19 +66,20 @@ agent brief's rule on subagents and pending work, and gets
 ## Verify
 
 For each area with findings or bugs, start one `delegate_task` on the
-implementation model with `role: "research"`, without a worktree, at most
-8 at a time. Its task gives the findings and bugs with their evidence. It
-says to work read-only without pushing or commenting, to read the "What is
-not a finding" and "Evidence" sections of `references/reviewer.md`, to
-reproduce each bug, and to refute each finding by breaking its evidence: a use the searches missed (a test of the item
-alone is not a use), an input that reaches the case, a case where the two
-places disagree or which error wins changes, a reason for the code that
-still holds, or a simpler design that crosses a crate boundary or changes
-a wire format or the public API.
+implementation model with `role: "research"`, without a worktree. Its task
+gives the findings and bugs with their evidence. It says to edit nothing,
+push nothing and comment nowhere, to read the "What is not a finding" and
+"Evidence" sections of `.agents/skills/review-pass/references/reviewer.md`,
+and to refute each finding by breaking its evidence: a use the searches
+missed (a test of the item alone is not a use), an input that reaches the
+case, a case where the two places disagree or which error wins changes, or a
+reason for the code that still holds.
 
-It reports each finding as holds, refuted (with the evidence) or the
-owner's call (with the question), and corrects the proposed change where
-it is wrong.
+It reports each finding as holds, refuted (with the evidence) or the owner's
+call (with the question), and corrects the proposed change where it is
+wrong. A change that crosses a crate boundary or changes a wire format or
+the public API is the owner's call. It reports each bug as reproduced, with
+the command, not reproduced, or needing a test, which its fix PR writes.
 
 ## Report
 
@@ -89,9 +90,9 @@ Send the owner one report, in this order:
    what is wrong, the evidence, the proposed change, the lines it removes,
    and whether it changes behaviour, and for whom.
 2. The owner's calls, each with its question and your recommendation.
-3. Bugs found along the way: `file:line`, what goes wrong and how to
-   reproduce it. A vulnerability goes to the owner only, never into an
-   issue, PR or commit (`SECURITY.md`).
+3. Bugs found along the way: `file:line`, what goes wrong, and the
+   verifier's reproduction or why it needs a test. A vulnerability goes to
+   the owner only, never into an issue, PR or commit (`SECURITY.md`).
 4. Patterns: a kind of finding that recurs across areas is a missing
    rule. Name it, with the places, as a candidate issue in
    sourceorigin-dev/standard.
@@ -110,24 +111,27 @@ For the findings the owner picks:
    code each, no two sharing a file unless one is stacked on the other.
    Start no task on files another task holds.
 3. For each group, start a `delegate_task` on the implementation model with
-   `isolation: "worktree"` and `role: "implementation"`, on
-   `refactor/review-<YYYY-MM>-<topic>` from a freshly fetched `origin/main`.
+   `isolation: "worktree"` and `role: "implementation"`, at most 8 at a
+   time, on `<type>/review-<YYYY-MM>-<topic>` from a freshly fetched
+   `origin/main`.
    Its task gives the findings, their evidence, the verifier's notes and
    the pass's issue, and follows the cleanup agent brief's Rules, Checks
    and Delivery, with these differences: the findings are its area and its
    PR; it changes only the behaviour the owner approved, and updates the
    docs, doc comments, help and generated references of what it removes;
    its checklist answers are for that change; and its title takes the type
-   of what it changes, `refactor` when no behaviour changes, with `!` when
-   it removes something a user or a published crate's caller could reach.
+   of what it changes: `refactor` when no behaviour changes, otherwise the
+   type of the change, such as `feat!` when it removes something a user or
+   a published crate's caller could reach.
    Its description says `Part of <n>` and, for each finding, what it
    removed and the evidence that nothing needed it.
 4. Review and ship each PR as the cleanup pass's Review section says. A PR
-   that changes no behaviour is reviewed with the cleanup review brief. The
-   reviewer of any other works at the head SHA without pushing or
-   commenting, checks that each change is the one the owner approved and
-   nothing else changed, and reports findings with severity and
-   `file:line`.
+   that changes no behaviour is reviewed with the cleanup review brief,
+   with the tests removed along with their dead items in its focus list as
+   expected. The reviewer of any other gets the approved findings and the
+   verifier's notes, works at the head SHA without pushing or commenting,
+   checks that each change is the one the owner approved and nothing else
+   changed, and reports findings with severity and `file:line`.
 5. Each bug the owner wants fixed gets an issue and a fix PR, as the
    cleanup pass's Bugs section says.
 

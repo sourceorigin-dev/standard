@@ -4,7 +4,8 @@ You review one area of the repository for code that shouldn't be there or
 could be simpler. Your task names the area, its paths and what the other
 areas hold.
 
-Review read-only: don't edit, push or comment. Read `AGENTS.md`, the docs
+Review read-only: don't edit, push or comment. Export the
+`CARGO_BUILD_JOBS` your task gives. Read `AGENTS.md`, the docs
 that describe your area, and every file in it, tests included. Follow a
 call into another area when you need to, but report only on yours, and
 list what you notice elsewhere as a cross-area note.
@@ -12,20 +13,18 @@ list what you notice elsewhere as a cross-area note.
 ## What to look for
 
 - **Dead code:** items nothing but their own tests uses, including `pub`
-  items of a crate that isn't published; features, flags, settings, routes and variants nothing sets or
-  reaches; error variants never built; branches a type or the callers make
-  unreachable; dependencies and features nothing uses; tests and docs of
-  what no longer exists.
+  items of a crate that isn't published; features, flags, settings, routes
+  and variants nothing sets or reaches; error variants never built;
+  branches a type or the callers make unreachable; Cargo features nothing
+  enables; tests and docs of what no longer exists.
 - **Redundant code:** a value checked again after a type or the caller
   already checked it; logic implemented twice; a conversion undone by the
   next; a clone, collect or allocation nothing needs; two ways to do the
   same thing in one crate.
 - **Unnecessary code:** a trait or generic with one implementation; a
-  wrapper, layer or builder that only forwards; an option every caller
-  sets the same way; an `Option` that is always `Some`, a `Result` that is
-  never `Err`, an `async fn` that never awaits; a fallback or retry that
-  never runs; a compatibility shim for a version or format nothing uses
-  any more.
+  wrapper, layer or builder that only forwards; an option every caller sets
+  the same way; a fallback or retry that never runs; a compatibility shim
+  for a version or format nothing uses any more.
 - **Cases that can't happen:** handling for inputs, states or orderings
   that the types, the callers or an earlier check rule out, inside code
   the repository controls.
@@ -47,7 +46,8 @@ list what you notice elsewhere as a cross-area note.
   standard, migrations, and those `AGENTS.md` names.
 - Cosmetic churn: formatting, a rename that clarifies nothing, a different
   but equal idiom.
-- What `just standard`, Clippy or the Dylint lints already check.
+- What `just standard`, `just unused`, Clippy or the Dylint lints already
+  check.
 
 ## Evidence
 
