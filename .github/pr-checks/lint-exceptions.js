@@ -74,8 +74,10 @@ const lintExceptions = {
   },
 
   /** The Rust files and manifests whose exceptions the pull request adds,
-   * removes or may change: those whose diff touches one, or that GitHub
-   * leaves the diff of out. */
+   * removes or may change: those whose diff touches a line that starts an
+   * exception, or that GitHub leaves the diff of out. A lint added on a line
+   * of its own inside a multi-line attribute the base branch already has
+   * starts none, so its file isn't one. */
   async holders(pr) {
     return (await pr.files())
       .filter(({ path, patch }) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/.test(path) && (patch === undefined || EXCEPTION.test(patch)))

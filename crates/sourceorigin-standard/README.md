@@ -302,7 +302,10 @@ check: a deviation in `standard.toml`, or a change to the check here.
   at the commit that was the head when the label was added: a push that
   changes only other files keeps it, and one that changes such a file, such
   as `budget.toml` or a file holding an approved `#[expect]`, needs it added
-  again, a rebase onto a `main` that changed one of them included. The head
+  again, a rebase onto a `main` that changed one of them included. A file
+  holds exceptions when the pull request changes a line that starts one, so
+  a lint added on a line of its own inside a multi-line attribute already on
+  the base branch doesn't make it one. The head
   repository's activity log for the pull request's branch dates each push,
   and its newest entry must have moved the branch to its head commit. With
   no such entry,
