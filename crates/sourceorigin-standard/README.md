@@ -459,8 +459,9 @@ agent can hand work back without running the whole suite or guessing.
 
 The repository describes its CI as a typed table: an enum implementing
 [`Filter`] that names the filters, and a [`Ci`] of [`Job`]s, each with the
-filters that start it and the [`Recipe`]s it runs. Loading `.github/filters.yml` fails when it names
-a filter the enum doesn't, or misses one it does. [`Ci::check_workflow`],
+filters that start it and the [`Recipe`]s it runs. Loading
+`.github/filters.yml` fails when it names a filter the enum doesn't, or
+misses one it does. [`Ci::check_workflow`],
 called from a unit test, fails when the table and
 `.github/workflows/ci.yml` disagree: a job in neither the table nor its
 `ignored` list, a job whose `if:` reads the `changes` outputs of other
