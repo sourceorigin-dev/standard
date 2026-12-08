@@ -24,10 +24,14 @@ const SCOPES = ['paths', 'crates'];
 /** What a pull request does to a file, by its status in `pulls.listFiles`. */
 const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
 
-/** A diff line that adds or removes an exception the budgets count: one
- * that starts an `expect` or `allow` attribute, bare or in a `cfg_attr`, a
- * marker comment, or a lint a manifest allows. A `.expect(` call isn't one. */
-const EXCEPTION = /^[+-]\s*(?:#!?\[\s*(?:cfg_attr\b.*)?\b(?:expect|allow)\s*\(|(?:expect|allow)\s*\(|\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|.*=\s*(?:\{.*\blevel\s*=\s*)?"allow")/m;
+/** A line of a diff, changed or shown around a change, that holds part of
+ * an exception the budgets count: one that starts an `expect` or `allow`
+ * attribute, bare or in a `cfg_attr`, a marker comment, a manifest's lints
+ * table, or a lint a manifest allows. A `.expect(` call isn't one. Reading
+ * the lines around a change too catches a lint changed inside a multi-line
+ * attribute. */
+const EXCEPTION =
+  /^[ +-]\s*(?:#!?\[\s*(?:cfg_attr\b.*)?\b(?:expect|allow)\s*\(|(?:expect|allow)\s*\(|.*\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|\[(?:workspace\.)?lints\b|.*=\s*(?:\{.*\blevel\s*=\s*)?['"]allow['"])/m;
 
 /**
  * C11: a pull request that loosens a rule is always seen, and needs
@@ -74,10 +78,9 @@ const lintExceptions = {
   },
 
   /** The Rust files and manifests whose exceptions the pull request adds,
-   * removes or may change: those whose diff touches a line that starts an
-   * exception, or that GitHub leaves the diff of out. A lint added on a line
-   * of its own inside a multi-line attribute the base branch already has
-   * starts none, so its file isn't one. */
+   * removes or may change: those whose diff holds part of one, in a changed
+   * line or one shown around a change, or that GitHub leaves the diff of
+   * out. */
   async holders(pr) {
     return (await pr.files())
       .filter(({ path, patch }) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/.test(path) && (patch === undefined || EXCEPTION.test(patch)))
