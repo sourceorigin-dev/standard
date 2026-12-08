@@ -37,6 +37,7 @@ mod rustfmt_config;
 mod scheduled_audit;
 mod skills;
 mod t3_setup;
+mod test_sleeps;
 mod toolchain;
 mod tracing_fields;
 mod unsafe_modules;
