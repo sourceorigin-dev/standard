@@ -159,8 +159,6 @@ impl Budget {
     }
 }
 
-/// A UI case is told apart by the crate it depends on, which Cargo names
-/// by a string, as the rules module's names are.
 impl Metadata {
     /// Whether `path`, from the workspace's root, is a Dylint library's UI
     /// case: the root of an example of a crate depending on
@@ -230,12 +228,7 @@ pub(super) fn manifest_allows(
     let mut paths = roots.clone();
     for metadata in workspaces().map(|workspace| &workspace.metadata) {
         for package in &metadata.packages {
-            let path = &package.manifest_path;
-            paths.push(
-                path.strip_prefix(&metadata.workspace_root)
-                    .unwrap_or(path)
-                    .to_owned(),
-            );
+            paths.push(metadata.relative(&package.manifest_path).to_owned());
         }
     }
     paths.sort();

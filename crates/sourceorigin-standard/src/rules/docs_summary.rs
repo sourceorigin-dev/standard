@@ -2,10 +2,11 @@
 //! contents.
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use super::modules::Modules;
 use super::text_file::TextFile;
 use super::{Finding, Repository};
 
@@ -64,19 +65,7 @@ impl TextFile {
         targets
             .map(str::trim)
             .filter(|target| !target.is_empty() && !target.contains("://"))
-            .map(|target| {
-                let mut path = PathBuf::new();
-                for component in dir.join(target).components() {
-                    match component {
-                        Component::ParentDir => {
-                            path.pop();
-                        }
-                        Component::CurDir => {}
-                        other => path.push(other),
-                    }
-                }
-                path
-            })
+            .map(|target| Modules::normalize(&dir.join(target)))
             .collect()
     }
 }
