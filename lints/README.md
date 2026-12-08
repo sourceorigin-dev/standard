@@ -75,7 +75,9 @@ renaming the enum or its module can't leave it stale; one whose first
 segment names no crate of the workspace, such as `my-crate` for
 `my_crate`, is never checked. A package's library and binary share a crate
 name, so an enum of a `main.rs` beside a `lib.rs` fails the library: move it
-into the library to list it.
+into the library to list it. A binary that never names its library doesn't
+load it, so the library's entries fail the binary: name the library there,
+as `use my_crate as _;` does.
 
 ## Developing
 
