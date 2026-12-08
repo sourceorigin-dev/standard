@@ -18,6 +18,7 @@ mod clippy_config;
 mod comments;
 mod config_comments;
 mod config_syntax;
+mod crate_boundaries;
 mod deny_config;
 mod docs_images;
 mod docs_summary;
@@ -257,6 +258,13 @@ rules! {
     /// as a crate holding a CLI's commands. Each listed name is a workspace
     /// crate.
     AnyhowEdges = "anyhow-edges" => anyhow_edges,
+    /// No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds
+    /// depends on a crate its `forbidden` lists, of the workspace or not.
+    /// Its normal and build dependencies count, directly or through
+    /// workspace crates; its dev-dependencies don't. Each bounded crate is a
+    /// workspace crate. The rule doesn't follow the dependencies of external
+    /// crates: ban those in `deny.toml`.
+    CrateBoundaries = "crate-boundaries" => crate_boundaries,
     /// The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`,
     /// `standard`, `test`, `doc`, `doc-test`, `audit`, `unused` and
     /// `check-changed`. `just` alone runs `validate` or `check-changed`;

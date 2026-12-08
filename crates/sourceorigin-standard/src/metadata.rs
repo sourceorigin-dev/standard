@@ -154,6 +154,11 @@ impl Metadata {
         })
     }
 
+    /// `path`, from the workspace's root when it lies under it.
+    pub(crate) fn relative<'path>(&self, path: &'path Path) -> &'path Path {
+        path.strip_prefix(&self.workspace_root).unwrap_or(path)
+    }
+
     /// Whether the workspace has a crate named `name`.
     pub(crate) fn has(&self, name: &str) -> bool {
         self.packages.iter().any(|package| package.name == name)

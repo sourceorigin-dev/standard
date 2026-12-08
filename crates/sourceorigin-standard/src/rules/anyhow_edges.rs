@@ -22,11 +22,7 @@ impl Repository {
                     && !listed.iter().any(|listed| listed.value == package.name)
             })
             .map(|package| Finding {
-                path: package
-                    .manifest_path
-                    .strip_prefix(&self.metadata.workspace_root)
-                    .unwrap_or(&package.manifest_path)
-                    .to_owned(),
+                path: self.metadata.relative(&package.manifest_path).to_owned(),
                 line: 1,
                 message: format!(
                     "the library `{}` depends on `{ANYHOW}`: return a `thiserror` enum instead, \
