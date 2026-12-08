@@ -87,6 +87,9 @@ Each lint is a module of `src/`, registered in `src/lib.rs`; `report`,
 `error` and `code` hold what several lints share. A lint's doc says what it
 flags and what to write instead, and `Report` adds how to challenge it.
 
+A pull request that loosens or removes a lint names what each repository
+can undo, as the `standard` skill's "Loosen or remove a rule or lint" says.
+
 `just lints`, from the repository's root, checks formatting, runs Clippy,
 the UI tests and the audit, then runs the lints on this repository with
 warnings denied. It runs in CI only, as it needs the pinned nightly and
