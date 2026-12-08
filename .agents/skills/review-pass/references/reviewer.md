@@ -1,8 +1,8 @@
 # Review pass: reviewer
 
 You review one area of the repository for code that shouldn't be there or
-could be simpler. Your task names the area, its paths, what the other
-areas hold, and the `just unused` lines in your area.
+could be simpler. Your task names the area, its paths and what the other
+areas hold.
 
 Review read-only: don't edit, push or comment. Read `AGENTS.md`, the docs
 that describe your area, and every file in it, tests included. Follow a
@@ -11,11 +11,11 @@ list what you notice elsewhere as a cross-area note.
 
 ## What to look for
 
-- **Dead code:** items nothing calls, including `pub` items no other crate
-  uses; features, flags, settings, routes and variants nothing sets or
+- **Dead code:** items nothing but their own tests uses, including `pub`
+  items of a crate that isn't published; features, flags, settings, routes and variants nothing sets or
   reaches; error variants never built; branches a type or the callers make
   unreachable; dependencies and features nothing uses; tests and docs of
-  what no longer exists. Start from the `just unused` lines.
+  what no longer exists.
 - **Redundant code:** a value checked again after a type or the caller
   already checked it; logic implemented twice; a conversion undone by the
   next; a clone, collect or allocation nothing needs; two ways to do the
@@ -40,7 +40,11 @@ list what you notice elsewhere as a cross-area note.
   files, the environment, the database (rows an older version wrote
   included), another process, a dependency's documented failure. That is
   where defensive code belongs.
-- Code a test, a doc or a surface in `AGENTS.md` says is a supported case.
+- A published crate's public API, or a case a doc or a surface in
+  `AGENTS.md` says users rely on, as dead or impossible. Report one you
+  think nobody needs as the owner's question.
+- The files nobody edits: generated files, the skills synced from the
+  standard, migrations, and those `AGENTS.md` names.
 - Cosmetic churn: formatting, a rename that clarifies nothing, a different
   but equal idiom.
 - What `just standard`, Clippy or the Dylint lints already check.
@@ -49,14 +53,17 @@ list what you notice elsewhere as a cross-area note.
 
 A finding without evidence is a guess. Give, for each:
 
-- "unused": the searches that found no use, across the whole repository
+- dead code: the searches that found no use, across the whole repository
   and every language, including by name in strings (serde names, routes,
   CLI flags, config keys, environment variables, SQL, templates);
-- "can't happen": what rules it out, a type, every caller, or the check
-  that runs first, with its `file:line`;
-- "redundant": the other place that does the same, with its `file:line`;
-- "unnecessary": why it was added (`git log -S`, the pull request that
-  added it), and why that reason no longer holds.
+- redundant code: the other place that does the same, with its
+  `file:line`;
+- unnecessary code: why it was added (`git log -S`, the pull request that
+  added it), and why that reason no longer holds;
+- a case that can't happen: what rules it out, a type, every caller, or
+  the check that runs first, with its `file:line`;
+- a simpler design: every site the change touches, and what it removes; a
+  performance cost needs a measurement or the hot path that pays it.
 
 When the history gives a reason that still holds, drop the finding.
 
