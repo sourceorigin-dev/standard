@@ -2,6 +2,8 @@
 //! code, or in a `const` or `static` item or `const fn`. The rules over
 //! expressions inspect files through it.
 
+use std::path::Path;
+
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
@@ -9,6 +11,7 @@ use syn::{Expr, Token};
 
 use super::source::Source;
 use super::test_code::TestAttributes;
+use super::{Finding, Repository};
 
 /// Where an expression sits.
 #[derive(Clone, Copy, Debug, Default)]
@@ -24,23 +27,41 @@ pub(super) struct Scope {
 }
 
 /// What a rule inspects as a [`Walk`] passes it. Each method sees every
-/// node of its kind, in the macros whose arguments parse as expressions too.
+/// node of its kind, in the macros whose arguments parse as expressions too,
+/// and records what breaks the rule in `found`.
 pub(super) trait Inspect {
     /// A function call, such as `Duration::from_secs(5)`.
-    fn call(&mut self, _call: &syn::ExprCall, _scope: Scope) {}
+    fn call(&mut self, _call: &syn::ExprCall, _scope: Scope, _found: &mut Found<'_>) {}
 
     /// A method call, such as `router.route("/", get(index))`.
-    fn method_call(&mut self, _call: &syn::ExprMethodCall, _scope: Scope) {}
+    fn method_call(&mut self, _call: &syn::ExprMethodCall, _scope: Scope, _found: &mut Found<'_>) {}
 
     /// A macro invocation, such as `json!({})`.
-    fn macro_call(&mut self, _call: &syn::Macro, _scope: Scope) {}
+    fn macro_call(&mut self, _call: &syn::Macro, _scope: Scope, _found: &mut Found<'_>) {}
 
     /// A function or method with a body, before the nodes inside it.
-    fn function(&mut self, _function: Function<'_>, _scope: Scope) {}
+    fn function(&mut self, _function: Function<'_>, _scope: Scope, _found: &mut Found<'_>) {}
 
     /// An attribute, inner or outer, in the scope of the item it is on;
     /// none in a macro's arguments, which the compiler hasn't expanded.
-    fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope) {}
+    fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope, _found: &mut Found<'_>) {}
+}
+
+/// The findings of a walk over one file.
+pub(super) struct Found<'a> {
+    path: &'a Path,
+    findings: Vec<Finding>,
+}
+
+impl Found<'_> {
+    /// Records `message` at `line` of the file, from 1.
+    pub(super) fn push(&mut self, line: usize, message: impl Into<String>) {
+        self.findings.push(Finding {
+            path: self.path.to_owned(),
+            line,
+            message: message.into(),
+        });
+    }
 }
 
 /// A function or method with a body.
@@ -52,27 +73,34 @@ pub(super) struct Function<'a> {
 }
 
 /// A walk over one file, passing its nodes to an [`Inspect`].
-pub(super) struct Walk<'a, I> {
+struct Walk<'a, I> {
     inspect: &'a mut I,
     scope: Scope,
     /// Inside a macro's arguments.
     in_macro: bool,
+    found: Found<'a>,
 }
 
-impl<'a, I: Inspect> Walk<'a, I> {
+impl Repository {
     /// Passes the nodes of `source` to `inspect`, the whole file test code
-    /// when `test`.
-    pub(super) fn file(source: &Source, test: bool, inspect: &'a mut I) {
-        let mut walk = Self {
+    /// when only test code reaches it (see `Modules::is_test`) or its inner
+    /// attributes mark it, and returns the findings `inspect` records.
+    pub(super) fn walk(&self, source: &Source, inspect: &mut impl Inspect) -> Vec<Finding> {
+        let mut walk = Walk {
             inspect,
             scope: Scope {
-                test: test || source.syntax.attrs.test(),
+                test: self.workspace.modules.is_test(&source.path) || source.syntax.attrs.test(),
                 constant: false,
                 statement: 0,
             },
             in_macro: false,
+            found: Found {
+                path: &source.path,
+                findings: Vec::new(),
+            },
         };
         walk.visit_file(&source.syntax);
+        walk.found.findings
     }
 }
 
@@ -93,7 +121,7 @@ macro_rules! scoped {
                             signature,
                             body,
                         };
-                        self.inspect.function(function, self.scope);
+                        self.inspect.function(function, self.scope, &mut self.found);
                     }
                 )?
                 visit::$visit(self, node);
@@ -125,7 +153,8 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
 
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
         if !self.in_macro {
-            self.inspect.attribute(attribute, self.scope);
+            self.inspect
+                .attribute(attribute, self.scope, &mut self.found);
         }
         visit::visit_attribute(self, attribute);
     }
@@ -138,17 +167,17 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
-        self.inspect.call(call, self.scope);
+        self.inspect.call(call, self.scope, &mut self.found);
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.inspect.method_call(call, self.scope);
+        self.inspect.method_call(call, self.scope, &mut self.found);
         visit::visit_expr_method_call(self, call);
     }
 
     fn visit_macro(&mut self, call: &'ast syn::Macro) {
-        self.inspect.macro_call(call, self.scope);
+        self.inspect.macro_call(call, self.scope, &mut self.found);
         if let Ok(arguments) = call.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated)
         {
             let outer = std::mem::replace(&mut self.in_macro, true);

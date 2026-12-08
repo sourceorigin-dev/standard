@@ -9,7 +9,7 @@ use syn::{Expr, ExprCall, Lit, Meta, Token};
 
 use super::comments::WALL_CLOCK;
 use super::source::Source;
-use super::walk::{Function, Inspect, Scope, Walk};
+use super::walk::{Found, Function, Inspect, Scope};
 use super::{Finding, Repository};
 
 /// The functions that wait on the clock, by the last segment of their path.
@@ -20,18 +20,17 @@ struct Sleeps<'a> {
     source: &'a Source,
     /// The lines of each test function's body whose clock tokio pauses.
     paused: Vec<RangeInclusive<usize>>,
-    findings: Vec<Finding>,
 }
 
 impl Inspect for Sleeps<'_> {
-    fn function(&mut self, function: Function<'_>, _scope: Scope) {
+    fn function(&mut self, function: Function<'_>, _scope: Scope, _found: &mut Found<'_>) {
         if function.attributes.iter().any(Self::pauses) {
             let span = function.body.span();
             self.paused.push(span.start().line..=span.end().line);
         }
     }
 
-    fn call(&mut self, call: &ExprCall, scope: Scope) {
+    fn call(&mut self, call: &ExprCall, scope: Scope, found: &mut Found<'_>) {
         let Expr::Path(function) = &*call.func else {
             return;
         };
@@ -48,15 +47,14 @@ impl Inspect for Sleeps<'_> {
         {
             return;
         }
-        self.findings.push(Finding {
-            path: self.source.path.clone(),
+        found.push(
             line,
-            message: format!(
+            format!(
                 "the test waits on the clock with `{name}`: await the channel, notification or \
                  state change that shows what it waits for, or, when nothing signals it, say \
                  why in a `// {WALL_CLOCK} <why>` comment above the statement"
             ),
-        });
+        );
     }
 }
 
@@ -94,20 +92,16 @@ impl Repository {
     /// whose test attribute sets `start_paused = true`, without a
     /// `// wall-clock:` comment directly above its statement.
     pub(super) fn test_sleeps(&self) -> Vec<Finding> {
-        let mut findings = Vec::new();
-        for source in self.sources.iter().filter(|source| !source.generated) {
-            let mut sleeps = Sleeps {
-                source,
-                paused: Vec::new(),
-                findings: Vec::new(),
-            };
-            Walk::file(
-                source,
-                self.workspace.modules.is_test(&source.path),
-                &mut sleeps,
-            );
-            findings.extend(sleeps.findings);
-        }
-        findings
+        self.sources
+            .iter()
+            .filter(|source| !source.generated)
+            .flat_map(|source| {
+                let mut sleeps = Sleeps {
+                    source,
+                    paused: Vec::new(),
+                };
+                self.walk(source, &mut sleeps)
+            })
+            .collect()
     }
 }
