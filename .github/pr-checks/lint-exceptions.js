@@ -25,13 +25,12 @@ const SCOPES = ['paths', 'crates'];
 const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
 
 /** A line of a diff, changed or shown around a change, that holds part of
- * an exception the budgets count: one that starts an `expect` or `allow`
- * attribute, bare or in a `cfg_attr`, a marker comment, a manifest's lints
+ * an exception the budgets count: an `expect` or `allow` attribute anywhere
+ * in it, bare or in a `cfg_attr`, a marker comment, a manifest's lints
  * table, or a lint a manifest allows. A `.expect(` call isn't one. Reading
  * the lines around a change too catches a lint changed inside a multi-line
  * attribute. */
-const EXCEPTION =
-  /^[ +-]\s*(?:#!?\[\s*(?:cfg_attr\b.*)?\b(?:expect|allow)\s*\(|(?:expect|allow)\s*\(|.*\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|\[(?:workspace\.)?lints\b|.*=\s*(?:\{.*\blevel\s*=\s*)?['"]allow['"])/m;
+const EXCEPTION = /^[ +-].*(?:(?<!\.)\b(?:expect|allow)\s*\(|(?:INVARIANT|wall-clock|EXTERNAL):|["']allow["']|\[(?:workspace\.)?lints\b)/m;
 
 /**
  * C11: a pull request that loosens a rule is always seen, and needs

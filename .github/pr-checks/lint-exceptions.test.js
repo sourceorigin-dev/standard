@@ -277,6 +277,8 @@ test('a push that swaps an approved exception for another at the same count need
   assert.match(await waiver({ ...options, files: { a: at('unsafe_code'), head: at('unsafe_code') } }), /changed budget.toml, src\/lib.rs$/);
   const inside = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1,4 +1,5 @@\n #[expect(\n+    unsafe_code,\n     clippy::panic,\n     reason = "x"\n )]' }];
   assert.equal(await waiver({ ...options, changed: inside, files: { a: at('unsafe_code'), head: at('dead_code') } }), undefined);
+  const trailing = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1 +1 @@\n-let x = v[0];\n+let x = v[0]; // INVARIANT: v is never empty' }];
+  assert.equal(await waiver({ ...options, changed: trailing, files: { a: at('unsafe_code'), head: at('dead_code') } }), undefined);
 });
 
 test('report-only mode allows the exceptions', async () => {
