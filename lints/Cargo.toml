@@ -20,14 +20,6 @@ name = "wildcard_enum_local_tests"
 path = "ui/wildcard_enum_local_tests.rs"
 
 [[example]]
-name = "string_literal_logic"
-path = "ui/string_literal_logic.rs"
-
-[[example]]
-name = "string_literal_logic_test_support"
-path = "ui/string_literal_logic_test_support.rs"
-
-[[example]]
 name = "error_source_not_marked"
 path = "ui/error_source_not_marked.rs"
 
@@ -68,14 +60,13 @@ dylint_linting = "=6.3.2"
 # `dylint.toml`'s tables.
 serde = { version = "1.0.228", features = ["derive"] }
 
-# The UI cases' extractors, error types, logs, headers and URLs.
+# The UI cases' extractors, error types, logs and headers.
 [dev-dependencies]
 axum-core = "0.5.5"
 dylint_testing = "=6.3.2"
 http = "1.4.0"
 thiserror = "2.0.18"
 tracing = "0.1.41"
-url = "2.5.8"
 
 # Not the repository's workspace: this one builds on the nightly.
 [workspace]

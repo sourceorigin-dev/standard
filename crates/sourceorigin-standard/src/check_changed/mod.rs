@@ -461,13 +461,6 @@ impl<F: Filter> Ci<F> {
     }
 
     /// The ways the table and `workflow` disagree.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "compares workflow job ids, which ci.yml writes as strings"
-        )
-    )]
     fn drifts(&self, workflow: &Workflow) -> Vec<Drift> {
         let mut drifts = Vec::new();
         for job in self.jobs {
@@ -598,13 +591,6 @@ impl Recipe {
     /// The `just` recipe it runs, through the justfile's `modules`, such as
     /// `lint` for `just lint --workspace` or `web test` for `just web test`,
     /// if it runs one.
-    #[cfg_attr(
-        dylint_lib = "standard_lints",
-        expect(
-            string_literal_logic,
-            reason = "reads a recipe's command line, whose program is a string"
-        )
-    )]
     fn just(&self, modules: &Modules) -> Option<String> {
         match self.command {
             ["just", words @ ..] => modules.path(words),
