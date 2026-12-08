@@ -3,11 +3,12 @@
 
 use rustc_hir::{Closure, Expr, ExprKind, PatKind};
 use rustc_lint::{LateContext, LateLintPass};
+use rustc_middle::ty::Ty;
 use rustc_middle::ty::layout::LayoutOf;
-use rustc_middle::ty::{self, Ty};
-use rustc_span::{Symbol, sym};
+use rustc_span::Symbol;
 
 use crate::code::Code;
+use crate::error::ErrorTrait;
 use crate::report::Report;
 
 dylint_linting::declare_lint! {
@@ -38,7 +39,8 @@ impl<'tcx> LateLintPass<'tcx> for MapErrIgnore {
             && let [parameter] = cx.tcx.hir_body(body).params
             && matches!(parameter.pat.kind, PatKind::Wild)
             && !expr.span.from_expansion()
-            && let Some(error) = Self::error(cx, cx.typeck_results().expr_ty(receiver).peel_refs())
+            && let Some(error) =
+                ErrorTrait::of_result(cx, cx.typeck_results().expr_ty(receiver).peel_refs())
             && !Self::carries_nothing(cx, error.peel_refs())
             && !cx.in_tests(expr.hir_id)
         {
@@ -56,16 +58,6 @@ impl<'tcx> LateLintPass<'tcx> for MapErrIgnore {
 }
 
 impl MapErrIgnore {
-    /// The error type of `result`, when it is a `Result`.
-    fn error<'tcx>(cx: &LateContext<'tcx>, result: Ty<'tcx>) -> Option<Ty<'tcx>> {
-        match result.kind() {
-            ty::Adt(adt, args) if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) => {
-                Some(args.type_at(1))
-            }
-            _ => None,
-        }
-    }
-
     /// Whether every value of `error` is alike, so dropping it loses
     /// nothing: its layout is zero-sized. A generic error's isn't known,
     /// so it carries something.

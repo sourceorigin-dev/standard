@@ -54,11 +54,20 @@ impl ErrorTrait {
     /// Whether `ty` is an error, an `Option` of one, or a `Result` whose
     /// error is one.
     pub(crate) fn is_or_holds_error<'tcx>(self, cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
-        match ty.kind() {
+        match Self::of_result(cx, ty) {
+            Some(error) => self.is_error(cx, error),
+            None => self.is_optional_error(cx, ty),
+        }
+    }
+
+    /// The error type of `result`, when it is a `Result`, whether or not it
+    /// implements `Error`.
+    pub(crate) fn of_result<'tcx>(cx: &LateContext<'tcx>, result: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        match result.kind() {
             ty::Adt(adt, args) if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) => {
-                self.is_error(cx, args.type_at(1))
+                Some(args.type_at(1))
             }
-            _ => self.is_optional_error(cx, ty),
+            _ => None,
         }
     }
 }
