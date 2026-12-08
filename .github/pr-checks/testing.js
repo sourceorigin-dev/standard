@@ -31,14 +31,13 @@ class Fake {
 
   /** A `github` and `context` for pull request number 1, from base commit
    * `base` to head commit `head`, with the fields of `pr` over a passing
-   * default, `files[sha][path]` the text of each file, `commits` its
-   * commits, as `{ sha, commit: { message } }`, `changed` the files it
-   * changes, as `{ filename, status, patch }`, `events` its issue events,
-   * as `{ event, label: { name }, actor: { login }, created_at }`, and
-   * `activity` the head repository's activity log, as `Fake.push` makes
-   * its entries, which it lists newest first, or an HTTP status its listing
-   * fails with. */
-  static github(pr = {}, { files = {}, commits = [], changed = [], events = [], activity = [] } = {}) {
+   * default, `files[sha][path]` the text of each file, `changed` the
+   * files it changes, as `{ filename, status, patch }`, `events` its
+   * issue events, as `{ event, label: { name }, actor: { login },
+   * created_at }`, and `activity` the head repository's activity log, as
+   * `Fake.push` makes its entries, which it lists newest first, or an HTTP
+   * status its listing fails with. */
+  static github(pr = {}, { files = {}, changed = [], events = [], activity = [] } = {}) {
     const data = {
       number: 1,
       title: 'feat: a change',
@@ -58,7 +57,6 @@ class Fake {
         rest: {
           pulls: {
             get: async () => ({ data }),
-            listCommits: async () => ({ data: commits }),
             listFiles: async () => ({ data: changed }),
           },
           issues: { listEvents: async () => ({ data: events }) },

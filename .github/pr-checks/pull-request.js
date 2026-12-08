@@ -37,16 +37,6 @@ class PullRequest {
     return new PullRequest(data, { github, repo: context.repo });
   }
 
-  /** Each commit's SHA and message, oldest first. */
-  async commits() {
-    const commits = await this.github.paginate(this.github.rest.pulls.listCommits, {
-      ...this.repo,
-      pull_number: this.number,
-      per_page: 100,
-    });
-    return commits.map(({ sha, commit }) => ({ sha, message: commit.message }));
-  }
-
   /** Each file it changes: `{ path, status, patch, previous }`, where
    * `patch` is the unified diff, or `undefined` when GitHub leaves out a
    * large one, and `previous` a renamed file's old path. Throws when GitHub
