@@ -8,7 +8,8 @@ description: >
   every bug found gets an issue and a fix PR. Use when asked for a cleanup or
   refactor pass, an audit, a conformance check or codebase stats, or to
   deduplicate or simplify the repository as a whole. Not for cleaning up a
-  single PR or file.
+  single PR or file, nor for asking whether code should exist: that is the
+  `review-pass` skill.
 ---
 
 <!-- Synced from the sourceorigin-standard crate by `cargo xtask standard skills`: change it there, not here. -->

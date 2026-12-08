@@ -84,7 +84,7 @@ A repository adopts the standard in six steps:
 - `route-literals`: When `standard.toml`'s `route-modules` lists modules, such as `my_app::routes`, code outside them, tests and examples passes no string literal starting with `/` to `Router::route`, `route_service`, `nest` or `nest_service`, or to a `Redirect` constructor: it uses the paths those modules name. Each listed module is a file of a library or binary.
 - `duplicate-items`: No function body outside test code with at least 20 tokens repeats another, token for token once its local bindings (parameters and the names its patterns bind) are renamed in the order they appear; paths, fields, methods and types stay as written.
 - `tracing-fields`: Outside tests, no `tracing` event or span macro (`info!`, `info_span!`, `event!`, …) records a field whose name, or a run of its dotted parts, `standard.toml`'s `denied-fields` lists: `query` denies `db.query.text`, `url.query` only `url.query` and `http.url.query`. Nor does an `#[instrument]` function in its `fields(…)`, and each one outside tests has `skip_all`: it records each argument it doesn't skip, which can hold a secret its name doesn't show. Any attribute named `instrument` counts, since an alias hides whose it is: another crate's needs a deviation.
-- `skills-synced`: Each skill in `.agents/skills` that comes from sourceorigin-standard (`standard`, `cleanup` and `docs`, and any other whose `SKILL.md` says it is synced) matches the crate's copy, file for file. `cargo xtask standard skills` writes them.
+- `skills-synced`: Each skill in `.agents/skills` that comes from sourceorigin-standard (`standard`, `cleanup`, `docs` and `review-pass`, and any other whose `SKILL.md` says it is synced) matches the crate's copy, file for file. `cargo xtask standard skills` writes them.
 <!-- rules:end -->
 
 Each rule is a variant of [`Rule`]: its name is the one `standard.toml` and
@@ -254,6 +254,11 @@ written once and can't drift apart:
 - `docs`: how to write the user guide, the developer guide's recipes and
   doc comments, and the brief of the doc comment review a fresh subagent
   runs before a pull request opens.
+- `review-pass`: a read-only review of the repository for dead, redundant
+  and unnecessary code, handling of cases that can't happen, and simpler
+  designs. One reviewer per area reports each finding with its evidence, a
+  second model tries to refute it, and the owner picks from one ranked list
+  which suggestions ship as pull requests.
 
 `cargo xtask standard skills` writes each into `.agents/skills/<name>/`,
 its `SKILL.md` saying it is synced and where to change it. The

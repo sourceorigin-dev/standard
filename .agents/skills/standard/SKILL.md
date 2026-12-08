@@ -142,10 +142,10 @@ summary lists, and why it is needed. Add the label only once they grant it.
 
 ## The synced skills
 
-The `standard`, `cleanup` and `docs` skills in `.agents/skills/` are copies
-of the crate's. Don't edit them here: change them in sourceorigin-standard.
-`cargo xtask standard skills` rewrites them from the crate, and the
-`skills-synced` rule fails while a copy differs.
+The skills in `.agents/skills/` whose `SKILL.md` says they are synced are
+copies of the crate's. Don't edit them here: change them in
+sourceorigin-standard. `cargo xtask standard skills` rewrites them from the
+crate, and the `skills-synced` rule fails while a copy differs.
 
 ## Add or change a rule
 

@@ -9,9 +9,9 @@ in this crate, a CI check on the pull request, a cleanup-pass skill.
 - `crates/sourceorigin-standard`: the published library. Its README is its
   documentation and shows how a repository's xtask uses it.
 - `crates/sourceorigin-standard/skills`: the agent skills (`standard`,
-  `cleanup`, `docs`) the crate embeds and each repository syncs into
-  `.agents/skills` with `cargo xtask standard skills`. Change them here,
-  never in a synced copy, this repository's included.
+  `cleanup`, `docs`, `review-pass`) the crate embeds and each repository
+  syncs into `.agents/skills` with `cargo xtask standard skills`. Change
+  them here, never in a synced copy, this repository's included.
 - `tools/xtask`: this repository's own `cargo xtask`, which uses the crate
   as the other repositories do.
 - `.github/workflows/pr-checks.yml`: the reusable workflow that checks a
