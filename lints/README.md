@@ -63,7 +63,8 @@ chain_helper = "ErrorChain"
 
 [wildcard_enum_local]
 # The enums whose matches name every variant, by the path of their definition
-# or a re-export; with none, the lint flags nothing.
+# or a re-export in the crate that defines them; with none, the lint flags
+# nothing.
 enums = ["my_crate::events::Event"]
 ```
 
@@ -72,7 +73,9 @@ matches on it, such as a state machine's states or a protocol's messages.
 An entry that names no enum fails the crate its first segment names, so
 renaming the enum or its module can't leave it stale; one whose first
 segment names no crate of the workspace, such as `my-crate` for
-`my_crate`, is never checked.
+`my_crate`, is never checked. A package's library and binary share a crate
+name, so an enum of a `main.rs` beside a `lib.rs` fails the library: move it
+into the library to list it.
 
 ## Developing
 
