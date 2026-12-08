@@ -386,8 +386,8 @@ rules! {
     /// needs a deviation.
     TracingFields = "tracing-fields" => tracing_fields,
     /// Each skill in `.agents/skills` that comes from sourceorigin-standard
-    /// (`standard`, `cleanup` and `docs`, and any other whose `SKILL.md`
-    /// says it is synced) matches the crate's copy, file for file.
+    /// (`standard`, `cleanup`, `docs` and `review-pass`, and any other whose
+    /// `SKILL.md` says it is synced) matches the crate's copy, file for file.
     /// `cargo xtask standard skills` writes them.
     SkillsSynced = "skills-synced" => skills_synced,
 }
@@ -826,9 +826,10 @@ pub fn report(root: &Path) -> Result<Report, Error> {
     })
 }
 
-/// Writes the crate's skills (`standard`, `cleanup` and `docs`) into
-/// `.agents/skills` of the repository at `root`, removes the files of
-/// synced skills the crate no longer ships, and returns what it changed.
+/// Writes the crate's skills (`standard`, `cleanup`, `docs` and
+/// `review-pass`) into `.agents/skills` of the repository at `root`, removes
+/// the files of synced skills the crate no longer ships, and returns what it
+/// changed.
 /// `cargo xtask standard skills` calls it; [`fix`] does it too.
 ///
 /// # Errors

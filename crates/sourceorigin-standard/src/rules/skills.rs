@@ -43,6 +43,7 @@ skills! {
         "scripts/stats.py",
     ],
     "docs" => ["SKILL.md", "references/doc-comment-review.md"],
+    "review-pass" => ["SKILL.md", "references/reviewer.md"],
 }
 
 impl Skill {
