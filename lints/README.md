@@ -69,6 +69,10 @@ enums = ["my_crate::events::Event"]
 
 List an enum when a new variant must force a decision wherever code
 matches on it, such as a state machine's states or a protocol's messages.
+An entry that names no enum fails the crate its first segment names, so
+renaming the enum or its module can't leave it stale; one whose first
+segment names no crate of the workspace, such as `my-crate` for
+`my_crate`, is never checked.
 
 ## Developing
 
