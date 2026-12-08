@@ -67,12 +67,16 @@ propose. Fix what you can without changing behaviour; report the rest.
     than say what goes in and what comes out or happens? Which user-facing
     doc comments speak to developers? Which user-guide pages break the `docs`
     skill's writing rules or the feature outline? Which screenshots are
-    stale?
+    stale? Which developer-guide or `AGENTS.md` prose states a rule: one a
+    check already enforces, which goes, or one a check could, which becomes
+    that check? A page of conventions, such as `rust-conventions.md`, holds
+    nothing else: retire it.
 13. **Dependencies.** Which dependencies keep default features they don't
     need? Which new platform library is missing from `deny.toml`'s bans?
     Which secret values sit in non-zeroizing types?
 14. **Domain rules.** Does the code follow the domain rules `AGENTS.md` and
-    the developer guide state, which no check enforces?
+    the developer guide state, which no check enforces? Which of them could
+    a type or a check hold instead?
 15. **Skills.** Does any skill copy its guide instead of pointing to it, or
     drive the app in a way that costs money or reaches production?
 

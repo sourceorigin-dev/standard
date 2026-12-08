@@ -29,7 +29,11 @@ it describes.
   change, the code that goes in each, and the command that checks it. Where
   `cargo xtask new <thing>` scaffolds it, the recipe is that command and what
   to fill in. An architecture page says how the parts fit together. Rules
-  aren't prose here: the standard's checks hold them.
+  aren't prose here, and no page lists conventions. A rule the repository
+  adds is a check whose error names the fix: a type, a `clippy.toml` or
+  `deny.toml` ban, a `standard.toml` setting such as `crate-boundaries`, or
+  an xtask check. A rule no check can hold is a judgement check of the
+  cleanup pass.
 - **Doc comments:** what goes in, and what comes out or happens, including
   errors and panics. No justification, no history, no narration of the code
   below. A doc comment on a type users configure, or on a CLI argument, is
