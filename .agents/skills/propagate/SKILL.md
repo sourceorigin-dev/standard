@@ -128,7 +128,7 @@ older, and the new one, from this repository:
 ```sh
 git log --format=%s <old>..<new> | grep -o '(#[0-9]*)$' | tr -d '(#)' |
   xargs -I{} gh pr view {} --json number,body \
-    --jq 'select(.body | test("## Consumers can undo")) | "#\(.number)\n\(.body)"'
+    --jq 'select(.body | test("(?m)^## Consumers can undo")) | "#\(.number)\n\(.body)"'
 ```
 
 1. **Exceptions:** remove those the sections name, along with every one

@@ -176,8 +176,8 @@ Each repository keeps the code an older version forced on it. A pull request
 that loosens or removes a rule or lint says what they can undo, in a
 `## Consumers can undo` section of its description:
 
-- the shapes a repository may now revert, such as "exhaustive listings that
-  replaced `_ => <constant>`";
+- the shapes a repository may now revert, such as "exhaustive variant listings
+  on an enum `dylint.toml` doesn't list";
 - the exceptions it must remove: deviations and `#[expect]`s that no longer
   excuse anything, and every `expect(<lint>)` of a removed lint.
 
