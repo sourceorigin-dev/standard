@@ -101,5 +101,9 @@ lint `Warn`, and only then do the repositories fix what it flags.
 
 A change that makes a lint flag code it didn't before lists, in its pull
 request, the new findings in each repository, so the owner sees the sweep
-before merging: run the changed lint on a local checkout of each, with a
-`CARGO_TARGET_DIR` of its own, without changing the checkout.
+before merging: run the changed library on a local checkout of each,
+without changing the checkout:
+
+```sh
+CARGO_TARGET_DIR=<a directory of its own> cargo dylint --path <this repository>/lints -- --all-targets
+```
