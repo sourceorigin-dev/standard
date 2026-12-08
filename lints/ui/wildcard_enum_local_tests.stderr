@@ -1,5 +1,5 @@
-warning: catch-all arm on `Event`, an enum of this workspace
-  --> $DIR/wildcard_enum_local_tests.rs:19:9
+warning: catch-all arm on `Event`, which `dylint.toml` lists
+  --> $DIR/wildcard_enum_local_tests.rs:20:9
    |
 LL |         _ => fallback(),
    |         ^

@@ -1,6 +1,7 @@
-//! `wildcard_enum_local`'s cases in a test build: a catch-all arm in a
-//! `#[test]` function or a `#[cfg(test)]` module is not flagged; one in the
-//! crate's other code still is.
+//! `wildcard_enum_local`'s cases in a test build, with `dylint.toml`
+//! listing `Event`: a catch-all arm in a `#[test]` function or a
+//! `#[cfg(test)]` module is not flagged; one in the crate's other code still
+//! is.
 
 #[derive(Debug)]
 enum Event {

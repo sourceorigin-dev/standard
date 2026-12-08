@@ -1,0 +1,3 @@
+[wildcard_enum_local]
+# A new rule must be handled wherever code matches on the rules.
+enums = ["sourceorigin_standard::rules::Rule"]
