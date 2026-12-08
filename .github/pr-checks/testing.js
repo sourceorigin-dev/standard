@@ -33,10 +33,10 @@ class Fake {
    * `base` to head commit `head`, with the fields of `pr` over a passing
    * default, `files[sha][path]` the text of each file, each `sha` there a
    * commit that exists, `changed` the files it changes, as `{ filename,
-   * status, patch }`, `events` its issue events, as `{ event, label: { name
-   * }, actor: { login }, created_at }`, and `activity` the head repository's
-   * activity log, as `Fake.push` makes its entries, which it lists newest
-   * first, or an HTTP status its listing fails with. */
+   * status, patch }`, `events` its issue events, as `Fake.labeled` makes
+   * them, and `activity` the head repository's activity log, as `Fake.push`
+   * makes its entries, which it lists newest first, or an HTTP status its
+   * listing fails with. */
   static github(pr = {}, { files = {}, changed = [], events = [], activity = [] } = {}) {
     const data = {
       number: 1,
@@ -86,6 +86,12 @@ class Fake {
    * `overrides` over it. */
   static push(timestamp, overrides = {}) {
     return { activity_type: 'push', repo: 'o/r', ref: 'refs/heads/feature', after: 'head', timestamp, ...overrides };
+  }
+
+  /** An issue event of `login` adding the `approved-exception` label at
+   * `created_at`. */
+  static labeled(login, created_at) {
+    return { event: 'labeled', label: { name: 'approved-exception' }, actor: { login }, created_at };
   }
 
   /** The pull request `Fake.github` describes, as a check receives it. */
