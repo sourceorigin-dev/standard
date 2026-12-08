@@ -161,3 +161,8 @@ Dylint lint when it needs types, a PR check, the `cleanup` skill.
 4. Run `just readme`, which writes the rule's text into the crate's README.
 5. In the pull request, say what each repository must change when it moves
    to the new version.
+
+A new Dylint lint ships at `Allow` for one release, report-only, and the
+next release raises it to `Warn`. A change that makes a lint flag code it
+didn't before lists each repository's new findings in its pull request.
+`lints/README.md`, "A new lint, or a stricter one", says how.

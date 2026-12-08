@@ -88,7 +88,8 @@ test fails until they agree.
 audit), then runs the lints on this repository. It runs in CI only, and
 `check-changed` prints it: it needs the nightly `lints/rust-toolchain.toml`
 pins, and `cargo-dylint` and `dylint-link` at the version
-`lints/Cargo.toml` pins.
+`lints/Cargo.toml` pins. A new lint ships at `Allow` for one release,
+report-only, then `Warn`: `lints/README.md` says how.
 
 A new worktree runs `just setup-worktree`, which builds the workspace at low
 priority on half the cores.
