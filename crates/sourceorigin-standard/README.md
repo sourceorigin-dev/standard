@@ -268,8 +268,6 @@ check: a deviation in `standard.toml`, or a change to the check here.
   `.github/pull_request_template.md`, each with more than the template's
   comments under it. An issue link is optional; one that closes an issue
   reads `Fixes #123`, or `Fixes PQD-123` where issues live in Linear.
-- `no-co-authors`: neither the description nor a commit message has a
-  `Co-authored-by` trailer.
 - `fix-has-test`: a pull request whose title has the type `fix` changes a
   test (a `tests.rs`, a `tests/` directory, an added `#[test]`, a lint's
   UI test case in `lints/ui/`, or another language's test file), carries

@@ -29,7 +29,6 @@ jobs:
         check:
           - pr-title
           - pr-body
-          - no-co-authors
           - fix-has-test
           - new-dependency
           - lint-exceptions
