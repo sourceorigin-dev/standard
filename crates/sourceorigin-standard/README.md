@@ -297,10 +297,12 @@ check: a deviation in `standard.toml`, or a change to the check here.
   `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
   `// EXTERNAL:` or lint a manifest sets to `allow` shows as one. Approval is the
   `approved-exception` label, added by one of the `approvers`. It stands
-  while every file the check flags reads the same at the head commit as at
-  the commit that was the head when the label was added: a push that changes
-  only other files, a rebase included, keeps it, and one that changes a
-  flagged file, such as `budget.toml`, needs it added again. The head
+  while every file the check flags, and every Rust file or manifest whose
+  exceptions the pull request changes, reads the same at the head commit as
+  at the commit that was the head when the label was added: a push that
+  changes only other files, a rebase included, keeps it, and one that
+  changes such a file, such as `budget.toml` or a file holding an approved
+  `#[expect]`, needs it added again. The head
   repository's activity log for the pull request's branch dates each push,
   and its newest entry must have moved the branch to its head commit. With
   no such entry,

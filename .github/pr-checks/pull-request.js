@@ -106,7 +106,7 @@ class PullRequest {
       const [then, now] = await Promise.all([pushed.after, this.head].map((sha) => this.fileAt(sha, path)));
       if (then !== now) return undefined;
     }
-    return `${login} added the \`${APPROVED}\` label at ${pushed.after}, and ${unchanged.join(', ')} haven't changed since`;
+    return `${login} added the \`${APPROVED}\` label at ${pushed.after}, and no push since changed ${unchanged.join(', ')}`;
   }
 
   /** The text of the file at `path` in commit `sha`, or `null` if it has

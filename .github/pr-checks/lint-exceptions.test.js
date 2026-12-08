@@ -184,15 +184,15 @@ test('each finding says who may approve it', async () => {
     await Fake.pr({}, { changed: [file('deny.toml')] }),
     Fake.settings('approvers = ["PiquelChips"]'),
   );
-  assert.match(finding.message, /needs the `approved-exception` label, added by an approver .*: PiquelChips\), which stands until a file this check flags changes/);
+  assert.match(finding.message, /needs the `approved-exception` label, added by an approver .*: PiquelChips\), which stands until a file this check flags, or one whose exceptions this pull request changes, changes again/);
 });
 
 const pushed = [Fake.push('2026-11-23T10:00:00Z')];
 /** A flagged file that differs at every commit the tests push. */
 const DIFFERENT = { a: { 'deny.toml': 'a' }, head: { 'deny.toml': 'head' } };
 const labeled = (login, created_at) => ({ event: 'labeled', label: { name: 'approved-exception' }, actor: { login }, created_at });
-const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, files = DIFFERENT, flagged = ['deny.toml'], settings = 'approvers = ["PiquelChips"]' } = {}) =>
-  lintExceptions.waiver(await Fake.pr({ labels }, { events, activity, files }), Fake.settings(settings), flagged.map((path) => ({ path })));
+const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, files = DIFFERENT, changed = [], flagged = ['deny.toml'], settings = 'approvers = ["PiquelChips"]' } = {}) =>
+  lintExceptions.waiver(await Fake.pr({ labels }, { events, activity, files, changed }), Fake.settings(settings), flagged.map((path) => ({ path })));
 const approved = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
 
 test("an approver's label after the latest push allows the exceptions, in any case", async () => {
@@ -251,10 +251,19 @@ test('the approval stands across pushes while every file the check flags reads t
   const options = { events: approved, activity, flagged: ['budget.toml', 'deny.toml'] };
   assert.equal(
     await waiver({ ...options, files: { a: budget(2), head: budget(2) } }),
-    'PiquelChips added the `approved-exception` label at a, and budget.toml, deny.toml haven\'t changed since',
+    'PiquelChips added the `approved-exception` label at a, and no push since changed budget.toml, deny.toml',
   );
   assert.equal(await waiver({ ...options, files: { a: budget(2), head: budget(3) } }), undefined);
   assert.equal(await waiver({ ...options, files: { a: { 'budget.toml': '' }, head: budget(2) } }), undefined);
+});
+
+test('a push that swaps an approved exception for another at the same count needs the label again', async () => {
+  const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
+  const changed = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1 +1,2 @@\n+#[expect(unsafe_code, reason = "x")]\n fn f() {}' }];
+  const at = (expect) => ({ 'budget.toml': '[expect]\na = 1\n', 'src/lib.rs': `#[expect(${expect})]\nfn f() {}` });
+  const options = { events: approved, activity, changed, flagged: ['budget.toml'] };
+  assert.equal(await waiver({ ...options, files: { a: at('clippy::unwrap_used'), head: at('unsafe_code') } }), undefined);
+  assert.match(await waiver({ ...options, files: { a: at('unsafe_code'), head: at('unsafe_code') } }), /changed budget.toml, src\/lib.rs$/);
 });
 
 test('report-only mode allows the exceptions', async () => {

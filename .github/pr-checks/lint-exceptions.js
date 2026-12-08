@@ -24,6 +24,11 @@ const SCOPES = ['paths', 'crates'];
 /** What a pull request does to a file, by its status in `pulls.listFiles`. */
 const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
 
+/** A diff line that adds or removes an exception the budgets count: an
+ * `expect` or `allow` attribute, a marker comment, or a lint a manifest
+ * allows. */
+const EXCEPTION = /^[+-].*(?:\b(?:expect|allow)\s*\(|\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|"allow")/m;
+
 /**
  * C11: a pull request that loosens a rule is always seen, and needs
  * approval: any change to a rule file, under its name or its old one, but
@@ -31,7 +36,9 @@ const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
  * that rises or appears. As every budget equals
  * its count, each new `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
  * `// EXTERNAL:` or lint a manifest allows shows as one. The approval is the `approved-exception` label,
- * added by an approver, which stands until a file the check flags changes;
+ * added by an approver, which stands until a later push changes a file the
+ * check flags or one whose exceptions the pull request changes, so an
+ * approved exception can't be swapped for another at the same count;
  * report-only mode lists without failing.
  */
 const lintExceptions = {
@@ -57,13 +64,22 @@ const lintExceptions = {
       message:
         `${finding.message} A loosened rule needs the \`${APPROVED}\` label, added by an approver ` +
         `(\`approvers\` under \`[pr-checks]\` in ${PATH}: ${approvers}), which stands until a file this ` +
-        `check flags changes: ask one, and say in the exception's reason why the rule is wrong here.`,
+        `check flags, or one whose exceptions this pull request changes, changes again: ask one, and say in the exception's reason why the rule is wrong here.`,
     }));
   },
 
   async waiver(pr, settings, findings) {
     if (!settings.enforceLintExceptions) return 'the repository runs this check in report-only mode';
-    return pr.approval(settings.approvers, findings.map(({ path }) => path));
+    return pr.approval(settings.approvers, [...findings.map(({ path }) => path), ...(await lintExceptions.holders(pr))]);
+  },
+
+  /** The Rust files and manifests whose exceptions the pull request adds,
+   * removes or may change: those whose diff touches one, or that GitHub
+   * leaves the diff of out. */
+  async holders(pr) {
+    return (await pr.files())
+      .filter(({ path, patch }) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/.test(path) && (patch === undefined || EXCEPTION.test(patch)))
+      .map(({ path }) => path);
   },
 
   /** The rule file `path` is, as `RULE_FILES` names it, or `undefined`. */
