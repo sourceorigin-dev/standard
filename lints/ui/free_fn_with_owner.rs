@@ -1,6 +1,7 @@
 //! `free_fn_with_owner`'s cases: a free function whose first parameter is a
-//! type of this crate is flagged; methods, `main`, tests and functions
-//! taking foreign types or axum extractors first are not.
+//! type of this crate defined in its module is flagged; methods, `main`,
+//! tests, functions in another module than the type and functions taking
+//! foreign types or axum extractors first are not.
 
 use axum_core::extract::FromRequestParts;
 use http::request::Parts;
@@ -46,6 +47,12 @@ impl<S: Sync> FromRequestParts<S> for Session {
 
 async fn handler(_session: Session, account: Account) -> u64 {
     account.balance
+}
+
+mod caller {
+    fn other_module(account: &super::Account) -> u64 {
+        account.balance
+    }
 }
 
 fn no_parameters() -> Plan {

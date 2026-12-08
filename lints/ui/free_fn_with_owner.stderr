@@ -1,5 +1,5 @@
 warning: `by_value` takes `Account` first but isn't its method
-  --> $DIR/free_fn_with_owner.rs:17:4
+  --> $DIR/free_fn_with_owner.rs:18:4
    |
 LL | fn by_value(account: Account) -> u64 {
    |    ^^^^^^^^
@@ -9,7 +9,7 @@ LL | fn by_value(account: Account) -> u64 {
    = note: `#[warn(free_fn_with_owner)]` on by default
 
 warning: `by_ref` takes `Account` first but isn't its method
-  --> $DIR/free_fn_with_owner.rs:21:4
+  --> $DIR/free_fn_with_owner.rs:22:4
    |
 LL | fn by_ref(account: &Account, extra: u64) -> u64 {
    |    ^^^^^^
@@ -18,7 +18,7 @@ LL | fn by_ref(account: &Account, extra: u64) -> u64 {
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(free_fn_with_owner, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: `by_mut` takes `Account` first but isn't its method
-  --> $DIR/free_fn_with_owner.rs:25:4
+  --> $DIR/free_fn_with_owner.rs:26:4
    |
 LL | fn by_mut(account: &mut Account) {
    |    ^^^^^^
@@ -27,7 +27,7 @@ LL | fn by_mut(account: &mut Account) {
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(free_fn_with_owner, reason = "..."))]`, or change the lint in sourceorigin-standard
 
 warning: `boxed` takes `Plan` first but isn't its method
-  --> $DIR/free_fn_with_owner.rs:29:4
+  --> $DIR/free_fn_with_owner.rs:30:4
    |
 LL | fn boxed(plan: Box<Plan>) -> bool {
    |    ^^^^^
