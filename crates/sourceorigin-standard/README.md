@@ -303,8 +303,10 @@ check: a deviation in `standard.toml`, or a change to the check here.
   changes only other files keeps it, and one that changes such a file, such
   as `budget.toml` or a file holding an approved `#[expect]`, needs it added
   again, a rebase onto a `main` that changed one of them included. A file
-  holds exceptions when the pull request's diff of it shows part of one, in
-  a changed line or the lines shown around it. The head
+  holds exceptions when a line of the pull request's diff of it, changed or
+  one of the three shown around a change, starts an exception attribute or
+  gives its `reason`, holds a marker, or allows a lint or opens a lints
+  table in a manifest. The head
   repository's activity log for the pull request's branch dates each push,
   and its newest entry must have moved the branch to its head commit. With
   no such entry,
