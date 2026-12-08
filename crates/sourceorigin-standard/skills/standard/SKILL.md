@@ -62,7 +62,7 @@ A Dylint lint reports like a Clippy lint, with its fix in its message.
 Never work around a rule. A workaround passes the check and breaks what the
 rule is for:
 
-- splitting a function or a doc comment only to stay under a cap;
+- splitting a doc comment or an inline test module only to stay under a cap;
 - moving prose into a string literal, or a comment's words into a long
   name. A rename or reshape that makes the behaviour obvious without the
   comment is the fix, not a workaround;
@@ -132,11 +132,11 @@ files keeps it, and one that changes `budget.toml` or a file holding an
 approved `#[expect]` needs it added again, a rebase onto a `main` that
 changed one of them included.
 
-**Never add the `approved-exception` label yourself**, nor ask another agent
-to. You act with the owner's GitHub token, so the check can't tell your
-label from theirs: adding it forges their approval. Ask the user instead:
-name each exception the job's summary lists, and why it is needed, and leave
-the label to them.
+**Add the `approved-exception` label only with the user's permission**, and
+never ask another agent to. You act with the owner's GitHub token, so the
+check can't tell your label from theirs: adding it without permission forges
+their approval. Ask the user for permission: name each exception the job's
+summary lists, and why it is needed. Add the label only once they grant it.
 
 ## The synced skills
 

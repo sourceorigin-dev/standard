@@ -93,7 +93,7 @@ readme:
     @cargo xtask readme
 
 # Packages the crate and builds it from its package, as crates.io would, without
-# uploading anything. The owner publishes.
+# uploading anything. Publishing needs the owner's permission.
 package:
     @cargo publish --locked --dry-run --allow-dirty --package sourceorigin-standard
 

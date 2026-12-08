@@ -24,8 +24,8 @@ propose. Fix what you can without changing behaviour; report the rest.
    still rely on it, and could a type or a test hold it instead? Is each
    `// EXTERNAL:` comment still true at the version `Cargo.lock` pins, and
    could a wrapper type hold it instead?
-7. **Workarounds.** Which code is contorted only to pass a rule: a function
-   split only to stay under a cap, text hidden in a string literal, a
+7. **Workarounds.** Which code is contorted only to pass a rule: a doc
+   comment split only to stay under a cap, text hidden in a string literal, a
    comment's words packed into a long name, a `let _ =` or a rename only to
    silence a lint? Undo it, and report the rule as friction: it needs a
    deviation, a change, or a better fix. A rename or reshape that makes the

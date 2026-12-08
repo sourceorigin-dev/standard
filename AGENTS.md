@@ -41,11 +41,12 @@ Terms that are easy to mix up:
 Other agents work in parallel worktrees on this machine, and the developer
 uses it too. Before anything destructive, ask what else it touches.
 
-- **Never publish to crates.io** (`cargo publish` without `--dry-run`). A
-  version can't be deleted, only yanked, and three repositories depend on
-  it: the owner publishes. `just package` is the dry run.
-- **Never change piqueld, sourceorigin or DirkEngine from here**, even to try
-  the crate out: they move to a new version in their own pull requests.
+- **Publish to crates.io only with the owner's permission** (`cargo publish`
+  without `--dry-run`): ask for it, and never publish otherwise. A version
+  can't be deleted, only yanked, and four repositories depend on it. `just
+  package` is the dry run.
+- **Never change piqueld, sourceorigin, origin or DirkEngine from here**, even
+  to try the crate out: they move to a new version in their own pull requests.
 - **Processes:** stop only a process you started, by the PID you captured.
   Never kill by name or pattern (`pkill -f`, `killall`): your own agent
   process has the worktree's path in its arguments, and other worktrees run

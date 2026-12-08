@@ -17,7 +17,9 @@ description: >
 
 You orchestrate a cleanup of the whole repository in two parts: an audit,
 then a cleanup pass. Run both unless the owner asks for one. Delegates write
-the code. You split the work, brief them, route reviews and report.
+the code, because each area, theme and fix is a separate piece in its own
+worktree, and your context has to hold the ledger and every review for the
+whole pass. You split the work, brief them, route reviews and report.
 
 The repository's own facts come from its files: `AGENTS.md` names the issue
 tracker, the surfaces, the hazards, the files nobody edits and how to
@@ -199,8 +201,9 @@ and the delegates run those jobs' commands themselves (the agent brief says
 so). When a PR's review is clean, it is rebased and its two required checks,
 `ci` and `standard / pr-checks`, pass, update its `[!NOTE]` line to name who
 reviewed it and list it in the report as ready. A PR that adds an exception
-waits for the owner's `approved-exception` label: ask for it, and never add
-it yourself or have a delegate add it. The owner merges.
+waits for the `approved-exception` label: ask the owner for permission to
+add it, add it only once they grant it, and never have a delegate add it.
+The owner merges.
 
 When the owner asks you to mark PRs ready, mark a few at a time, and the
 next once their slow jobs have started: the slow jobs share a small pool of
