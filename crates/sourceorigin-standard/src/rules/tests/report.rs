@@ -19,7 +19,7 @@ fn the_report_holds_violations_deviations_and_exceptions() {
         .write(
             "crates/core/src/lib.rs",
             "#[expect(dead_code, clippy::panic, reason = \"r\")]\nfn f() {\n    \
-             // INVARIANT: one.\n    let a = 0;\n}\n#[expect(dead_code, reason = \"r\")]\nfn g() {}\n",
+             // INVARIANT: one.\n    let a = 0;\n}\n#[expect(dead_code, reason = \"s\")]\nfn g() {}\n",
         )
         .write(
             "budget.toml",
@@ -43,7 +43,16 @@ fn the_report_holds_violations_deviations_and_exceptions() {
     assert_eq!(report.rules["budget"].violations, []);
     assert_eq!(
         report.expects,
-        BTreeMap::from([("clippy::panic".to_owned(), 1), ("dead_code".to_owned(), 2)])
+        BTreeMap::from([
+            (
+                "clippy::panic".to_owned(),
+                BTreeMap::from([("r".to_owned(), 1)])
+            ),
+            (
+                "dead_code".to_owned(),
+                BTreeMap::from([("r".to_owned(), 1), ("s".to_owned(), 1)])
+            ),
+        ])
     );
     assert_eq!(report.invariants, 1);
     assert_eq!(report.workspace_allows, ["clippy::module_name_repetitions"]);

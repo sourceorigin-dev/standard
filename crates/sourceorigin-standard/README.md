@@ -212,7 +212,7 @@ piqueld = 1
   on one file stop it before it changes anything.
 - `cargo xtask standard report` prints [`rules::report`] as JSON: each
   rule's violations and deviation, deviated or not, with the repository's
-  `#[expect]` attributes by lint, its `// INVARIANT:` and `// EXTERNAL:`
+  `#[expect]` attributes by lint and reason, its `// INVARIANT:` and `// EXTERNAL:`
   lines and the lints
   `[workspace.lints]` allows, but those the standard turns off. The
   monthly cleanup pass aggregates them across repositories to find the rules

@@ -150,11 +150,7 @@ impl LintAttributes {
                         && group.delimiter() == proc_macro2::Delimiter::Bracket
                         && let Ok(meta) = syn::parse2::<Meta>(group.stream())
                     {
-                        self.0.extend(
-                            LintAttribute::levels_and_lints(&meta)
-                                .into_iter()
-                                .map(|(level, lints)| LintAttribute { level, lints, line }),
-                        );
+                        self.0.extend(LintAttribute::from_meta(&meta, line));
                     }
                 }
                 proc_macro2::TokenTree::Group(group) => self.tokens(group.stream()),
@@ -176,22 +172,20 @@ pub(super) struct LintAttribute {
     pub(super) lints: Vec<String>,
     /// Its line, from 1.
     pub(super) line: usize,
+    /// Its `reason`, with each run of whitespace one space.
+    pub(super) reason: Option<String>,
 }
 
 impl LintAttribute {
     /// The lint attributes `attribute` is: none, one, or each of those a
     /// `cfg_attr` holds.
     pub(super) fn parse(attribute: &Attribute) -> Vec<Self> {
-        let line = attribute.span().start().line;
-        Self::levels_and_lints(&attribute.meta)
-            .into_iter()
-            .map(|(level, lints)| Self { level, lints, line })
-            .collect()
+        Self::from_meta(&attribute.meta, attribute.span().start().line)
     }
 
-    /// The level and lints of each lint attribute `meta` holds, looking
-    /// through `cfg_attr`.
-    fn levels_and_lints(meta: &Meta) -> Vec<(Level, Vec<String>)> {
+    /// Each lint attribute `meta`, on `line`, holds, looking through
+    /// `cfg_attr`.
+    fn from_meta(meta: &Meta, line: usize) -> Vec<Self> {
         let Meta::List(list) = meta else {
             return Vec::new();
         };
@@ -209,7 +203,7 @@ impl LintAttribute {
                 return arguments
                     .iter()
                     .skip(1)
-                    .flat_map(Self::levels_and_lints)
+                    .flat_map(|meta| Self::from_meta(meta, line))
                     .collect();
             }
             _ => return Vec::new(),
@@ -227,7 +221,27 @@ impl LintAttribute {
                 Meta::List(_) | Meta::NameValue(_) => None,
             })
             .collect();
-        vec![(level, lints)]
+        let reason = arguments.iter().find_map(|meta| match meta {
+            Meta::NameValue(pair) if pair.path.is_ident("reason") => match &pair.value {
+                syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(text),
+                    ..
+                }) => Some(
+                    text.value()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                _ => None,
+            },
+            Meta::Path(_) | Meta::List(_) | Meta::NameValue(_) => None,
+        });
+        vec![Self {
+            level,
+            lints,
+            line,
+            reason,
+        }]
     }
 
     /// Whether it expects `lint`.
