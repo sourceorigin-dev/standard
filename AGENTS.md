@@ -15,7 +15,7 @@ in this crate, a CI check on the pull request, a cleanup-pass skill.
 - `tools/xtask`: this repository's own `cargo xtask`, which uses the crate
   as the other repositories do.
 - `.github/workflows/pr-checks.yml`: the reusable workflow that checks a
-  pull request itself (its title, description, commits and the exceptions
+  pull request itself (its title, description and the exceptions
   it adds), which each repository calls and this one dogfoods from
   `pr.yml`. Its logic is in `.github/pr-checks`, Node scripts without
   dependencies, tested by `just test-pr-checks`.
