@@ -128,8 +128,11 @@ entries from their `paths` or `crates`, rewords a reason, or moves a
 `enforce-lint-exceptions` on, passes without approval; a change to
 `approvers`, `issue-prefix` or `frozen-files` never does. It passes once
 one of the `approvers` in `[pr-checks]` adds the `approved-exception`
-label after the latest push; a later push, a force-push included, needs
-it added again.
+label, which stands until a file the check flags, or one whose exceptions
+the pull request changes, changes again: a push that changes only other
+files keeps it, and one that changes `budget.toml` or a file holding an
+approved `#[expect]` needs it added again, a rebase onto a `main` that
+changed one of them included.
 
 **Never add the `approved-exception` label yourself**, nor ask another agent
 to. You act with the owner's GitHub token, so the check can't tell your

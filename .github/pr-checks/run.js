@@ -9,8 +9,9 @@ const { Settings } = require('./settings.js');
  */
 class Runner {
   /** Every check, each a job of pr-checks.yml's matrix: an object with a
-   * `name`, `findings(pr, settings)` and, optionally, `waiver(pr, settings)`,
-   * the reason findings shouldn't fail the job, or nothing. */
+   * `name`, `findings(pr, settings)` and, optionally, `waiver(pr, settings,
+   * findings)`, the reason those findings shouldn't fail the job, or
+   * nothing. */
   static CHECKS = [
     require('./pr-title.js'),
     require('./pr-body.js'),
@@ -32,9 +33,10 @@ class Runner {
     const settings = await Settings.load(pr, Runner.CHECKS.map(({ name }) => name));
     const findings = await check.findings(pr, settings);
     const deviation = settings.deviations.get(check.name);
-    const waiver = deviation
-      ? `the repository deviates from it: ${deviation}`
-      : await check.waiver?.(pr, settings);
+    let waiver;
+    if (findings.length) {
+      waiver = deviation ? `the repository deviates from it: ${deviation}` : await check.waiver?.(pr, settings, findings);
+    }
 
     const lines = findings.map((finding) => Runner.format(check.name, finding));
     findings.forEach(({ path, line }, index) => {

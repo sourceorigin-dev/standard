@@ -32,7 +32,8 @@ const VISUAL = 'visual';
  * should fail without the fix, carries the `visual` label and shows the
  * fix in images in its description, or changes only files no test reaches.
  * A fix whose honest test would need fault injection or a loaded machine
- * stands with the approval lint exceptions take.
+ * stands with the `approved-exception` label, added by an approver after
+ * the latest push.
  */
 const fixHasTest = {
   name: 'fix-has-test',

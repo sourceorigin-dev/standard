@@ -184,13 +184,15 @@ test('each finding says who may approve it', async () => {
     await Fake.pr({}, { changed: [file('deny.toml')] }),
     Fake.settings('approvers = ["PiquelChips"]'),
   );
-  assert.match(finding.message, /needs the `approved-exception` label, added after the latest push by an approver .*: PiquelChips\)/);
+  assert.match(finding.message, /needs the `approved-exception` label, added by an approver .*: PiquelChips\), which stands until a file this check flags, or one whose exceptions this pull request changes, changes again/);
 });
 
 const pushed = [Fake.push('2026-11-23T10:00:00Z')];
+/** A flagged file that differs at every commit the tests push. */
+const DIFFERENT = { a: { 'deny.toml': 'a' }, head: { 'deny.toml': 'head' } };
 const labeled = (login, created_at) => ({ event: 'labeled', label: { name: 'approved-exception' }, actor: { login }, created_at });
-const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, settings = 'approvers = ["PiquelChips"]' } = {}) =>
-  lintExceptions.waiver(await Fake.pr({ labels }, { events, activity }), Fake.settings(settings));
+const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, files = DIFFERENT, changed = [], flagged = ['deny.toml'], settings = 'approvers = ["PiquelChips"]' } = {}) =>
+  lintExceptions.waiver(await Fake.pr({ labels }, { events, activity, files, changed }), Fake.settings(settings), flagged.map((path) => ({ path })));
 const approved = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
 
 test("an approver's label after the latest push allows the exceptions, in any case", async () => {
@@ -200,13 +202,13 @@ test("an approver's label after the latest push allows the exceptions, in any ca
   );
 });
 
-test("someone else's label, one before the latest push, or none does not", async () => {
+test("someone else's label, one before a push that changes a flagged file, or none does not", async () => {
   for (const options of [
     { events: [labeled('an-agent', '2026-11-23T10:01:00Z')] },
     { events: [labeled('PiquelChips', '2026-11-23T09:59:00Z')] },
     { events: [labeled('PiquelChips', '2026-11-23T09:00:00Z'), labeled('an-agent', '2026-11-23T10:01:00Z')] },
     { events: approved, labels: [] },
-    { events: approved, activity: [...pushed, Fake.push('2026-11-23T10:02:00Z', { activity_type: 'force_push' })] },
+    { events: approved, activity: [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z', { activity_type: 'force_push' })] },
   ]) {
     assert.equal(await waiver(options), undefined, JSON.stringify(options));
   }
@@ -221,7 +223,7 @@ test('only an entry moving the head branch of the head repository to the head co
   assert.equal(await waiver({ events: approved, activity: 403 }), undefined);
 });
 
-test('a commit pushed again after the label needs the label again (#69)', async () => {
+test('a label added while an earlier commit was the head approves only what it reads (#69)', async () => {
   // C pushed at 10:00, a force-push back to A at 10:01, the label at 10:02,
   // then a fast-forward to C again at 10:03, which no workflow need run on,
   // as while the pull request conflicts.
@@ -241,6 +243,42 @@ test("a log that doesn't hold the latest push yet approves nothing", async () =>
     Fake.push('2026-11-23T10:01:00Z', { activity_type: 'force_push', after: 'a' }),
   ];
   assert.equal(await waiver({ events: [labeled('PiquelChips', '2026-11-23T10:02:00Z')], activity }), undefined);
+});
+
+test('the approval stands across pushes while every file the check flags reads the same', async () => {
+  const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
+  const budget = (expect) => ({ 'budget.toml': `[expect]\na = ${expect}\n`, 'deny.toml': '' });
+  const options = { events: approved, activity, flagged: ['budget.toml', 'deny.toml'] };
+  assert.equal(
+    await waiver({ ...options, files: { a: budget(2), head: budget(2) } }),
+    'PiquelChips added the `approved-exception` label at a, and no push since changed budget.toml, deny.toml',
+  );
+  assert.equal(await waiver({ ...options, files: { a: budget(2), head: budget(3) } }), undefined);
+  assert.equal(await waiver({ ...options, files: { a: { 'budget.toml': '' }, head: budget(2) } }), undefined);
+});
+
+test("a deleted branch or a commit the repository can't read approves no deleted file", async () => {
+  const label = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
+  const head = { head: { 'budget.toml': '' } };
+  for (const activity of [
+    [Fake.push('2026-11-23T10:00:00Z', { activity_type: 'branch_deletion', after: '0'.repeat(40) }), Fake.push('2026-11-23T10:02:00Z')],
+    [Fake.push('2026-11-23T10:00:00Z', { after: 'gone' }), Fake.push('2026-11-23T10:02:00Z')],
+  ]) {
+    assert.equal(await waiver({ events: label, activity, files: head }), undefined, JSON.stringify(activity));
+  }
+});
+
+test('a push that swaps an approved exception for another at the same count needs the label again', async () => {
+  const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
+  const changed = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1 +1,2 @@\n+#[expect(unsafe_code, reason = "x")]\n fn f() {}' }];
+  const at = (expect) => ({ 'budget.toml': '[expect]\na = 1\n', 'src/lib.rs': `#[expect(${expect})]\nfn f() {}` });
+  const options = { events: approved, activity, changed, flagged: ['budget.toml'] };
+  assert.equal(await waiver({ ...options, files: { a: at('clippy::unwrap_used'), head: at('unsafe_code') } }), undefined);
+  assert.match(await waiver({ ...options, files: { a: at('unsafe_code'), head: at('unsafe_code') } }), /changed budget.toml, src\/lib.rs$/);
+  const inside = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1,4 +1,5 @@\n #[expect(\n+    unsafe_code,\n     clippy::panic,\n     reason = "x"\n )]' }];
+  assert.equal(await waiver({ ...options, changed: inside, files: { a: at('unsafe_code'), head: at('dead_code') } }), undefined);
+  const trailing = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1 +1 @@\n-let x = v[0];\n+let x = v[0]; // INVARIANT: v is never empty' }];
+  assert.equal(await waiver({ ...options, changed: trailing, files: { a: at('unsafe_code'), head: at('dead_code') } }), undefined);
 });
 
 test('report-only mode allows the exceptions', async () => {

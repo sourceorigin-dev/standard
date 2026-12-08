@@ -24,6 +24,15 @@ const SCOPES = ['paths', 'crates'];
 /** What a pull request does to a file, by its status in `pulls.listFiles`. */
 const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
 
+/** A line of a diff, changed or shown around a change, that holds part of
+ * an exception the budgets count: an `expect` or `allow` attribute anywhere
+ * in it, bare or in a `cfg_attr`, its `reason`, a marker comment, a
+ * manifest's lints table, or a lint a manifest allows. A `.expect(` call
+ * isn't one. Reading the lines around a change too catches a lint changed
+ * inside a multi-line attribute, within three lines of its start or its
+ * `reason`. */
+const EXCEPTION = /^[ +-].*(?:(?<!\.)\b(?:expect|allow)\s*\(|\breason\s*=|(?:INVARIANT|wall-clock|EXTERNAL):|["']allow["']|\[(?:workspace\.)?lints\b)/m;
+
 /**
  * C11: a pull request that loosens a rule is always seen, and needs
  * approval: any change to a rule file, under its name or its old one, but
@@ -31,8 +40,10 @@ const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
  * that rises or appears. As every budget equals
  * its count, each new `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
  * `// EXTERNAL:` or lint a manifest allows shows as one. The approval is the `approved-exception` label,
- * added by an approver after the latest push; report-only mode lists
- * without failing.
+ * added by an approver, which stands until a later push changes a file the
+ * check flags or one whose exceptions the pull request changes, so an
+ * approved exception can't be swapped for another at the same count;
+ * report-only mode lists without failing.
  */
 const lintExceptions = {
   name: 'lint-exceptions',
@@ -55,15 +66,25 @@ const lintExceptions = {
     return findings.map((finding) => ({
       ...finding,
       message:
-        `${finding.message} A loosened rule needs the \`${APPROVED}\` label, added after the ` +
-        `latest push by an approver (\`approvers\` under \`[pr-checks]\` in ${PATH}: ${approvers}): ` +
-        `ask one, and say in the exception's reason why the rule is wrong here.`,
+        `${finding.message} A loosened rule needs the \`${APPROVED}\` label, added by an approver ` +
+        `(\`approvers\` under \`[pr-checks]\` in ${PATH}: ${approvers}), which stands until a file this ` +
+        `check flags, or one whose exceptions this pull request changes, changes again: ask one, and say in the exception's reason why the rule is wrong here.`,
     }));
   },
 
-  async waiver(pr, settings) {
+  async waiver(pr, settings, findings) {
     if (!settings.enforceLintExceptions) return 'the repository runs this check in report-only mode';
-    return pr.approval(settings.approvers);
+    return pr.approval(settings.approvers, [...findings.map(({ path }) => path), ...(await lintExceptions.holders(pr))]);
+  },
+
+  /** The Rust files and manifests whose exceptions the pull request adds,
+   * removes or may change: those whose diff holds part of one, in a changed
+   * line or one shown around a change, or that GitHub leaves the diff of
+   * out. */
+  async holders(pr) {
+    return (await pr.files())
+      .filter(({ path, patch }) => /(?:\.rs|(?:^|\/)Cargo\.toml)$/.test(path) && (patch === undefined || EXCEPTION.test(patch)))
+      .map(({ path }) => path);
   },
 
   /** The rule file `path` is, as `RULE_FILES` names it, or `undefined`. */

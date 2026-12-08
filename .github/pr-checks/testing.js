@@ -31,12 +31,12 @@ class Fake {
 
   /** A `github` and `context` for pull request number 1, from base commit
    * `base` to head commit `head`, with the fields of `pr` over a passing
-   * default, `files[sha][path]` the text of each file, `changed` the
-   * files it changes, as `{ filename, status, patch }`, `events` its
-   * issue events, as `{ event, label: { name }, actor: { login },
-   * created_at }`, and `activity` the head repository's activity log, as
-   * `Fake.push` makes its entries, which it lists newest first, or an HTTP
-   * status its listing fails with. */
+   * default, `files[sha][path]` the text of each file, each `sha` there a
+   * commit that exists, `changed` the files it changes, as `{ filename,
+   * status, patch }`, `events` its issue events, as `{ event, label: { name
+   * }, actor: { login }, created_at }`, and `activity` the head repository's
+   * activity log, as `Fake.push` makes its entries, which it lists newest
+   * first, or an HTTP status its listing fails with. */
   static github(pr = {}, { files = {}, changed = [], events = [], activity = [] } = {}) {
     const data = {
       number: 1,
@@ -62,6 +62,10 @@ class Fake {
           issues: { listEvents: async () => ({ data: events }) },
           repos: {
             getContent,
+            getCommit: async ({ ref }) => {
+              if (!files[ref]) throw Object.assign(new Error('No commit found'), { status: 404 });
+              return { data: { sha: ref } };
+            },
             listActivities: async ({ owner, repo, ref, per_page }) => {
               if (typeof activity === 'number') throw Object.assign(new Error('Forbidden'), { status: activity });
               const entries = activity

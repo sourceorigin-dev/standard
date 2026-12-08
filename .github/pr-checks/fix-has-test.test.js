@@ -73,11 +73,13 @@ test('a fix changing only lockfiles, manifests or skills passes, one also changi
   }
 });
 
-test('a fix without a test stands with the approval lint exceptions take', async () => {
+test('a fix without a test stands with the label, added after the latest push', async () => {
   const settings = Fake.settings('approvers = ["owner"]');
   const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
   const activity = [Fake.push('2026-11-23T10:00:00Z')];
   const labels = [{ name: 'approved-exception' }];
   assert.match(await fixHasTest.waiver(await Fake.pr({ labels }, { events, activity }), settings), /^Owner added the/);
+  const later = [...activity, Fake.push('2026-11-23T10:02:00Z')];
+  assert.equal(await fixHasTest.waiver(await Fake.pr({ labels }, { events, activity: later }), settings), undefined);
   assert.equal(await fixHasTest.waiver(await Fake.pr(), settings), undefined);
 });

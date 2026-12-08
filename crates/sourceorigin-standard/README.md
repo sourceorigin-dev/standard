@@ -277,8 +277,9 @@ check: a deviation in `standard.toml`, or a change to the check here.
   agent skills (`.agents/skills/<name>/`, `.claude/skills/<name>/`
   or `crates/<crate>/skills/<name>/`), whose scripts have no test suite. A fix
   whose honest test would need fault injection or a loaded machine shows
-  its reproduction under `## Testing` and needs the same approval as a lint
-  exception.
+  its reproduction under `## Testing` and needs the `approved-exception`
+  label, added by one of the `approvers` after the latest push: any later
+  push needs it added again.
 - `new-dependency`: a pull request that adds an entry to
   `[workspace.dependencies]`, or an exception to `deny.toml` (an ignored
   advisory, an allowed license, a skipped duplicate, an allowed source),
@@ -295,19 +296,28 @@ check: a deviation in `standard.toml`, or a change to the check here.
   always needs approval. As each budget equals its count, every new
   `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
   `// EXTERNAL:` or lint a manifest sets to `allow` shows as one. Approval is the
-  `approved-exception` label, added by one of the `approvers` after the
-  latest push: the newest entry of the head repository's activity log for
-  the pull request's branch, which must have moved it to its head commit. Any later push, a force-push
-  or a fast-forward back to an earlier commit included, needs it added
-  again. With no such entry, as for a fork the job's token can't read, there
-  is no approval. The job's
+  `approved-exception` label, added by one of the `approvers`. It stands
+  while every file the check flags, and every Rust file or manifest whose
+  exceptions the pull request changes, reads the same at the head commit as
+  at the commit that was the head when the label was added: a push that
+  changes only other files keeps it, and one that changes such a file, such
+  as `budget.toml` or a file holding an approved `#[expect]`, needs it added
+  again, a rebase onto a `main` that changed one of them included. A file
+  holds exceptions when a line of the pull request's diff of it, changed or
+  one of the three shown around a change, starts an exception attribute or
+  gives its `reason`, holds a marker, or allows a lint or opens a lints
+  table in a manifest. The head
+  repository's activity log for the pull request's branch dates each push,
+  and its newest entry must have moved the branch to its head commit. With
+  no such entry,
+  as for a fork the job's token can't read, there is no approval. The job's
   summary lists every exception, approved or not.
 - `frozen-files`: a file matching a glob of `frozen-files` that exists on
   the base branch, such as an applied migration, is not modified, renamed
   or deleted, and a new one starts with a comment saying what it changes. A
   deliberate change to an existing one needs the same approval as a lint
-  exception. Only a pull request can check this: on `main` there is
-  nothing to compare with.
+  exception, which stands while the files it flags don't change. Only a
+  pull request can check this: on `main` there is nothing to compare with.
 
 A repository calls it from `.github/workflows/pr.yml`, pinned to a commit of
 this repository's `main`, with the crate's version in the comment. It runs

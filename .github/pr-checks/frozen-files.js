@@ -33,8 +33,8 @@ const frozenFiles = {
           message:
             `this ${CHANGES[status]} a frozen file (\`${glob}\` under \`[pr-checks] frozen-files\`), ` +
             `which never changes once on the base branch: put the change in a new file instead, such ` +
-            `as a new migration. A deliberate change needs the \`${APPROVED}\` label, added after ` +
-            `the latest push by an approver.`,
+            `as a new migration. A deliberate change needs the \`${APPROVED}\` label, added by an ` +
+            `approver, which stands until a file this check flags changes.`,
         });
       }
       const created = status === 'added' || status === 'copied' || (status === 'renamed' && !glob);
@@ -55,8 +55,12 @@ const frozenFiles = {
     return findings;
   },
 
-  async waiver(pr, settings) {
-    return pr.approval(settings.approvers);
+  /** The approval, which covers each flagged file and the new path of one
+   * the pull request renames. */
+  async waiver(pr, settings, findings) {
+    const flagged = new Set(findings.map(({ path }) => path));
+    const renamed = (await pr.files()).filter(({ previous }) => flagged.has(previous)).map(({ path }) => path);
+    return pr.approval(settings.approvers, [...flagged, ...renamed]);
   },
 
   /** A glob as a regular expression, as picomatch reads it with dotfiles:
