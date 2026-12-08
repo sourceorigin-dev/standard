@@ -1,5 +1,5 @@
 //! `workspace-lints`: every crate inherits the workspace's lints, which all
-//! warn, but the Clippy lints the standard replaces, which are `allow`.
+//! warn, but the Clippy lints the standard turns off, which are `allow`.
 
 use super::fix::{Checked, Fix};
 use super::level::Level;
@@ -25,37 +25,39 @@ const REQUIRED: [(&str, &str); 13] = [
     ("clippy", "undocumented_unsafe_blocks"),
 ];
 
-/// A Clippy lint the standard replaces with a check of its own, which the
-/// workspace sets to `allow`.
-struct Replaced {
+/// A Clippy lint the standard turns off, which the workspace sets to
+/// `allow`: one it replaces with a check of its own, or one whose rule it
+/// doesn't hold.
+pub(super) struct TurnedOff {
     /// Its name in `[workspace.lints.clippy]`.
     lint: &'static str,
-    /// Whether the check is a Dylint lint, which only a workspace whose
-    /// `[workspace.metadata.dylint]` loads the lints runs: one that doesn't
-    /// keeps Clippy's.
+    /// Whether the check that replaces it is a Dylint lint, which only a
+    /// workspace whose `[workspace.metadata.dylint]` loads the lints runs:
+    /// one that doesn't keeps Clippy's.
     dylint: bool,
-    /// The check, as a violation names it.
-    by: &'static str,
+    /// Why, as a violation says it after "the standard", such as "replaces
+    /// it with the rule `parent-mod-rs`".
+    why: &'static str,
 }
 
-/// The Clippy lints the standard replaces.
-const REPLACED: [Replaced; 3] = [
-    Replaced {
+/// The Clippy lints the standard turns off.
+const TURNED_OFF: [TurnedOff; 3] = [
+    TurnedOff {
         lint: "too_many_lines",
-        dylint: true,
-        by: "the Dylint lint `too_many_lines`, which spares test code and a body that is only a \
-             `match`",
+        dylint: false,
+        why: "sets no cap on a function's length",
     },
-    Replaced {
+    TurnedOff {
         lint: "map_err_ignore",
         dylint: true,
-        by: "the Dylint lint `map_err_ignore`, which spares an error that carries nothing, such \
-             as tokio's `Elapsed`",
+        why: "replaces it with the Dylint lint `map_err_ignore`, which spares an error that \
+              carries nothing, such as tokio's `Elapsed`",
     },
-    Replaced {
+    TurnedOff {
         lint: "self_named_module_files",
         dylint: false,
-        by: "the rule `parent-mod-rs`, which passes a `foo.rs` whose only child modules are tests",
+        why: "replaces it with the rule `parent-mod-rs`, which passes a `foo.rs` whose only child \
+              modules are tests",
     },
 ];
 
@@ -72,8 +74,8 @@ pub(super) struct LintLevel {
     pub(super) level: Level,
     /// Its line in the root manifest, from 1.
     line: usize,
-    /// What replaces it, when the standard replaces it in this workspace.
-    replacement: Option<&'static str>,
+    /// The entry of `TURNED_OFF` that turns it off in this workspace, if any.
+    turned_off: Option<&'static TurnedOff>,
 }
 
 impl LintLevel {
@@ -85,7 +87,7 @@ impl LintLevel {
             .iter()
             .flat_map(|(tool, lints)| {
                 lints.iter().map(move |(name, setting)| Self {
-                    replacement: Self::replacement(
+                    turned_off: Self::turned_off(
                         tool,
                         name.get_ref(),
                         root.value.workspace.loads_dylint(),
@@ -115,29 +117,27 @@ impl LintLevel {
         REQUIRED.contains(&(self.tool.as_str(), self.name.as_str()))
     }
 
-    /// What replaces the lint `name` of `tool`'s table, such as `clippy`'s
-    /// `too_many_lines`, when the standard replaces it in a workspace that
-    /// loads the Dylint lints when `dylint`.
-    pub(super) fn replacement(tool: &str, name: &str, dylint: bool) -> Option<&'static str> {
-        REPLACED
+    /// The entry of `TURNED_OFF` for the lint `name` of `tool`'s table, such
+    /// as `clippy`'s `too_many_lines`, in a workspace that loads the Dylint
+    /// lints if `dylint` is true, or `None` if the standard doesn't turn it
+    /// off there.
+    pub(super) fn turned_off(tool: &str, name: &str, dylint: bool) -> Option<&'static TurnedOff> {
+        TURNED_OFF
             .iter()
-            .find(|replaced| {
-                tool == "clippy" && name == replaced.lint && (dylint || !replaced.dylint)
-            })
-            .map(|replaced| replaced.by)
+            .find(|off| tool == "clippy" && name == off.lint && (dylint || !off.dylint))
     }
 
     /// Whether the workspace allows it as an exception: it is `allow`, and
-    /// not a lint the standard replaces.
+    /// not a lint the standard turns off.
     pub(super) fn allowed(&self) -> bool {
-        self.level == Level::Allow && self.replacement.is_none()
+        self.level == Level::Allow && self.turned_off.is_none()
     }
 
     /// The level the standard sets it to, if it sets one: `warn` for a
-    /// lint it requires, `allow` for one it replaces, and for any other,
+    /// lint it requires, `allow` for one it turns off, and for any other,
     /// `warn` in place of `deny` or `forbid`.
     fn fixed(&self) -> Option<Level> {
-        match (self.replacement, self.level) {
+        match (self.turned_off, self.level) {
             (Some(_), Level::Allow) => None,
             (Some(_), _) => Some(Level::Allow),
             (None, Level::Deny | Level::Forbid) => Some(Level::Warn),
@@ -150,11 +150,11 @@ impl Repository {
     /// Each crate whose manifest lacks `[lints] workspace = true`, which
     /// Cargo allows only without lint tables of the crate's own; each lint
     /// the standard requires that the workspace doesn't set to `warn`; each
-    /// Clippy lint it replaces that the workspace doesn't set to `allow`;
+    /// Clippy lint it turns off that the workspace doesn't set to `allow`;
     /// and each other workspace lint set to neither `warn` nor `allow`. It
     /// fixes a missing `[lints]`, a `deny` or `forbid` (to `warn`), a
-    /// replaced lint that isn't `allow`, and a missing required or replaced
-    /// lint, which it adds; it never turns an `allow` into `warn`.
+    /// turned-off lint that isn't `allow`, and a missing required or
+    /// turned-off lint, which it adds; it never turns an `allow` into `warn`.
     pub(super) fn workspace_lints(&self) -> Checked {
         let crates = self
             .manifests
@@ -183,12 +183,12 @@ impl Repository {
                 Some(_) => None,
             });
         let levels = self.lint_levels.iter().filter_map(|lint| {
-            let message = match (lint.replacement, lint.level) {
+            let message = match (lint.turned_off, lint.level) {
                 (Some(_), Level::Allow) | (None, Level::Warn) => return None,
-                (Some(replacement), level) => format!(
-                    "`{}` is `{level}`, but the standard replaces it with {replacement}: make \
-                     it `allow`",
-                    lint.lint()
+                (Some(off), level) => format!(
+                    "`{}` is `{level}`, but the standard {}: make it `allow`",
+                    lint.lint(),
+                    off.why
                 ),
                 (None, Level::Allow) if !lint.required() => return None,
                 (None, Level::Allow) => format!(
@@ -240,8 +240,8 @@ impl Repository {
         }
     }
 
-    /// Each lint the standard requires, or replaces in this workspace (see
-    /// `Replaced`), that `[workspace.lints]` doesn't set, fixed by adding it
+    /// Each lint the standard requires, or turns off in this workspace (see
+    /// `TurnedOff`), that `[workspace.lints]` doesn't set, fixed by adding it
     /// under its tool's table, at `warn` or `allow`.
     fn unset_lints(&self) -> Checked {
         let dylint = self
@@ -252,10 +252,10 @@ impl Repository {
             .into_iter()
             .map(|(tool, name)| (tool, name, Level::Warn))
             .chain(
-                REPLACED
+                TURNED_OFF
                     .iter()
-                    .filter(|replaced| dylint || !replaced.dylint)
-                    .map(|replaced| ("clippy", replaced.lint, Level::Allow)),
+                    .filter(|off| dylint || !off.dylint)
+                    .map(|off| ("clippy", off.lint, Level::Allow)),
             )
             .filter(|(tool, name, _)| {
                 !self
@@ -267,10 +267,10 @@ impl Repository {
         let missing = unset.iter().map(|&(tool, name, level)| Finding {
             path: ROOT.into(),
             line: 1,
-            message: match LintLevel::replacement(tool, name, dylint) {
-                Some(replacement) => format!(
-                    "the standard replaces `{tool}::{name}` with {replacement}: add \
-                     `{name} = \"{level}\"` to `[workspace.lints.{tool}]`"
+            message: match LintLevel::turned_off(tool, name, dylint) {
+                Some(TurnedOff { why, .. }) => format!(
+                    "`{tool}::{name}` is unset, but the standard {why}: add `{name} = \"{level}\"` \
+                     to `[workspace.lints.{tool}]`"
                 ),
                 None => format!(
                     "the standard requires `{name} = \"{level}\"` in `[workspace.lints.{tool}]`"

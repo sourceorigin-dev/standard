@@ -235,7 +235,7 @@ impl Metadata {
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
 /// `[workspace.lints]`, in any of TOML's forms, but, in the root manifest's
-/// `[workspace.lints]`, those the standard replaces in its workspace, which
+/// `[workspace.lints]`, those the standard turns off in its workspace, which
 /// `workspace-lints` requires at `allow` there.
 fn allows(manifest: &toml::Table, root: bool) -> usize {
     let workspace = manifest.get("workspace");
@@ -258,9 +258,9 @@ fn allows(manifest: &toml::Table, root: bool) -> usize {
     .flat_map(|(tools, exempt)| tools.iter().map(move |(tool, lints)| (tool, lints, exempt)))
     .filter_map(|(tool, lints, exempt)| Some((tool, lints.as_table()?, exempt)))
     .flat_map(|(tool, lints, exempt)| {
-        lints.iter().filter(move |(name, _)| {
-            !exempt || LintLevel::replacement(tool, name, dylint).is_none()
-        })
+        lints
+            .iter()
+            .filter(move |(name, _)| !exempt || LintLevel::turned_off(tool, name, dylint).is_none())
     })
     .filter(|(_, setting)| level(setting).as_deref() == Some("allow"))
     .count()

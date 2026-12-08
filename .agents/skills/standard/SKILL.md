@@ -21,12 +21,12 @@ three ways:
 - **Rules:** `just standard` runs them (`cargo xtask standard`), and so does
   CI, on every change.
 - **Dylint lints:** the rules that need types, in one library,
-  `standard_lints`. CI runs them, and a warning fails the build. Some
-  replace a Clippy lint that can't be configured to spare what they spare,
-  such as `too_many_lines`, which spares tests and a body that is only a
-  `match`, and `map_err_ignore`, which spares an error that carries nothing:
-  a workspace that loads them sets Clippy's to `allow`, and an exception
-  names the Dylint lint.
+  `standard_lints`. CI runs them, and a warning fails the build. One
+  replaces a Clippy lint that can't be configured to spare what it spares:
+  `map_err_ignore`, which spares an error that carries nothing. A workspace
+  that loads them sets Clippy's to `allow`, and an exception names the
+  Dylint lint. Nothing caps a function's length, so Clippy's
+  `too_many_lines` is `allow` too.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, a test with each fix, a Dependencies
   section for a new dependency, and approval for each exception it adds.
@@ -51,7 +51,7 @@ crates/core/src/lib.rs:12: [rust-comments] <what is wrong, and how to fix it>
 1. Run `cargo xtask standard --fix` first. It makes the fixes that need no
    judgement and prints each one: `[lints] workspace = true`, a workspace
    lint at `deny` or `forbid` lowered to `warn`, a Clippy lint the standard
-   replaces set to `allow`, a budget lowered to what a
+   turns off set to `allow`, a budget lowered to what a
    crate holds, a stale deviation removed, a synced skill rewritten. It never
    turns an `allow` into `warn`. Read its diff.
 2. Fix each remaining violation as its message says, in the code it names.

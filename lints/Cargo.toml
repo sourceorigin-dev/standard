@@ -41,14 +41,6 @@ path = "ui/boxed_dyn_error_in_api.rs"
 crate-type = ["lib"]
 
 [[example]]
-name = "too_many_lines"
-path = "ui/too_many_lines.rs"
-
-[[example]]
-name = "too_many_lines_tests"
-path = "ui/too_many_lines_tests.rs"
-
-[[example]]
 name = "map_err_ignore"
 path = "ui/map_err_ignore.rs"
 

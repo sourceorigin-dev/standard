@@ -14,7 +14,9 @@ code. Rust test code is whole files under tests/, tests.rs files, and modules
 and inline items behind a test-only cfg: #[cfg(test)], #[cfg(all(test, ...))]
 or #[cfg(any(test, feature = "test-util"))]. The counts of unwrap, expect and
 the like read only production code lines, so doc examples are left out;
-TODO, FIXME and XXX are counted in comments too. TypeScript and JavaScript
+TODO, FIXME and XXX are counted in comments too. A function's length is the
+code lines between its body's braces, as Clippy's too_many_lines counts them,
+and only production functions are listed. TypeScript and JavaScript
 test code is files under a test/ or tests/ directory and *.spec.ts or
 *.test.ts files. Areas are a workspace member (apps/x, crates/x, packages/x,
 tools/x, tests/x) or another top-level directory. Other languages are counted
@@ -191,6 +193,38 @@ def inline_test_lines(src, braces):
     return test
 
 
+FN = re.compile(r"\bfn\s+(\w+)")
+
+
+def unbracketed(text):
+    """`text` without its bracketed parts, nested ones included, such as an
+    array type's `; N`."""
+    while True:
+        text, n = re.subn(r"\[[^\[\]]*\]", "", text)
+        if not n:
+            return text
+
+
+def fn_lengths(src, code, braces):
+    """(line, name, length) of each function with a body: its first line,
+    from 0, and the code lines between its body's braces."""
+    offsets, found = [b[0] for b in braces], []
+    for m in FN.finditer(src):
+        line = src.count("\n", 0, m.start())
+        k = bisect.bisect_left(offsets, m.end())
+        if not code[line] or k == len(braces) or braces[k][1] == "}" \
+                or ";" in unbracketed(src[m.end():offsets[k]]):
+            continue
+        depth = 0
+        for off, ch in braces[k:]:
+            depth += 1 if ch == "{" else -1
+            if depth == 0:
+                break
+        first, last = src.count("\n", 0, offsets[k]), src.count("\n", 0, off)
+        found.append((line, m.group(1), sum(code[first + 1:last])))
+    return found
+
+
 def test_files(rs, sources):
     """Rust files that are test code as a whole."""
     tf = {p for p in rs if "/tests/" in "/" + p or p.endswith("/tests.rs")}
@@ -222,6 +256,7 @@ FACTS = {
 facts = defaultdict(int)
 tests = defaultdict(int)
 ignored = defaultdict(int)  # Rust tests that run only when asked, by reason
+long_fns = []  # Production Rust functions: (length, path, line from 1, name)
 records = []
 for p in files:
     kind = "generated" if p in GENERATED else "lockfile" if p in LOCKFILES else "handwritten"
@@ -253,6 +288,8 @@ for p in files:
             tests["rust integration" if "/tests/" in "/" + p and "/src/" not in p else "rust unit"] += n
             for reason in re.findall(r'#\[ignore(?: = "([^"]*)")?\]', src):
                 ignored[reason or "no reason"] += 1
+            if not os.path.isfile(p[:-3] + ".stderr"):  # Not a Dylint UI case.
+                long_fns += [(n, p, ln + 1, name) for ln, name, n in fn_lengths(src, code, braces) if ln not in tl]
     elif p in cloc:
         lang, b, c, k = cloc[p]
         rec.update(lang=lang, blank=b, comment=c, code=k)
@@ -439,6 +476,11 @@ if ignored:
     print("Ignored unless asked:", ", ".join(f"{v} ({k})" for k, v in sorted(ignored.items(), key=lambda kv: -kv[1])))
 print("Outside tests:", ", ".join(f"{v} {k}" for k, v in facts.items()))
 print("(regex counts: close, not exact)")
+
+long_fns.sort(reverse=True)
+print(f"\nLongest functions outside tests ({sum(n > 100 for n, *_ in long_fns)} over 100 code lines):")
+for n, p, ln, name in long_fns[:10]:
+    print(f"  {n:>6,}  {p}:{ln} {name}")
 
 
 def dup_sum(per_file):
