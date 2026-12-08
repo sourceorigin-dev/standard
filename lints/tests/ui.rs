@@ -63,7 +63,7 @@ fn wildcard_enum_local() {
         .dylint_toml(
             "[wildcard_enum_local]\nenums = [\"wildcard_enum_local::Kind\", \
              \"wildcard_enum_local::events::Event\", \"wildcard_enum_local::Columns\", \
-             \"wildcard_enum_local::Missing\", \"other_crate::Missing\"]",
+             \"wildcard_enum_local::Missing\", \"other_crate::Missing\", \"std::io::ErrorKind\"]",
         )
         .run();
 }

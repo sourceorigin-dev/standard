@@ -30,3 +30,4 @@ lints:
   - crates/**
   - tools/**
   - lints/**
+  - dylint.toml
