@@ -49,7 +49,7 @@ crates/core/src/lib.rs:12: [rust-comments] <what is wrong, and how to fix it>
 1. Run `cargo xtask standard --fix` first. It makes the fixes that need no
    judgement and prints each one: `[lints] workspace = true`, a workspace
    lint at `deny` or `forbid` lowered to `warn`, a Clippy lint the standard
-   replaces set to `allow`, a budget lowered to what a
+   turns off set to `allow`, a budget lowered to what a
    crate holds, a stale deviation removed, a synced skill rewritten. It never
    turns an `allow` into `warn`. Read its diff.
 2. Fix each remaining violation as its message says, in the code it names.

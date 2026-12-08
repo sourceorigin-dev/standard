@@ -21,10 +21,11 @@ A repository adopts the standard in six steps:
    sources.
 3. `[workspace.lints]` sets every lint the standard requires to `warn`, and
    `just lint` passes `-D warnings`; a lint outside that set may be `allow`
-   there, in one reviewed place. Each Clippy lint the standard replaces with
-   a rule or one of its [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
-   as Clippy's can't be configured to match, is `allow` there, and counts
-   against no budget.
+   there, in one reviewed place. Each Clippy lint the standard turns off is
+   `allow` there, and counts against no budget: `too_many_lines`, as it caps
+   no function's length, and those it replaces with a rule or one of its
+   [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
+   as Clippy's can't be configured to match.
 4. It commits `standard.toml` when it needs settings or deviations, and
    `budget.toml`, under `CODEOWNERS`, when it has `#[expect]` attributes,
    `// INVARIANT:`, `// wall-clock:` or `// EXTERNAL:` comments.
@@ -198,8 +199,8 @@ piqueld = 1
 - `cargo xtask standard --fix` first runs [`rules::fix`], which makes the
   fixes that need no judgement and prints each, such as adding
   `[lints] workspace = true`, making a workspace lint at `deny` or `forbid`
-  `warn` (never an `allow`), making a Clippy lint the standard replaces
-  `allow`, adding a required or replaced lint the workspace lacks,
+  `warn` (never an `allow`), making a Clippy lint the standard turns off
+  `allow`, adding a required or turned-off lint the workspace lacks,
   making a crate inherit the workspace's edition,
   setting a budget of `budget.toml` to what the crate holds, moving a
   childless `foo/mod.rs` to `foo.rs` when that can't change what it reads,
@@ -213,7 +214,7 @@ piqueld = 1
   rule's violations and deviation, deviated or not, with the repository's
   `#[expect]` attributes by lint, its `// INVARIANT:` and `// EXTERNAL:`
   lines and the lints
-  `[workspace.lints]` allows, but those the standard replaces. The
+  `[workspace.lints]` allows, but those the standard turns off. The
   monthly cleanup pass aggregates them across repositories to find the rules
   causing the most friction.
 - `cargo xtask standard rules` prints [`rules::describe`], the list above.

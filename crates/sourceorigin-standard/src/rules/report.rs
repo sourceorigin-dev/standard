@@ -23,7 +23,7 @@ pub struct Report {
     /// How many `// EXTERNAL:` lines the repository holds.
     pub externals: usize,
     /// The lints `[workspace.lints]` allows, such as
-    /// `clippy::module_name_repetitions`, but those the standard replaces.
+    /// `clippy::module_name_repetitions`, but those the standard turns off.
     pub workspace_allows: Vec<String>,
 }
 

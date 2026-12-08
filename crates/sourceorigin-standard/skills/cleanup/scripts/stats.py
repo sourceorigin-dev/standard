@@ -196,6 +196,15 @@ def inline_test_lines(src, braces):
 FN = re.compile(r"\bfn\s+(\w+)")
 
 
+def unbracketed(text):
+    """`text` without its bracketed parts, nested ones included, such as an
+    array type's `; N`."""
+    while True:
+        text, n = re.subn(r"\[[^\[\]]*\]", "", text)
+        if not n:
+            return text
+
+
 def fn_lengths(src, code, braces):
     """(line, name, length) of each function with a body: its first line,
     from 0, and the code lines between its body's braces."""
@@ -204,7 +213,7 @@ def fn_lengths(src, code, braces):
         line = src.count("\n", 0, m.start())
         k = bisect.bisect_left(offsets, m.end())
         if not code[line] or k == len(braces) or braces[k][1] == "}" \
-                or ";" in re.sub(r"\[[^\]]*\]", "", src[m.end():offsets[k]]):
+                or ";" in unbracketed(src[m.end():offsets[k]]):
             continue
         depth = 0
         for off, ch in braces[k:]:
@@ -279,7 +288,8 @@ for p in files:
             tests["rust integration" if "/tests/" in "/" + p and "/src/" not in p else "rust unit"] += n
             for reason in re.findall(r'#\[ignore(?: = "([^"]*)")?\]', src):
                 ignored[reason or "no reason"] += 1
-            long_fns += [(n, p, ln + 1, name) for ln, name, n in fn_lengths(src, code, braces) if ln not in tl]
+            if not os.path.isfile(p[:-3] + ".stderr"):  # Not a Dylint UI case.
+                long_fns += [(n, p, ln + 1, name) for ln, name, n in fn_lengths(src, code, braces) if ln not in tl]
     elif p in cloc:
         lang, b, c, k = cloc[p]
         rec.update(lang=lang, blank=b, comment=c, code=k)
