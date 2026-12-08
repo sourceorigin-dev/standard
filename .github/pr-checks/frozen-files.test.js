@@ -81,3 +81,16 @@ test('a deliberate change stands with the approval lint exceptions take', async 
   assert.match(await frozenFiles.waiver(await Fake.pr({ labels }, { events, activity }), settings, []), /^Owner added the/);
   assert.equal(await frozenFiles.waiver(await Fake.pr(), settings, []), undefined);
 });
+
+test('an approval lapses when a later push edits a frozen file the pull request renames', async () => {
+  const settings = Fake.settings('approvers = ["owner"]\nfrozen-files = ["migrations/*.sql"]');
+  const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
+  const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
+  const changed = [{ filename: 'migrations/1_v2.sql', previous_filename: 'migrations/1.sql', status: 'renamed' }];
+  const waiver = async (now) => {
+    const pr = await Fake.pr({ labels: [{ name: 'approved-exception' }] }, { events, activity, changed, files: { a: { 'migrations/1_v2.sql': 'CREATE TABLE a;' }, head: { 'migrations/1_v2.sql': now } } });
+    return frozenFiles.waiver(pr, settings, await frozenFiles.findings(pr, settings));
+  };
+  assert.match(await waiver('CREATE TABLE a;'), /^Owner added the/);
+  assert.equal(await waiver('DROP TABLE users;'), undefined);
+});

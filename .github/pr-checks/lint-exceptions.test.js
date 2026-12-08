@@ -257,6 +257,17 @@ test('the approval stands across pushes while every file the check flags reads t
   assert.equal(await waiver({ ...options, files: { a: { 'budget.toml': '' }, head: budget(2) } }), undefined);
 });
 
+test("a deleted branch or a commit the repository can't read approves no deleted file", async () => {
+  const label = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
+  const head = { head: { 'budget.toml': '' } };
+  for (const activity of [
+    [Fake.push('2026-11-23T10:00:00Z', { activity_type: 'branch_deletion', after: '0'.repeat(40) }), Fake.push('2026-11-23T10:02:00Z')],
+    [Fake.push('2026-11-23T10:00:00Z', { after: 'gone' }), Fake.push('2026-11-23T10:02:00Z')],
+  ]) {
+    assert.equal(await waiver({ events: label, activity, files: head }), undefined, JSON.stringify(activity));
+  }
+});
+
 test('a push that swaps an approved exception for another at the same count needs the label again', async () => {
   const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
   const changed = [{ filename: 'src/lib.rs', status: 'modified', patch: '@@ -1 +1,2 @@\n+#[expect(unsafe_code, reason = "x")]\n fn f() {}' }];

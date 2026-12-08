@@ -55,8 +55,12 @@ const frozenFiles = {
     return findings;
   },
 
+  /** The approval, which covers each flagged file and the new path of one
+   * the pull request renames. */
   async waiver(pr, settings, findings) {
-    return pr.approval(settings.approvers, findings.map(({ path }) => path));
+    const flagged = new Set(findings.map(({ path }) => path));
+    const renamed = (await pr.files()).filter(({ previous }) => flagged.has(previous)).map(({ path }) => path);
+    return pr.approval(settings.approvers, [...flagged, ...renamed]);
   },
 
   /** A glob as a regular expression, as picomatch reads it with dotfiles:

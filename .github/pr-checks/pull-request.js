@@ -97,16 +97,30 @@ class PullRequest {
       throw error;
     }
     if (pushes[0]?.after !== this.head) return undefined;
-    const pushed = pushes.find(({ timestamp }) => Date.parse(timestamp) < Date.parse(labeled.created_at));
+    const pushed = pushes.find(
+      ({ activity_type, timestamp }) => activity_type !== 'branch_deletion' && Date.parse(timestamp) < Date.parse(labeled.created_at),
+    );
     if (!pushed) return undefined;
     if (pushed === pushes[0]) return `${login} added the \`${APPROVED}\` label after the latest push`;
-    if (!paths) return undefined;
+    if (!paths || !(await this.exists(pushed.after))) return undefined;
     const unchanged = [...new Set(paths)];
     for (const path of unchanged) {
       const [then, now] = await Promise.all([pushed.after, this.head].map((sha) => this.fileAt(sha, path)));
       if (then !== now) return undefined;
     }
     return `${login} added the \`${APPROVED}\` label at ${pushed.after}, and no push since changed ${unchanged.join(', ')}`;
+  }
+
+  /** Whether the repository holds commit `sha`, so a file missing from it
+   * is missing, not unreadable. */
+  async exists(sha) {
+    try {
+      await this.github.rest.repos.getCommit({ ...this.repo, ref: sha });
+      return true;
+    } catch (error) {
+      if (error.status === 404 || error.status === 422) return false;
+      throw error;
+    }
   }
 
   /** The text of the file at `path` in commit `sha`, or `null` if it has

@@ -33,9 +33,10 @@ class Runner {
     const settings = await Settings.load(pr, Runner.CHECKS.map(({ name }) => name));
     const findings = await check.findings(pr, settings);
     const deviation = settings.deviations.get(check.name);
-    const waiver = deviation
-      ? `the repository deviates from it: ${deviation}`
-      : await check.waiver?.(pr, settings, findings);
+    let waiver;
+    if (findings.length) {
+      waiver = deviation ? `the repository deviates from it: ${deviation}` : await check.waiver?.(pr, settings, findings);
+    }
 
     const lines = findings.map((finding) => Runner.format(check.name, finding));
     findings.forEach(({ path, line }, index) => {
