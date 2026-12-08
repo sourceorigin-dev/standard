@@ -16,7 +16,7 @@ description: >
 > renames, reformatting or extra features. Note anything else in your report
 > or in an issue instead of fixing it. Ask the owner before widening the
 > change. Reread your diff before handing back and drop every hunk the task
-> doesn't need. See "Scope" in `AGENTS.md`.
+> doesn't need.
 
 A change to the standard is done when every consumer runs it. This skill takes
 a merged change from `main` to a published release, then to one pull request
@@ -57,8 +57,9 @@ DirkEngine takes the generic rules only, until its API overhaul.
    new tag. The description is the release notes. For each consumer, list what
    it must do: new findings, deviations it can drop, settings to turn on, and
    API changes.
-3. **After the owner merges it**, publish only on the owner's go-ahead, from a
-   clean `main` equal to `origin/main`:
+3. **After the owner merges it**, ask the owner for permission to publish,
+   and publish only once they grant it, from a clean `main` equal to
+   `origin/main`:
    `cargo publish -p sourceorigin-standard --locked`
 4. **Tag the release commit** with an annotated tag `vX.Y.Z` and push it. Note
    its full commit hash: the consumers pin `pr-checks.yml` to it.
@@ -111,8 +112,9 @@ headings: a draft, with no labels and no `Co-authored-by` trailers. Link the
 consumer's issue where its `AGENTS.md` asks for one.
 
 `lint-exceptions` asks for the owner's `approved-exception` label when the pull
-request adds or widens an exception, or raises a budget. Never add the label
-yourself unless the owner says so. Wait for CI with `watch_pull_request`, then
+request adds or widens an exception, or raises a budget. Ask the owner for
+permission to add it, naming each exception and why, and add it only once
+they grant it. Wait for CI with `watch_pull_request`, then
 unwatch.
 
 ## 3. Report
