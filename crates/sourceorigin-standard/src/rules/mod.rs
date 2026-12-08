@@ -50,6 +50,7 @@ mod source;
 mod t3;
 mod t3_setup;
 mod test_code;
+mod test_sleeps;
 #[cfg(test)]
 mod tests;
 mod text_file;
@@ -355,6 +356,13 @@ rules! {
     /// lists, invokes no `json!`: it serializes structs. Each name there is
     /// a workspace crate.
     NoJsonMacro = "no-json-macro" => no_json_macro,
+    /// In test code, as `inline-limits` defines it, each call of a function
+    /// named `sleep` or `sleep_until`, such as `std::thread::sleep` or
+    /// `tokio::time::sleep`, sits in a statement directly under a
+    /// `// wall-clock: <why>` comment: a test waits on the event that shows
+    /// what it waits for, and says why when nothing signals it. Calls in a
+    /// function whose test attribute sets `start_paused = true` pass.
+    TestSleeps = "test-sleeps" => test_sleeps,
     /// When `standard.toml`'s `route-modules` lists modules, such as
     /// `my_app::routes`, code outside them, tests and examples passes no
     /// string literal starting with `/` to `Router::route`, `route_service`,

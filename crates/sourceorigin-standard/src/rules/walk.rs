@@ -3,6 +3,7 @@
 //! expressions inspect files through it.
 
 use syn::punctuated::Punctuated;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, Token};
 
@@ -17,6 +18,9 @@ pub(super) struct Scope {
     pub(super) test: bool,
     /// In a `const` or `static` item, or a `const fn`.
     pub(super) constant: bool,
+    /// The first line, from 1, of the innermost statement it sits in, its
+    /// attributes included; 0 outside any.
+    pub(super) statement: usize,
 }
 
 /// What a rule inspects as a [`Walk`] passes it. Each method sees every
@@ -64,6 +68,7 @@ impl<'a, I: Inspect> Walk<'a, I> {
             scope: Scope {
                 test: test || source.syntax.attrs.test(),
                 constant: false,
+                statement: 0,
             },
             in_macro: false,
         };
@@ -123,6 +128,13 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
             self.inspect.attribute(attribute, self.scope);
         }
         visit::visit_attribute(self, attribute);
+    }
+
+    fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {
+        let outer = self.scope.statement;
+        self.scope.statement = statement.span().start().line;
+        visit::visit_stmt(self, statement);
+        self.scope.statement = outer;
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {

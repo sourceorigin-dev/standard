@@ -36,6 +36,11 @@ impl Comment {
             .count()
     }
 
+    /// Whether it ends on the line above `line`, from 1.
+    pub(super) fn ends_above(&self, line: usize) -> bool {
+        self.end_line + 1 == line
+    }
+
     /// Whether its first line starts with one of the [`MARKERS`].
     pub(super) fn marked(&self) -> bool {
         self.lines
