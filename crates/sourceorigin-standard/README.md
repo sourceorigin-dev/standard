@@ -300,9 +300,9 @@ check: a deviation in `standard.toml`, or a change to the check here.
   while every file the check flags, and every Rust file or manifest whose
   exceptions the pull request changes, reads the same at the head commit as
   at the commit that was the head when the label was added: a push that
-  changes only other files, a rebase included, keeps it, and one that
-  changes such a file, such as `budget.toml` or a file holding an approved
-  `#[expect]`, needs it added again. The head
+  changes only other files keeps it, and one that changes such a file, such
+  as `budget.toml` or a file holding an approved `#[expect]`, needs it added
+  again, a rebase onto a `main` that changed one of them included. The head
   repository's activity log for the pull request's branch dates each push,
   and its newest entry must have moved the branch to its head commit. With
   no such entry,

@@ -130,8 +130,9 @@ entries from their `paths` or `crates`, rewords a reason, or moves a
 one of the `approvers` in `[pr-checks]` adds the `approved-exception`
 label, which stands until a file the check flags, or one whose exceptions
 the pull request changes, changes again: a push that changes only other
-files, a rebase included, keeps it, and one that changes `budget.toml` or a
-file holding an approved `#[expect]` needs it added again.
+files keeps it, and one that changes `budget.toml` or a file holding an
+approved `#[expect]` needs it added again, a rebase onto a `main` that
+changed one of them included.
 
 **Never add the `approved-exception` label yourself**, nor ask another agent
 to. You act with the owner's GitHub token, so the check can't tell your

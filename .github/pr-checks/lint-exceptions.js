@@ -24,10 +24,10 @@ const SCOPES = ['paths', 'crates'];
 /** What a pull request does to a file, by its status in `pulls.listFiles`. */
 const VERBS = { added: 'adds', removed: 'deletes', renamed: 'renames' };
 
-/** A diff line that adds or removes an exception the budgets count: an
- * `expect` or `allow` attribute, a marker comment, or a lint a manifest
- * allows. */
-const EXCEPTION = /^[+-].*(?:\b(?:expect|allow)\s*\(|\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|"allow")/m;
+/** A diff line that adds or removes an exception the budgets count: one
+ * that starts an `expect` or `allow` attribute, bare or in a `cfg_attr`, a
+ * marker comment, or a lint a manifest allows. A `.expect(` call isn't one. */
+const EXCEPTION = /^[+-]\s*(?:#!?\[\s*(?:cfg_attr\b.*)?\b(?:expect|allow)\s*\(|(?:expect|allow)\s*\(|\/\/ (?:INVARIANT|wall-clock|EXTERNAL):|.*=\s*(?:\{.*\blevel\s*=\s*)?"allow")/m;
 
 /**
  * C11: a pull request that loosens a rule is always seen, and needs
