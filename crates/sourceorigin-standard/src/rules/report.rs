@@ -16,8 +16,9 @@ use super::{Repository, Rule, Violation};
 pub struct Report {
     /// Each rule, by name.
     pub rules: BTreeMap<&'static str, RuleReport>,
-    /// Each lint `#[expect]` attributes name, with how many name it.
-    pub expects: BTreeMap<String, usize>,
+    /// Each lint `#[expect]` attributes name, with each reason they give
+    /// and how many give it: the empty string for none.
+    pub expects: BTreeMap<String, BTreeMap<String, usize>>,
     /// How many `// INVARIANT:` lines the repository holds.
     pub invariants: usize,
     /// How many `// EXTERNAL:` lines the repository holds.
@@ -102,11 +103,16 @@ impl Repository {
                 )
             })
             .collect();
-        let mut expects = BTreeMap::new();
+        let mut expects: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
         for lint in self.sources.iter().flat_map(|source| &source.lints) {
             if lint.level == Level::Expect {
+                let reason = lint.reason.clone().unwrap_or_default();
                 for name in &lint.lints {
-                    *expects.entry(name.clone()).or_default() += 1;
+                    *expects
+                        .entry(name.clone())
+                        .or_default()
+                        .entry(reason.clone())
+                        .or_default() += 1;
                 }
             }
         }

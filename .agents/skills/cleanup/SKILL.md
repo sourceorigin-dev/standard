@@ -65,10 +65,14 @@ continues from. Restart only what didn't finish.
    <scratchpad>/report.json`. Rank the rules by their deviations (a
    whole-repository one above one scoped to `paths` or `crates`) and
    violations, and the lints by how many `#[expect]` attributes name them and
-   whether `[workspace.lints]` allows them. Read the deviations' reasons and
-   a sample of the `#[expect]` reasons. Each rule or lint near the top is a
-   candidate: change it, delete it, narrow its deviation, or keep it and fix
-   the code.
+   whether `[workspace.lints]` allows them. Read the deviations' reasons,
+   and each lint's `#[expect]` reasons, which the report counts by reason
+   under `expects`. A lint whose exceptions repeat one
+   reason is wrong in a case it should spare, so it is a candidate to change
+   in the standard, not to keep excepting: "A lint that is wrong more than
+   once is changed here instead", as sourceorigin-standard's
+   `lints/README.md` says. Each rule or lint near the top is a candidate:
+   change it, delete it, narrow its deviation, or keep it and fix the code.
 3. Find the missing rules: run the `correct` skill over the history since
    the last cleanup pass (its issue's date, or a month without one), and
    have it report, not fix. Each mistake class it reports is a candidate.
