@@ -26,7 +26,7 @@ standard; `cargo metadata` its crates.
 
 Delegates run on two models. The implementation model, the latest Claude
 Opus, runs implementation, research and audit threads. The review model,
-the latest GPT Sol, runs reviews and checks reported bugs. Call
+the latest Gemini Neon, runs reviews and checks reported bugs. Call
 `orchestrator_capabilities` once, at the start, for their current names.
 
 Work from a checkout of `origin/main` that contains this skill, since the
@@ -165,7 +165,7 @@ references.
 Review each focused PR on its own as its agent reports it. Call
 `link_pull_request` and start a review: a `delegate_task` on the review
 model with `role: "review"`, `isolation: "worktree"` and
-`target.options: { reasoningEffort: "high" }`. It follows
+`target.options: { thought_level: "high" }`. It follows
 `.agents/skills/cleanup/references/review-brief.md`. Give it the PR number,
 the head SHA, the base branch (the parent PR's branch for a stacked PR),
 `CARGO_BUILD_JOBS`, and a focus list: every "unchanged" claim in the PR
