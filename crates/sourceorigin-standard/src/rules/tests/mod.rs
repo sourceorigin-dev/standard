@@ -13,6 +13,7 @@ mod clippy_config;
 mod comments;
 mod config_comments;
 mod config_syntax;
+mod crate_boundaries;
 mod deny_config;
 mod docs_images;
 mod docs_summary;

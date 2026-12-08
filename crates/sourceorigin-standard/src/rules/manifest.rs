@@ -112,6 +112,20 @@ impl Manifest {
         });
         own.into_iter().chain(targets).flatten()
     }
+
+    /// The key declaring a dependency on the package `name`, by its name or
+    /// its `package` when renamed.
+    pub(super) fn declaration(&self, name: &str) -> Option<&Spanned<String>> {
+        self.all_dependencies()
+            .find(|(key, value)| {
+                value
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(key.get_ref())
+                    == name
+            })
+            .map(|(key, _)| key)
+    }
 }
 
 /// A crate's `[package]`.
@@ -139,8 +153,7 @@ impl TomlFile<Manifest> {
     ) -> Result<Vec<Self>, Error> {
         let mut manifests = Vec::new();
         for package in &metadata.packages {
-            let path = &package.manifest_path;
-            let path = path.strip_prefix(&metadata.workspace_root).unwrap_or(path);
+            let path = metadata.relative(&package.manifest_path);
             manifests.extend(Self::load(&metadata.workspace_root, path, unreadable)?);
         }
         Ok(manifests)

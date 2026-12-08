@@ -99,6 +99,9 @@ pub(crate) struct Config {
     pub(crate) comments: Comments,
     /// The libraries that may depend on `anyhow`, as the edge of a binary.
     pub(crate) anyhow_crates: Vec<Listed>,
+    /// The `[[crate-boundaries]]` entries: each a crate and the crates it
+    /// must not depend on.
+    pub(crate) crate_boundaries: Vec<CrateBoundary>,
     /// The lines of workflows' `run:` that may run Cargo rather than a
     /// recipe.
     pub(crate) cargo_in_ci: Vec<Listed>,
@@ -141,6 +144,18 @@ impl Default for Comments {
     }
 }
 
+/// A crate that must not depend on the crates `forbidden` names.
+#[derive(Debug)]
+pub(crate) struct CrateBoundary {
+    /// The workspace crate whose dependencies are checked.
+    pub(crate) krate: Listed,
+    /// The crates, of the workspace or not, it must not depend on.
+    pub(crate) forbidden: Vec<String>,
+    /// What the crate is, completing a violation's "but it …", such as
+    /// `holds the shared contracts`.
+    pub(crate) reason: String,
+}
+
 /// A rule the repository departs from on purpose, everywhere or only in
 /// the files and crates its scope names.
 #[derive(Debug)]
@@ -168,6 +183,17 @@ pub(crate) struct Listed {
     pub(crate) value: String,
     /// Its line, from 1.
     pub(crate) line: usize,
+}
+
+impl Listed {
+    /// `value`, parsed from the file text `text`, with the line its span
+    /// starts on.
+    fn new(text: &str, value: Spanned<String>) -> Self {
+        Self {
+            line: line_of(text, value.span().start),
+            value: value.into_inner(),
+        }
+    }
 }
 
 /// One entry of a deviation that excuses no violation, which can go.
@@ -260,6 +286,7 @@ struct File {
     denied_fields: Vec<Spanned<String>>,
     comments: Comments,
     anyhow_crates: Vec<Spanned<String>>,
+    crate_boundaries: Vec<WrittenBoundary>,
     cargo_in_ci: Vec<Spanned<String>>,
     ci_watchers: Vec<Spanned<String>>,
     wording: BTreeMap<Spanned<String>, String>,
@@ -267,6 +294,16 @@ struct File {
     /// in sourceorigin-standard), which read and validate it themselves.
     #[serde(rename = "pr-checks")]
     _pr_checks: toml::Table,
+}
+
+/// A `[[crate-boundaries]]` entry as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenBoundary {
+    #[serde(rename = "crate")]
+    krate: Spanned<String>,
+    forbidden: Vec<String>,
+    reason: String,
 }
 
 /// A deviation as written: its reason alone, for everywhere, or a table
@@ -329,10 +366,7 @@ impl Config {
         let file: File = toml::from_str(text).map_err(|error| ConfigError::Parse {
             message: error.to_string(),
         })?;
-        let listed = |value: Spanned<String>| Listed {
-            line: line_of(text, value.span().start),
-            value: value.into_inner(),
-        };
+        let listed = |value| Listed::new(text, value);
         let deviations = file
             .deviations
             .into_iter()
@@ -384,10 +418,7 @@ impl Config {
         let listed = |values: Vec<Spanned<String>>| {
             values
                 .into_iter()
-                .map(|value| Listed {
-                    line: line_of(text, value.span().start),
-                    value: value.into_inner(),
-                })
+                .map(|value| Listed::new(text, value))
                 .collect()
         };
         Ok(Self {
@@ -399,6 +430,15 @@ impl Config {
             denied_fields: listed(file.denied_fields),
             comments: file.comments,
             anyhow_crates: listed(file.anyhow_crates),
+            crate_boundaries: file
+                .crate_boundaries
+                .into_iter()
+                .map(|boundary| CrateBoundary {
+                    krate: Listed::new(text, boundary.krate),
+                    forbidden: boundary.forbidden,
+                    reason: boundary.reason,
+                })
+                .collect(),
             cargo_in_ci: listed(file.cargo_in_ci),
             ci_watchers: listed(file.ci_watchers),
             wording: file

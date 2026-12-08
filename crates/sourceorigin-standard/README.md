@@ -61,6 +61,7 @@ A repository adopts the standard in six steps:
 - `workspace-dependencies`: Every dependency of a workspace crate, of every kind and target, is inherited with `workspace = true` from the root's `[workspace.dependencies]`, where each `path` dependency also has a `version` unless its crate sets `publish = false`. A crate's dependency on itself, as its tests take to turn on a feature, stays in its own manifest.
 - `deny-config`: `deny.toml` sets `unknown-registry` and `unknown-git` under `[sources]`, and `wildcards` under `[bans]`, to `"deny"`, allows at least one license, and gives every ignored advisory a `reason`: `{ id = "…", reason = "…" }`.
 - `anyhow-edges`: No library depends on `anyhow` (dev-dependencies aside), unless `standard.toml`'s `anyhow-crates` lists it as a binary's edge, such as a crate holding a CLI's commands. Each listed name is a workspace crate.
+- `crate-boundaries`: No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds depends on a crate its `forbidden` lists, of the workspace or not. Its normal and build dependencies count, directly or through workspace crates; its dev-dependencies don't. Each bounded crate is a workspace crate. The rule doesn't follow the dependencies of external crates: ban those in `deny.toml`.
 - `recipes`: The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`, `standard`, `test`, `doc`, `doc-test`, `audit`, `unused` and `check-changed`. `just` alone runs `validate` or `check-changed`; `validate` runs `fmt` first (or `fmt-check`, so that it changes no files, but never both), then at least `lint`, `standard`, `test`, `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`, defaulting to `--workspace`.
 - `recipes-only`: Every command of `t3.json` runs `just`, and no line of a workflow's or composite action's `run:` starts with `cargo` unless `standard.toml`'s `cargo-in-ci` lists it; each listed line is one a `run:` holds.
 - `t3-setup`: A recipe `t3.json` runs on worktree creation that runs Cargo, itself or through the recipes it runs, sets `CARGO_BUILD_JOBS` to a default, half the cores, that a set one overrides (or exports it only when `cargo config get build.jobs` finds no setting), and runs the build with `nice -n 10`, both in its own body.
@@ -125,6 +126,14 @@ route-modules = ["my_app::routes"]
 # outside tests never record, as a name or a run of its dotted parts. Unset,
 # fields aren't checked.
 denied-fields = ["token", "secret", "cookie", "user_agent", "ip"]
+
+# A crate that must not depend on the crates `forbidden` names, of the
+# workspace or not, directly or through workspace crates; its tests may.
+# The reason says what the crate is, completing "but it …".
+[[crate-boundaries]]
+crate = "my-core"
+forbidden = ["my-server", "axum", "sqlx"]
+reason = "holds the shared contracts, without a server or database"
 
 # Rules the repository departs from, each with its reason: everywhere, or
 # only in the files `paths` matches and the crates `crates` names. A
