@@ -48,6 +48,8 @@ impl AgentFiles {
     /// aren't UTF-8 text.
     pub(super) fn load(root: &Path, unreadable: &mut Unreadable) -> Result<Self, Error> {
         let workspace = Workspace::new(root);
+        let claude_skill_mds =
+            TextFile::load_all(root, &[":(glob).claude/skills/*/SKILL.md"], unreadable)?;
         Ok(Self {
             agents_md: TextFile::load_all(root, &[AGENTS_MD], unreadable)?.pop(),
             claude_md: TextFile::load_all(root, &[":(glob)**/CLAUDE.md"], unreadable)?,
@@ -62,13 +64,10 @@ impl AgentFiles {
                     (path, free)
                 })
                 .collect(),
-            claude_synced: workspace
-                .files(&[":(glob).claude/skills/*/SKILL.md"])?
-                .into_iter()
-                .filter(|path| {
-                    std::fs::read_to_string(root.join(path)).is_ok_and(|text| text.contains(MARKER))
-                })
-                .filter_map(|path| Self::skill_of(&path).map(str::to_owned))
+            claude_synced: claude_skill_mds
+                .iter()
+                .filter(|file| file.text.contains(MARKER))
+                .filter_map(|file| Self::skill_of(file.path.to_str()?).map(str::to_owned))
                 .collect(),
             claude_tracked: workspace.tracked(&[":(glob).claude/skills/**"])?,
             claude_modified: workspace.modified(&[":(glob).claude/skills/**"])?,
@@ -162,7 +161,7 @@ impl Repository {
                 });
             }
         }
-        let claude = agents.claude_skills_checked();
+        let claude = agents.claude_skills_checked(&self.unreadable);
         findings.extend(claude.findings);
         fixes.extend(claude.fixes);
         let linked = agents.claude_skills.as_deref() == Some(Path::new("../.agents/skills"));
@@ -184,10 +183,17 @@ impl AgentFiles {
     /// Each file under `.claude/skills`, when it is a directory: moved to
     /// `.agents/skills`, or for a copy of a skill the crate ships, deleted
     /// when it is synced, tracked and unchanged, as the sync writes it.
-    fn claude_skills_checked(&self) -> Checked {
+    /// Nothing for a file `unreadable` records, nor for a skill whose
+    /// `SKILL.md` it records, which are `config-syntax`'s.
+    fn claude_skills_checked(&self, unreadable: &Unreadable) -> Checked {
         let (mut findings, mut fixes) = (Vec::new(), Vec::new());
         for (path, free) in &self.claude_skill_files {
-            let skill = AgentFiles::skill_of(path).filter(|name| Skill::ships(name));
+            let name = AgentFiles::skill_of(path);
+            let skill_md = name.map(|name| format!("{CLAUDE_SKILLS}/{name}/SKILL.md"));
+            if unreadable.contains(path) || skill_md.is_some_and(|md| unreadable.contains(&md)) {
+                continue;
+            }
+            let skill = name.filter(|name| Skill::ships(name));
             if let Some(skill) = skill {
                 let synced = self.claude_synced.contains(skill);
                 let tracked = self.claude_tracked.contains(path);
