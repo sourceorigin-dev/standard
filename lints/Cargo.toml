@@ -47,7 +47,8 @@ path = "ui/map_err_ignore.rs"
 [dependencies]
 # Pinned to the toolchain's nightly (rust-toolchain.toml), which each release
 # builds against. dylint_linting's is the one place the Dylint version is
-# written: CI installs cargo-dylint and dylint-link at it.
+# written: CI installs cargo-dylint and dylint-link at it, reading the line
+# exactly as `dylint_linting = "=X.Y.Z"`.
 clippy_utils = "=0.1.100"
 dylint_linting = "=6.3.2"
 # `dylint.toml`'s tables.
