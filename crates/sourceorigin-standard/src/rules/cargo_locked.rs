@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::fix::{Checked, Fix};
-use super::shell::{Command, Scan};
 use super::t3;
 use super::workflows::Workflow;
 use super::yaml::{Node, Style};
 use super::{Finding, Repository};
+use crate::shell::{Command, Scan};
 
 /// The justfiles, whose recipe bodies the rule reads, as git pathspecs.
 pub(super) const JUSTFILES: [&str; 2] = [":(glob)**/justfile", ":(glob)**/*.just"];

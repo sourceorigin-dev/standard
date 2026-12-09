@@ -1,17 +1,17 @@
-//! Shell scripts, as the rules read them: their commands, and each
-//! command's words.
+//! Shell scripts, as the rules and `check-changed` read them: their
+//! commands, and each command's words.
 
 /// Where a script's line is read: from which byte, and whether the next line
 /// continues its command, as in a folded YAML block.
 #[derive(Clone, Copy)]
-pub(super) struct Scan {
-    pub(super) from: usize,
-    pub(super) folds: bool,
+pub(crate) struct Scan {
+    pub(crate) from: usize,
+    pub(crate) folds: bool,
 }
 
 impl Scan {
     /// A whole line, ending its command unless it ends in `\`.
-    pub(super) const LINE: Self = Self {
+    pub(crate) const LINE: Self = Self {
         from: 0,
         folds: false,
     };
@@ -19,22 +19,22 @@ impl Scan {
 
 /// A word of a shell command.
 #[derive(Clone, Copy)]
-pub(super) struct Word<'a> {
-    pub(super) text: &'a str,
+pub(crate) struct Word<'a> {
+    pub(crate) text: &'a str,
     /// The line it is on, from 1.
-    pub(super) line: usize,
+    pub(crate) line: usize,
     /// The byte of that line it ends at.
-    pub(super) end: usize,
+    pub(crate) end: usize,
     /// Whether quotes cover it whole, so it names no command, option or
     /// recipe.
-    pub(super) quoted: bool,
+    pub(crate) quoted: bool,
 }
 
 /// A shell command's words, from the start of a line or the `;`, `|` or
 /// `&` before it, to the next, or to the end of a line that doesn't continue
 /// it. A `$(…)`, backticks or a subshell's `( … )` holds commands of its own,
 /// and the command around it goes on after it.
-pub(super) struct Command<'a>(Vec<Word<'a>>);
+pub(crate) struct Command<'a>(Vec<Word<'a>>);
 
 /// A line of a script, as the reader reads it.
 struct Line<'a> {
@@ -69,7 +69,7 @@ struct Code<'a>(&'a str);
 
 impl<'a> Command<'a> {
     /// The commands of `script`, each line read whole.
-    pub(super) fn script(script: &'a str) -> Vec<Self> {
+    pub(crate) fn script(script: &'a str) -> Vec<Self> {
         Self::read(script, |_| Some(Scan::LINE))
     }
 
@@ -78,7 +78,7 @@ impl<'a> Command<'a> {
     /// it. A command continues on the next line after one that ends in `\`
     /// or folds. From a `#` that starts a word, the line is a comment, and a
     /// heredoc's body, up to the line of its delimiter alone, is text.
-    pub(super) fn read(script: &'a str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Self> {
+    pub(crate) fn read(script: &'a str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Self> {
         let mut reader = Reader::new();
         let mut heredoc: Option<&str> = None;
         let mut continued = false;
@@ -119,7 +119,7 @@ impl<'a> Command<'a> {
     }
 
     /// Its words, in order.
-    pub(super) fn words(&self) -> &[Word<'a>] {
+    pub(crate) fn words(&self) -> &[Word<'a>] {
         &self.0
     }
 
@@ -131,7 +131,7 @@ impl<'a> Command<'a> {
     /// run the command after them, with their options up to a `--` and the
     /// values those take: `env` and `sudo` with any `NAME=value` after them,
     /// even quoted, `exec`, `time`, `nice`, and `timeout` with its duration.
-    pub(super) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
+    pub(crate) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
         let word = |at: usize| {
             self.0
                 .get(at)
@@ -239,7 +239,7 @@ impl<'a> Command<'a> {
 
 impl Word<'_> {
     /// Whether it is `text`, unquoted.
-    pub(super) fn is(&self, text: &str) -> bool {
+    pub(crate) fn is(&self, text: &str) -> bool {
         !self.quoted && self.text == text
     }
 

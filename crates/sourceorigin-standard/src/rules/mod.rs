@@ -46,7 +46,6 @@ mod route_literals;
 mod rustfmt_config;
 mod scheduled_audit;
 mod settings;
-mod shell;
 mod skills;
 mod source;
 mod t3;
