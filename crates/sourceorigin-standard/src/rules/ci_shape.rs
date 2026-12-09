@@ -80,9 +80,9 @@ impl Workflow {
             found.push((
                 1,
                 format!(
-                    "no `{CI}` job: add one that needs every other job, runs `if: always()`, \
-                     and fails if any of them failed; with `standard / pr-checks`, it is one \
-                     of the repository's two required checks"
+                    "no `{CI}` job: add one that needs every other job, runs `if: always()` or \
+                     `if: ${{{{ !cancelled() }}}}`, and fails if any of them failed; with \
+                     `standard / pr-checks`, it is one of the repository's two required checks"
                 ),
             ));
             return found;
