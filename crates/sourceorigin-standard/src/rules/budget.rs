@@ -13,7 +13,7 @@ use super::fix::{Checked, Fix};
 use super::level::Level;
 use super::source::{LintAttribute, Source};
 use super::toml_file::TomlFile;
-use super::walk::{Inspect, Scope, Walk};
+use super::walk::{Found, Inspect, Scope};
 use super::workspace_lints::LintLevel;
 use super::workspaces::CargoWorkspace;
 use super::{Error, Finding, Repository};
@@ -33,7 +33,7 @@ const TEST_LINTS: [&str; 3] = ["clippy::expect_used", "clippy::panic", "clippy::
 struct TestExpects(usize);
 
 impl Inspect for TestExpects {
-    fn attribute(&mut self, attribute: &syn::Attribute, scope: Scope) {
+    fn attribute(&mut self, attribute: &syn::Attribute, scope: Scope, _found: &mut Found<'_>) {
         if scope.test {
             self.0 += LintAttribute::parse(attribute)
                 .iter()
@@ -433,11 +433,7 @@ impl Repository {
         }
         let expects = self.per_crate(|source| {
             let mut free = TestExpects::default();
-            Walk::file(
-                source,
-                self.workspace.modules.is_test(&source.path),
-                &mut free,
-            );
+            self.walk(source, &mut free);
             source
                 .lints
                 .iter()

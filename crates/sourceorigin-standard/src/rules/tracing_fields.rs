@@ -1,13 +1,11 @@
 //! `tracing-fields`: telemetry never records the fields `standard.toml`
 //! denies, nor an `#[instrument]` function's arguments.
 
-use std::path::Path;
-
 use proc_macro2::{Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
 
 use super::test_code::Predicate;
-use super::walk::{Function, Inspect, Scope, Walk};
+use super::walk::{Found, Function, Inspect, Scope};
 use super::{Finding, Repository};
 use crate::config::{self, Listed};
 
@@ -27,17 +25,15 @@ const MACROS: &[&str] = &[
     "error_span",
 ];
 
-/// The denied fields outside test code that one file's events, spans and
-/// `#[instrument]` functions record, and its `#[instrument]` functions that
-/// record their arguments.
+/// An [`Inspect`] that finds, outside test code, the denied fields a file's
+/// events, spans and `#[instrument]` functions record, and the
+/// `#[instrument]` functions that record their arguments.
 struct Fields<'a> {
-    path: &'a Path,
     denied: &'a [Listed],
-    findings: Vec<Finding>,
 }
 
 impl Inspect for Fields<'_> {
-    fn macro_call(&mut self, call: &syn::Macro, scope: Scope) {
+    fn macro_call(&mut self, call: &syn::Macro, scope: Scope, found: &mut Found<'_>) {
         let Some(last) = call.path.segments.last() else {
             return;
         };
@@ -49,7 +45,7 @@ impl Inspect for Fields<'_> {
         let mut span_name = name.ends_with("span");
         for argument in Self::arguments(call.tokens.clone()) {
             if let Some(field) = Self::field(&argument) {
-                self.check(&field, &format!("`{name}!` records the field"), line);
+                self.check(&field, &format!("`{name}!` records the field"), line, found);
             } else if matches!(argument.first(), Some(TokenTree::Literal(_)))
                 && !std::mem::take(&mut span_name)
             {
@@ -58,12 +54,12 @@ impl Inspect for Fields<'_> {
         }
     }
 
-    fn function(&mut self, function: Function<'_>, scope: Scope) {
+    fn function(&mut self, function: Function<'_>, scope: Scope, found: &mut Found<'_>) {
         if scope.test {
             return;
         }
         for attribute in function.attributes {
-            self.attribute(&attribute.meta);
+            self.meta(&attribute.meta, found);
         }
     }
 }
@@ -79,12 +75,12 @@ impl Fields<'_> {
             })
     }
 
-    /// Checks `meta` when it is an `#[instrument]`, and each attribute
-    /// a `cfg_attr(…)` outside tests applies when its condition holds, such as
+    /// Checks `meta` when it is an `#[instrument]`, and each attribute a
+    /// `cfg_attr(…)` outside tests applies when its condition holds, such as
     /// `tracing::instrument` in `cfg_attr(feature = "spans", tracing::instrument)`
     /// but not in `cfg_attr(test, tracing::instrument)` or another condition
-    /// that holds only in tests.
-    fn attribute(&mut self, meta: &syn::Meta) {
+    /// that holds only in tests, and records what breaks the rule in `found`.
+    fn meta(&self, meta: &syn::Meta, found: &mut Found<'_>) {
         match meta {
             syn::Meta::List(list) if list.path.is_ident("cfg_attr") => {
                 let mut arguments = Self::arguments(list.tokens.clone()).into_iter();
@@ -96,7 +92,7 @@ impl Fields<'_> {
                 }
                 for tokens in arguments {
                     if let Ok(applied) = syn::parse2(tokens.into_iter().collect()) {
-                        self.attribute(&applied);
+                        self.meta(&applied, found);
                     }
                 }
             }
@@ -106,7 +102,7 @@ impl Fields<'_> {
                 .last()
                 .is_some_and(|segment| segment.ident == "instrument") =>
             {
-                self.instrument(meta);
+                self.instrument(meta, found);
             }
             _ => {}
         }
@@ -116,7 +112,7 @@ impl Fields<'_> {
     /// `fields(…)`, and that it records arguments when it lacks `skip_all`.
     /// Any path ending in `instrument` counts, since an alias such as
     /// `use tracing as trace;` hides whose it is.
-    fn instrument(&mut self, meta: &syn::Meta) {
+    fn instrument(&self, meta: &syn::Meta, found: &mut Found<'_>) {
         let line = meta.span().start().line;
         let mut skip_all = false;
         if let syn::Meta::List(list) = meta {
@@ -126,7 +122,12 @@ impl Fields<'_> {
                     [TokenTree::Ident(ident), TokenTree::Group(group)] if ident == "fields" => {
                         for field in Self::arguments(group.stream()) {
                             if let Some(field) = Self::field(&field) {
-                                self.check(&field, "`#[instrument]` records the field", line);
+                                self.check(
+                                    &field,
+                                    "`#[instrument]` records the field",
+                                    line,
+                                    found,
+                                );
                             }
                         }
                     }
@@ -135,14 +136,12 @@ impl Fields<'_> {
             }
         }
         if !skip_all {
-            self.findings.push(Finding {
-                path: self.path.to_owned(),
+            found.push(
                 line,
-                message: "`#[instrument]` records each argument it doesn't skip, which \
-                          can hold a secret its name doesn't show: use `skip_all` (in place of \
-                          any `skip(…)`), and record what the span needs in `fields(…)`"
-                    .to_owned(),
-            });
+                "`#[instrument]` records each argument it doesn't skip, which can hold a secret \
+                 its name doesn't show: use `skip_all` (in place of any `skip(…)`), and record \
+                 what the span needs in `fields(…)`",
+            );
         }
     }
 
@@ -155,10 +154,11 @@ impl Fields<'_> {
             .collect()
     }
 
-    /// Records `field`, which `what` records at `line`, when a denied entry
-    /// is a run of its whole dotted parts: `query` denies `db.query.text`,
-    /// and `url.query` denies `http.url.query` but not `db.query.text`.
-    fn check(&mut self, field: &str, what: &str, line: usize) {
+    /// Records in `found` that `what` records `field` at `line`, when a
+    /// denied entry is a run of its whole dotted parts: `query` denies
+    /// `db.query.text`, and `url.query` denies `http.url.query` but not
+    /// `db.query.text`.
+    fn check(&self, field: &str, what: &str, line: usize, found: &mut Found<'_>) {
         let dotted = format!(".{field}.");
         let denied = self
             .denied
@@ -166,15 +166,14 @@ impl Fields<'_> {
             .find(|entry| dotted.contains(&format!(".{}.", entry.value)))
             .map(|entry| entry.value.as_str());
         if let Some(denied) = denied {
-            self.findings.push(Finding {
-                path: self.path.to_owned(),
+            found.push(
                 line,
-                message: format!(
+                format!(
                     "{what} `{field}`, and telemetry never holds a `{denied}` \
                      (`denied-fields` in {}): leave it out",
                     config::PATH
                 ),
-            });
+            );
         }
     }
 
@@ -218,21 +217,13 @@ impl Repository {
     /// parts, `denied-fields` lists, and each `#[instrument]` function outside
     /// test code without `skip_all`.
     pub(super) fn tracing_fields(&self) -> Vec<Finding> {
-        let denied = &self.config.denied_fields;
-        let mut findings = Vec::new();
-        for source in self.sources.iter().filter(|source| !source.generated) {
-            let mut fields = Fields {
-                path: &source.path,
-                denied,
-                findings: Vec::new(),
-            };
-            Walk::file(
-                source,
-                self.workspace.modules.is_test(&source.path),
-                &mut fields,
-            );
-            findings.extend(fields.findings);
-        }
-        findings
+        let mut fields = Fields {
+            denied: &self.config.denied_fields,
+        };
+        self.sources
+            .iter()
+            .filter(|source| !source.generated)
+            .flat_map(|source| self.walk(source, &mut fields))
+            .collect()
     }
 }
