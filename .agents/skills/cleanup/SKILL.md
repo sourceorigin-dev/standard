@@ -255,16 +255,12 @@ Every bug an agent or reviewer reports gets an issue and a fix PR:
    it in the ledger and start no fix.
 3. Once its files are free, start an implementation delegate in a
    worktree, on `fix/<topic>` from a freshly fetched `origin/main`, with the
-   issue and `CARGO_BUILD_JOBS`. It writes a test that fails without the
-   fix. A fix no test can reach, such as one to a `justfile` recipe, a build
-   script or a `Cargo.toml`, shows its output before and after the fix in
-   the PR instead. Its title takes the type of what it changes, such as
-   `build`: `fix-has-test` fails a `fix` PR that changes no test, unless it
-   carries the `visual` label and images, or changes only lockfiles,
-   manifests or skills. A fix whose honest test would need fault injection
-   shows its reproduction and asks the owner for the `approved-exception`
-   label; ask the owner too when only `fix` names any other change, as the
-   `standard` skill says. It makes the smallest fix,
+   issue and `CARGO_BUILD_JOBS`. It proves the fix: a test that fails
+   without it, or, where a permanent test would guard no realistic
+   regression, a throwaway test or a reproduction whose output before and
+   after the fix the PR shows. It commits a test only when it guards a
+   regression that types, lints and existing tests miss. It makes the
+   smallest fix,
    updates the docs it affects, runs the agent brief's checks, and opens a
    draft PR with `file-pr` that says `Fixes <issue>`.
 4. Review and ship it as in Review, but without the review brief, which
