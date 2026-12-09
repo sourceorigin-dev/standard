@@ -617,6 +617,17 @@ enum Loaded {
     Unreadable(Unparsed),
 }
 
+impl Loaded {
+    /// The violations of every rule, or the one of the file that doesn't
+    /// parse.
+    fn violations(&self) -> Vec<Violation> {
+        match self {
+            Self::Repository(repository) => repository.violations(),
+            Self::Unreadable(unparsed) => vec![unparsed.finding().of(Rule::ConfigSyntax)],
+        }
+    }
+}
+
 impl Repository {
     /// Loads everything the rules read, so the rules themselves can't
     /// fail.
@@ -689,27 +700,30 @@ impl Repository {
         violations
     }
 
-    /// The fixes of every rule, except those resolving a file or crate its
-    /// deviation excuses, and the removal of each deviation, or entry of
-    /// one, that excuses nothing.
+    /// The fixes of every rule, as [`Repository::fixes_of`] gives each.
     fn fixes(&self) -> Vec<Fix> {
-        let mut fixes = Vec::new();
-        for &rule in Rule::ALL {
-            let checked = rule.check(self);
-            let Some(deviation) = self.config.deviation(rule) else {
-                fixes.extend(checked.fixes);
-                continue;
-            };
-            fixes.extend(
-                checked
-                    .fixes
-                    .into_iter()
-                    .filter(|fix| !deviation.excuses(&fix.resolves, self.crate_of(&fix.resolves))),
-            );
-            let (_, stale) = self.deviate(rule, checked.findings);
-            if !stale.is_empty() {
-                fixes.push(Fix::stale(rule, deviation, &stale));
-            }
+        Rule::ALL
+            .iter()
+            .flat_map(|&rule| self.fixes_of(rule))
+            .collect()
+    }
+
+    /// The fixes of `rule`, except those resolving a file or crate its
+    /// deviation excuses, and the removal of each entry of the deviation,
+    /// or the whole of it, that excuses nothing.
+    fn fixes_of(&self, rule: Rule) -> Vec<Fix> {
+        let checked = rule.check(self);
+        let Some(deviation) = self.config.deviation(rule) else {
+            return checked.fixes;
+        };
+        let mut fixes: Vec<Fix> = checked
+            .fixes
+            .into_iter()
+            .filter(|fix| !deviation.excuses(&fix.resolves, self.crate_of(&fix.resolves)))
+            .collect();
+        let (_, stale) = self.deviate(rule, checked.findings);
+        if !stale.is_empty() {
+            fixes.push(Fix::stale(rule, deviation, &stale));
         }
         fixes
     }
@@ -783,10 +797,7 @@ impl Repository {
 ///
 /// When `standard.toml` or a file a rule reads can't be loaded.
 pub fn check(root: &Path) -> Result<Vec<Violation>, Error> {
-    Ok(match Repository::load(root)? {
-        Loaded::Repository(repository) => repository.violations(),
-        Loaded::Unreadable(unparsed) => vec![unparsed.finding().of(Rule::ConfigSyntax)],
-    })
+    Ok(Repository::load(root)?.violations())
 }
 
 /// Makes every mechanical fix the rules know in the repository at `root`,
