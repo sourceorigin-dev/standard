@@ -40,7 +40,7 @@ fn every_crate_spends_exactly_its_budget() {
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
-            "budget.toml:3: `under` has 1 `#[expect]` lints, under its budget of 4: lower \
+            "budget.toml:3: `under` has 1 `#[expect]` lint, under its budget of 4: lower \
              `under` under `[expect]` in budget.toml to 1, as `--fix` does (budget)",
             "budget.toml:4: `over` has 2 `#[expect]` lints, over its budget of 1: remove one, \
              or raise `over` under `[expect]` in budget.toml, which the owner reviews (budget)",
@@ -49,12 +49,12 @@ fn every_crate_spends_exactly_its_budget() {
             "budget.toml:8: `under` has 3 `// INVARIANT:` lines, over its budget of 1: remove \
              one, or raise `under` under `[invariant]` in budget.toml, which the owner reviews \
              (budget)",
-            "budget.toml:11: `under` has 1 `// wall-clock:` lines, under its budget of 2: lower \
+            "budget.toml:11: `under` has 1 `// wall-clock:` line, under its budget of 2: lower \
              `under` under `[wall-clock]` in budget.toml to 1, as `--fix` does (budget)",
-            "crates/under/Cargo.toml:1: `under` has 1 `// EXTERNAL:` lines, over its budget of \
+            "crates/under/Cargo.toml:1: `under` has 1 `// EXTERNAL:` line, over its budget of \
              0: remove one, or raise `under` under `[external]` in budget.toml, which the owner \
              reviews (budget)",
-            "crates/unlisted/Cargo.toml:1: `unlisted` has 1 `#[expect]` lints, over its budget \
+            "crates/unlisted/Cargo.toml:1: `unlisted` has 1 `#[expect]` lint, over its budget \
              of 0: remove one, or raise `unlisted` under `[expect]` in budget.toml, which the \
              owner reviews (budget)",
         ]
@@ -113,7 +113,7 @@ fn another_workspaces_crates_have_budgets_but_not_their_ui_cases() {
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
-            "tools/own/Cargo.toml:1: `own` has 1 `#[expect]` lints, over its budget of 0: remove \
+            "tools/own/Cargo.toml:1: `own` has 1 `#[expect]` lint, over its budget of 0: remove \
           one, or raise `own` under `[expect]` in budget.toml, which the owner reviews (budget)"
         ]
     );

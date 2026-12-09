@@ -23,6 +23,7 @@ use std::process::ExitCode;
 use crate::CommandError;
 use crate::config::{Builds, Config, ConfigError};
 use crate::metadata::{Metadata, MetadataError};
+use crate::noun::Noun;
 use crate::workspace::Workspace;
 use change::{Outcome, Scope, Step};
 use filters::Filters;
@@ -368,8 +369,12 @@ impl<F: Filter> Ci<F> {
         let matched = filters.matching(&paths);
         let names: Vec<_> = matched.iter().map(|filter| filter.name()).collect();
         println!(
-            "{} paths changed since {merge_base}, the merge base with {base}, matching: {}.",
-            paths.len(),
+            "{} changed since {merge_base}, the merge base with {base}, matching: {}.",
+            Noun {
+                one: "path",
+                many: "paths",
+            }
+            .count(paths.len()),
             if names.is_empty() {
                 "no filter".to_owned()
             } else {
