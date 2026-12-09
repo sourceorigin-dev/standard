@@ -30,9 +30,8 @@ pub(super) struct AgentFiles {
     skills: Vec<TextFile>,
     /// What `.claude/skills` links to, if it is a symlink.
     claude_skills: Option<PathBuf>,
-    /// The files under `.claude/skills` when it is a directory, but those
-    /// that aren't UTF-8 text, each with whether its place under
-    /// `.agents/skills` is free.
+    /// The files under `.claude/skills` when it is a directory, each with
+    /// whether its place under `.agents/skills` is free.
     claude_skill_files: Vec<(String, bool)>,
     /// The skills under `.claude/skills` whose `SKILL.md` says it is synced
     /// from the crate.
@@ -59,7 +58,7 @@ impl AgentFiles {
             claude_skill_files: workspace
                 .files(&[":(glob).claude/skills/**"])?
                 .into_iter()
-                .filter(|path| path != CLAUDE_SKILLS && !unreadable.contains(path))
+                .filter(|path| path != CLAUDE_SKILLS)
                 .map(|path| {
                     let free = !root.join(Self::moved(&path)).exists();
                     (path, free)
@@ -162,7 +161,7 @@ impl Repository {
                 });
             }
         }
-        let claude = agents.claude_skills_checked();
+        let claude = agents.claude_skills_checked(&self.unreadable);
         findings.extend(claude.findings);
         fixes.extend(claude.fixes);
         let linked = agents.claude_skills.as_deref() == Some(Path::new("../.agents/skills"));
@@ -184,10 +183,17 @@ impl AgentFiles {
     /// Each file under `.claude/skills`, when it is a directory: moved to
     /// `.agents/skills`, or for a copy of a skill the crate ships, deleted
     /// when it is synced, tracked and unchanged, as the sync writes it.
-    fn claude_skills_checked(&self) -> Checked {
+    /// Nothing for a file `unreadable` records, nor for a skill whose
+    /// `SKILL.md` it records, which are `config-syntax`'s.
+    fn claude_skills_checked(&self, unreadable: &Unreadable) -> Checked {
         let (mut findings, mut fixes) = (Vec::new(), Vec::new());
         for (path, free) in &self.claude_skill_files {
-            let skill = AgentFiles::skill_of(path).filter(|name| Skill::ships(name));
+            let name = AgentFiles::skill_of(path);
+            let skill_md = name.map(|name| format!("{CLAUDE_SKILLS}/{name}/SKILL.md"));
+            if unreadable.contains(path) || skill_md.is_some_and(|md| unreadable.contains(&md)) {
+                continue;
+            }
+            let skill = name.filter(|name| Skill::ships(name));
             if let Some(skill) = skill {
                 let synced = self.claude_synced.contains(skill);
                 let tracked = self.claude_tracked.contains(path);
