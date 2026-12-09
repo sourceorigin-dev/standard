@@ -1,5 +1,6 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
+use crate::rules::skills::MARKER;
 
 /// A skill's file, its frontmatter naming it `name`.
 fn skill(name: &str) -> String {
@@ -61,4 +62,33 @@ fn fix_moves_skills_into_agents_and_deletes_a_bare_import() {
     assert!(root.join("crates/core/CLAUDE.md").exists());
     assert!(root.join(".agents/skills/debug/SKILL.md").exists());
     assert!(!root.join(".claude").exists());
+}
+
+#[test]
+fn a_synced_claude_skill_that_isnt_utf8_is_reported_rather_than_taken_for_the_repositorys_own() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS);
+    std::fs::remove_file(fixture.0.root().join(".claude/skills")).ok();
+    let path = ".claude/skills/standard/SKILL.md";
+    fixture.write(path, "");
+    let synced = format!("---\nname: standard\n---\n\n{MARKER}\n");
+    std::fs::write(
+        fixture.0.root().join(path),
+        [synced.as_bytes(), b"caf\xe9\n"].concat(),
+    )
+    .expect("the file is written");
+    let of = |rule| -> Vec<String> {
+        fixture
+            .violations(rule)
+            .into_iter()
+            .filter(|violation| violation.starts_with(path))
+            .collect()
+    };
+    assert_eq!(
+        of(Rule::ConfigSyntax),
+        [format!(
+            "{path}:6: it isn't UTF-8 text: fix it so the rules can read it (config-syntax)"
+        )]
+    );
+    assert_eq!(of(Rule::AgentFiles), Vec::<String>::new());
 }
