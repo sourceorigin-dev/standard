@@ -4,9 +4,9 @@
 use std::collections::BTreeSet;
 
 use super::justfile::Justfile;
-use super::shell::Command;
 use super::t3;
 use super::{Finding, Repository};
+use crate::shell::Command;
 
 /// What the setup recipe's body holds: a default for the jobs, which a set
 /// `CARGO_BUILD_JOBS` overrides, and a low priority.

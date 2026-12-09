@@ -4,6 +4,7 @@ pub mod check_changed;
 mod config;
 mod metadata;
 pub mod rules;
+mod shell;
 #[cfg(test)]
 mod testing;
 mod workspace;

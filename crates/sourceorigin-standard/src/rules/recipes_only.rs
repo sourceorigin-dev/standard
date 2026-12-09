@@ -3,10 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use super::shell::Command;
 use super::t3;
 use super::{Finding, Repository};
 use crate::config;
+use crate::shell::Command;
 
 impl Repository {
     /// A finding for each `t3.json` script that doesn't run `just` first,
