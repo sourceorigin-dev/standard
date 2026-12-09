@@ -99,6 +99,48 @@ fn a_missing_group_names_the_priority_its_fix_writes() {
 }
 
 #[test]
+fn a_group_sits_at_priority_minus_one_which_fix_sets() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS
+        .replace(
+            "all = { level = \"warn\", priority = -1 }",
+            "all = { level = \"warn\", priority = 0 }",
+        )
+        .replace(
+            "pedantic = { level = \"warn\", priority = -1 }",
+            "pedantic = \"deny\"",
+        );
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+    );
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:12: `clippy::all` has priority 0: give it `priority = -1`, so a single \
+             lint can override it without failing Clippy's `lint_groups_priority` \
+             (workspace-lints)",
+            "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+             makes an error (workspace-lints)",
+            "Cargo.toml:13: `clippy::pedantic` has priority 0: give it `priority = -1`, so a \
+             single lint can override it without failing Clippy's `lint_groups_priority` \
+             (workspace-lints)",
+        ]
+    );
+    fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+    let manifest =
+        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    assert!(
+        manifest.contains(
+            "\nall = { level = \"warn\", priority = -1 }\npedantic = { level = \"warn\", \
+             priority = -1 }\n"
+        ),
+        "{manifest}"
+    );
+}
+
+#[test]
 fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     let fixture = Fixture::new();
     let lints = super::LINTS.replace(
