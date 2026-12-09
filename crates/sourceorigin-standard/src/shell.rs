@@ -31,9 +31,10 @@ pub(crate) struct Word<'a> {
 }
 
 /// A shell command's words, from the start of a line or the `;`, `|` or
-/// `&` before it, to the next, or to the end of a line that doesn't continue
-/// it. A `$(…)`, backticks or a subshell's `( … )` holds commands of its own,
-/// and the command around it goes on after it.
+/// `&` (not a redirect's `&`) before it, to the next, or to the end of a
+/// line that doesn't continue it. A `$(…)`, backticks or a subshell's
+/// `( … )` holds commands of its own, and the command around it goes on
+/// after it.
 pub(crate) struct Command<'a>(Vec<Word<'a>>);
 
 /// A line of a script, as the reader reads it.
@@ -64,8 +65,15 @@ struct Reader<'a> {
     done: Vec<Command<'a>>,
 }
 
-/// A line's code: its text before any comment.
-struct Code<'a>(&'a str);
+/// A line's code: its text before any comment, the byte of each `<<` in it
+/// outside quotes, counting the inside of a `$(…)` in double quotes, and
+/// whether it ends in a `\` that escapes the line's end, which continues
+/// its command.
+struct Code<'a> {
+    text: &'a str,
+    shifts: Vec<usize>,
+    continues: bool,
+}
 
 impl<'a> Command<'a> {
     /// The commands of `script`, each line read whole.
@@ -104,10 +112,8 @@ impl<'a> Command<'a> {
                 starts: !continued,
             });
             heredoc = code.heredoc();
-            let commented = code.0.len() < read.len();
-            continued = heredoc.is_none()
-                && !commented
-                && (scan.folds || code.0.trim_end().ends_with('\\'));
+            let commented = code.text.len() < read.len();
+            continued = heredoc.is_none() && !commented && (scan.folds || code.continues);
             if !continued {
                 reader.end_command();
             }
@@ -315,24 +321,48 @@ impl<'a> Reader<'a> {
         self.nested.last_mut().unwrap_or(&mut self.script)
     }
 
-    /// Reads `line`: each `;`, `|` or `&` outside quotes ends a command, a
-    /// `$(`, a backtick or a `(` that starts a word opens a nested one, and
-    /// the `)` or backtick that matches it closes it. Any other `)` ends a
-    /// command too. Every word ends with the line.
+    /// Reads `line`: each `;`, `|` or `&` outside quotes ends a command,
+    /// but not the `&` of a redirect such as `2>&1` or `&>`. A `$(`, a
+    /// backtick or a `(` that starts a word opens a nested one, and the `)`
+    /// or backtick that matches it closes it. Any other `)` ends a command
+    /// too. Outside single quotes, a `\` escapes the character after it. A
+    /// `$(…)` in double quotes is text, whose own quotes and parentheses
+    /// nest, so its `)` goes back to the double quote around it. Every word
+    /// ends with the line.
     fn line(&mut self, line: &Line<'a>) -> Code<'a> {
         let mut code = line.text;
+        let mut shifts = Vec::new();
         let mut quote: Option<char> = None;
+        let mut substitutions: Vec<Option<char>> = Vec::new();
+        let mut escaping = false;
         let mut previous = None;
         for (at, c) in line.text.char_indices() {
+            if std::mem::take(&mut escaping) {
+                continue;
+            }
             let open = self.innermost();
-            if let Some(closing) = quote {
-                if c == closing {
-                    quote = None;
+            let rest = &line.text[at + c.len_utf8()..];
+            let redirect = matches!(previous, Some('>' | '<')) || rest.starts_with('>');
+            if c == '<' && rest.starts_with('<') && quote.is_none() {
+                shifts.push(at);
+            }
+            if quote.is_some() || !substitutions.is_empty() {
+                match (quote, c) {
+                    (Some(closing), _) if c == closing => quote = None,
+                    (None | Some('"'), '(') if quote.is_none() || previous == Some('$') => {
+                        substitutions.push(quote.take());
+                    }
+                    (None, ')') => quote = substitutions.pop().flatten(),
+                    (None, '"' | '\'') => quote = Some(c),
+                    _ => {}
                 }
             } else if c == '#' && open.start.is_none() {
                 code = &line.text[..at];
                 break;
-            } else if matches!(c, ';' | '|' | '&') || c == ')' && open.closer != Some(')') {
+            } else if matches!(c, ';' | '|')
+                || c == '&' && !redirect
+                || c == ')' && open.closer != Some(')')
+            {
                 open.end_word(line, at);
                 self.end_command();
             } else if Some(c) == open.closer {
@@ -352,13 +382,18 @@ impl<'a> Reader<'a> {
                     quote = Some(c);
                 }
             }
+            escaping = c == '\\' && quote != Some('\'');
             previous = Some(c);
         }
         let end = code.len();
         for open in self.nested.iter_mut().chain([&mut self.script]) {
             open.end_word(line, end);
         }
-        Code(code)
+        Code {
+            text: code,
+            shifts,
+            continues: escaping,
+        }
     }
 
     /// Ends the command being read, which a later word starts again.
@@ -388,11 +423,13 @@ impl<'a> Reader<'a> {
 impl<'a> Code<'a> {
     /// The delimiter of the heredoc the code opens, such as `EOF` for
     /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
-    /// starts with a letter, `_` or a quote, and sits outside an open
-    /// `$((`, unlike the shifts in `$((1 << 2))` and `$((1 << n))`.
+    /// starts with a letter, `_` or a quote, and its `<<` sits outside
+    /// quotes, counting a `$(…)` in double quotes, and outside an open `$((`,
+    /// unlike the shifts in `$((1 << 2))` and `$((1 << n))` and the text of
+    /// `echo "a <<EOF"`.
     fn heredoc(&self) -> Option<&'a str> {
-        let line = self.0;
-        let at = line.match_indices("<<").map(|(at, _)| at).find(|&at| {
+        let line = self.text;
+        let at = self.shifts.iter().copied().find(|&at| {
             let before = &line[..at];
             !line[at + 2..].starts_with('<')
                 && !before.ends_with('<')
