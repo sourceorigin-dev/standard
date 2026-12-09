@@ -76,7 +76,11 @@ impl Repository {
                 path: &source.path,
                 findings: Vec::new(),
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut durations);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut durations,
+            );
             findings.extend(durations.findings);
         }
         findings

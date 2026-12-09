@@ -403,7 +403,7 @@ impl Repository {
     /// Whether a `mod` item's `#[path]`, in any workspace of the repository,
     /// names `path`, from the repository's root.
     pub(super) fn named_by_path(&self, path: &Path) -> bool {
-        self.modules.named_by_path(path)
+        self.workspace.modules.named_by_path(path)
             || self
                 .other_workspaces
                 .iter()
@@ -412,7 +412,7 @@ impl Repository {
 
     /// Each workspace of the repository, its own first, with its modules.
     fn workspaces(&self) -> impl Iterator<Item = (&Metadata, &Modules)> {
-        std::iter::once((&self.metadata, &self.modules)).chain(
+        std::iter::once((&self.workspace.metadata, &self.workspace.modules)).chain(
             self.other_workspaces
                 .iter()
                 .map(|other| (&other.metadata, &other.modules)),
@@ -472,7 +472,11 @@ impl Repository {
         }
         let expects = self.per_crate(|source| {
             let mut free = TestExpects::default();
-            Walk::file(source, self.modules.is_test(&source.path), &mut free);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut free,
+            );
             source
                 .lints
                 .iter()

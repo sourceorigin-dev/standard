@@ -79,7 +79,8 @@ impl Repository {
             return Vec::new();
         }
         let modules = |path: &Path| {
-            self.modules
+            self.workspace
+                .modules
                 .of_file(path)
                 .iter()
                 .map(|module| module.join("::"))
@@ -108,14 +109,18 @@ impl Repository {
                     *module == entry.value || module.starts_with(&format!("{}::", entry.value))
                 })
             });
-            if owns_routes || source.generated || self.modules.is_example(&source.path) {
+            if owns_routes || source.generated || self.workspace.modules.is_example(&source.path) {
                 continue;
             }
             let mut literals = RouteLiterals {
                 path: &source.path,
                 findings: Vec::new(),
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut literals);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut literals,
+            );
             findings.extend(literals.findings);
         }
         findings

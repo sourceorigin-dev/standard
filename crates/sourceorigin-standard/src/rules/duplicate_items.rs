@@ -224,7 +224,11 @@ impl Repository {
                 tokens: &tokens,
                 by_shape: &mut by_shape,
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut bodies);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut bodies,
+            );
         }
         by_shape
             .into_values()

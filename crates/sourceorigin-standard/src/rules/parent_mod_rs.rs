@@ -13,14 +13,14 @@ impl Repository {
         self.rust_files()
             .filter(|path| {
                 path.file_name().is_some_and(|name| name != "mod.rs")
-                    && !self.metadata.is_crate_root(path)
+                    && !self.workspace.metadata.is_crate_root(path)
             })
             .filter_map(|path| {
                 let dir = path.with_extension("");
                 let child = self.rust_files().find(|other| {
                     other.starts_with(&dir)
-                        && !self.modules.of_file(other).is_empty()
-                        && !self.modules.is_test(other)
+                        && !self.workspace.modules.of_file(other).is_empty()
+                        && !self.workspace.modules.is_test(other)
                 })?;
                 Some(Finding {
                     path: path.to_owned(),

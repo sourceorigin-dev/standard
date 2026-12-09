@@ -35,8 +35,9 @@ impl Repository {
     /// from `tools/xtask`, and an `xtask` alias that isn't the standard's.
     /// A wrong or missing alias is fixed.
     pub(super) fn layout(&self) -> Checked {
-        let root = &self.metadata.workspace_root;
+        let root = &self.workspace.metadata.workspace_root;
         let mut findings: Vec<Finding> = self
+            .workspace
             .manifests
             .iter()
             .filter(|manifest| {
@@ -54,6 +55,7 @@ impl Repository {
             })
             .collect();
         let xtask = self
+            .workspace
             .metadata
             .packages
             .iter()

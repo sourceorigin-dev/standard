@@ -13,6 +13,7 @@ impl Repository {
     pub(super) fn anyhow_edges(&self) -> Vec<Finding> {
         let listed = &self.config.anyhow_crates;
         let mut findings: Vec<Finding> = self
+            .workspace
             .metadata
             .packages
             .iter()
@@ -22,7 +23,11 @@ impl Repository {
                     && !listed.iter().any(|listed| listed.value == package.name)
             })
             .map(|package| Finding {
-                path: self.metadata.relative(&package.manifest_path).to_owned(),
+                path: self
+                    .workspace
+                    .metadata
+                    .relative(&package.manifest_path)
+                    .to_owned(),
                 line: 1,
                 message: format!(
                     "the library `{}` depends on `{ANYHOW}`: return a `thiserror` enum instead, \
@@ -35,7 +40,7 @@ impl Repository {
         findings.extend(
             listed
                 .iter()
-                .filter(|listed| !self.metadata.has(&listed.value))
+                .filter(|listed| !self.workspace.metadata.has(&listed.value))
                 .map(|listed| Finding {
                     path: config::PATH.into(),
                     line: listed.line,

@@ -38,7 +38,7 @@ impl Repository {
         let listed = &self.config.no_json_macro;
         let mut findings: Vec<Finding> = listed
             .iter()
-            .filter(|entry| !self.metadata.has(&entry.value))
+            .filter(|entry| !self.workspace.metadata.has(&entry.value))
             .map(|entry| Finding {
                 path: config::PATH.into(),
                 line: entry.line,
@@ -59,7 +59,11 @@ impl Repository {
                 path: &source.path,
                 findings: Vec::new(),
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut macros);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut macros,
+            );
             findings.extend(macros.findings);
         }
         findings

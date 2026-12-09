@@ -3,10 +3,11 @@
 
 use std::path::Path;
 
+use super::Finding;
 use super::manifest::ROOT;
-use super::{Finding, Repository};
+use super::workspaces::CargoWorkspace;
 
-impl Repository {
+impl CargoWorkspace {
     /// Each dependency a crate declares without `workspace = true`, but on
     /// itself, and each path dependency of `[workspace.dependencies]`
     /// without a `version` on a crate that is published.

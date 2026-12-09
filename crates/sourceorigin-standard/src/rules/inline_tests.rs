@@ -37,8 +37,8 @@ impl Repository {
             .iter()
             .filter(|source| {
                 !source.generated
-                    && !self.modules.of_file(&source.path).is_empty()
-                    && !self.modules.is_test(&source.path)
+                    && !self.workspace.modules.of_file(&source.path).is_empty()
+                    && !self.workspace.modules.is_test(&source.path)
             })
             .flat_map(|source| {
                 let file_lines = source.text.lines().count();
@@ -105,7 +105,7 @@ impl Repository {
     /// such as `src/bin/tool.rs`, whose child would be a target of its own.
     fn child_dir(&self, path: &Path) -> Option<(PathBuf, bool)> {
         let name = path.file_name()?;
-        let root = self.metadata.is_crate_root(path);
+        let root = self.workspace.metadata.is_crate_root(path);
         let dir = Modules::child_dir(path, root);
         if root {
             return (name == "lib.rs" || name == "main.rs").then_some((dir, false));

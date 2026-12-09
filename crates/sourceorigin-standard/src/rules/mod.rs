@@ -66,6 +66,7 @@ mod workflows;
 mod workspace_dependencies;
 mod workspace_lints;
 mod workspace_manifest;
+mod workspaces;
 mod yaml;
 
 use std::collections::BTreeMap;
@@ -81,14 +82,11 @@ use budget::{Budget, OtherWorkspace};
 pub use command::{RunError, run};
 use config_comments::Commented;
 use config_syntax::Unreadable;
-use deny_config::DenyConfig;
 use docs_summary::Book;
 use fix::Checked;
 pub use fix::Fix;
 use justfile::Justfile;
 use layout::CargoConfig;
-use manifest::{Manifest, RootManifest};
-use modules::Modules;
 use nextest_config::NextestConfig;
 pub use report::{Report, RuleReport};
 use settings::Settings;
@@ -97,9 +95,8 @@ use source::{Source, Unparsed};
 use t3::T3;
 use text_file::TextFile;
 use toml_file::TomlFile;
-use toolchain::ToolchainFile;
 use workflows::Workflow;
-use workspace_lints::LintLevel;
+use workspaces::CargoWorkspace;
 
 /// Declares the rules: each variant's doc comment is the doc [`Rule::doc`]
 /// returns, its string its stable name, and its method the check it runs on
@@ -550,12 +547,8 @@ impl Finding {
 /// The repository the rules check, loaded once and shared by every rule.
 struct Repository {
     config: Config,
-    /// The workspace's crates.
-    metadata: Metadata,
-    /// The manifests of the workspace's crates.
-    manifests: Vec<TomlFile<Manifest>>,
-    /// The lints `[workspace.lints]` sets.
-    lint_levels: Vec<LintLevel>,
+    /// The root's Cargo workspace.
+    workspace: CargoWorkspace,
     /// Every Rust file git tracks or would track that parses, by path.
     sources: Vec<Source>,
     /// Every one that doesn't.
@@ -564,8 +557,6 @@ struct Repository {
     files: BTreeSet<PathBuf>,
     /// The configuration files that don't parse.
     unreadable: Unreadable,
-    /// Each Rust file's module paths.
-    modules: Modules,
     /// Each crate's budget of exceptions.
     budget: Budget,
     /// The other workspaces the repository holds, whose crates have
@@ -581,14 +572,10 @@ struct Repository {
     t3: Option<T3>,
     /// The manifests, justfiles and workflows, with their comments.
     commented: Vec<Commented>,
-    /// The root manifest.
-    root_manifest: Option<TomlFile<RootManifest>>,
     /// `.cargo/config.toml`.
     cargo_config: Option<TomlFile<CargoConfig>>,
     /// `AGENTS.md`, any `CLAUDE.md`, and the skills.
     agent_files: AgentFiles,
-    /// `rust-toolchain.toml`.
-    toolchain: Option<TomlFile<ToolchainFile>>,
     /// `rustfmt.toml`, empty when missing, and `None` when it doesn't
     /// parse.
     rustfmt: Option<TomlFile<Settings>>,
@@ -598,8 +585,6 @@ struct Repository {
     /// `.config/nextest.toml`, empty when missing, and `None` when it
     /// doesn't parse.
     nextest: Option<TomlFile<NextestConfig>>,
-    /// `deny.toml`.
-    deny: Option<TomlFile<DenyConfig>>,
     /// The justfile, as `just` describes it.
     justfile: Option<Justfile>,
     /// The pull request template.
@@ -633,33 +618,31 @@ impl Repository {
         };
         let (sources, unparsed) = Source::load_all(root)?;
         let mut unreadable = Unreadable::default();
-        let root_manifest = TomlFile::<RootManifest>::load_root(root, &mut unreadable)?;
-        let manifests = TomlFile::load_all(&metadata, &mut unreadable)?;
+        let workspace = CargoWorkspace::load(root, metadata, &sources, &mut unreadable)?;
         let budget = Budget::load(root, &mut unreadable)?;
         let other_workspaces =
-            OtherWorkspace::load_all(root, &metadata, &sources, &mut unreadable)?;
-        let manifest_allows =
-            budget::manifest_allows(root, &metadata, &other_workspaces, &mut unreadable)?;
+            OtherWorkspace::load_all(root, &workspace.metadata, &sources, &mut unreadable)?;
+        let manifest_allows = budget::manifest_allows(
+            root,
+            &workspace.metadata,
+            &other_workspaces,
+            &mut unreadable,
+        )?;
         let justfiles = TextFile::load_all(root, &cargo_locked::JUSTFILES, &mut unreadable)?;
         unreadable.check_others(root)?;
         Ok(Loaded::Repository(Box::new(Self {
             config: Config::load(root)?,
-            manifests,
-            lint_levels: root_manifest.as_ref().map_or_else(Vec::new, LintLevel::all),
-            modules: Modules::of(&metadata, &sources),
             budget,
+            workspace,
             other_workspaces,
             manifest_allows,
-            root_manifest,
             cargo_config: TomlFile::load(root, layout::CARGO_CONFIG, &mut unreadable)?,
             workflows: Workflow::load_all(root, &mut unreadable)?,
             t3: T3::load(root, &mut unreadable)?,
             agent_files: AgentFiles::load(root, &mut unreadable)?,
-            toolchain: TomlFile::load(root, toolchain::PATH, &mut unreadable)?,
             rustfmt: TomlFile::load_or_empty(root, rustfmt_config::PATH, &mut unreadable)?,
             clippy: TomlFile::load_or_empty(root, clippy_config::PATH, &mut unreadable)?,
             nextest: TomlFile::load_or_empty(root, nextest_config::PATH, &mut unreadable)?,
-            deny: TomlFile::load(root, deny_config::PATH, &mut unreadable)?,
             justfile: Justfile::load(root),
             pr_template: TextFile::load_all(root, &[pr_template::PATH], &mut unreadable)?.pop(),
             book: TomlFile::load(root, docs_summary::BOOK, &mut unreadable)?,
@@ -667,7 +650,6 @@ impl Repository {
             commented: Commented::load_all(root, &mut unreadable)?,
             justfiles,
             synced: Synced::load(root)?,
-            metadata,
             files: Workspace::new(root)
                 .files(&[])?
                 .into_iter()
@@ -778,7 +760,8 @@ impl Repository {
 
     /// The name of the crate owning `path`, from the repository's root.
     fn crate_of(&self, path: &Path) -> Option<&str> {
-        self.metadata
+        self.workspace
+            .metadata
             .package_of(&path.to_string_lossy())
             .map(|package| package.name.as_str())
     }

@@ -226,7 +226,11 @@ impl Repository {
                 denied,
                 findings: Vec::new(),
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut fields);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut fields,
+            );
             findings.extend(fields.findings);
         }
         findings

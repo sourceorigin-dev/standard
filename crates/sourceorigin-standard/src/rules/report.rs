@@ -130,6 +130,7 @@ impl Repository {
                 .sum()
         };
         let workspace_allows = self
+            .workspace
             .lint_levels
             .iter()
             .filter(|lint| lint.allowed())
