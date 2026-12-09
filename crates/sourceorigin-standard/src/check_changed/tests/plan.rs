@@ -1,10 +1,25 @@
 use super::super::change::{Outcome, Scope, Step};
-use super::{DOC_TEST, FMT_CHECK, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, UI_CHECK, crates};
+use super::{DOC_TEST, LINT, OPENAPI_CHECK, PLAYWRIGHT, Recipe, Run, crates};
+
+const FMT_CHECK: Recipe = Recipe {
+    command: &["just", "fmt-check"],
+    run: Run::Workspace,
+};
+const UI_CHECK: Recipe = Recipe {
+    command: &["just", "ui-check"],
+    run: Run::Workspace,
+};
 
 /// The command and outcome of `recipe` in the job `id`, for a change
 /// reaching `scope`, or not running its step.
 fn plan(id: &'static str, recipe: &Recipe, scope: Option<&Scope>) -> (String, Outcome) {
-    let step = Step::plan(id, recipe, scope.ok_or_else(|| "why".to_owned()));
+    let command = recipe.command.iter().map(ToString::to_string).collect();
+    let step = Step::plan(
+        id,
+        command,
+        recipe.run,
+        scope.ok_or_else(|| "why".to_owned()),
+    );
     (step.command.join(" "), step.outcome)
 }
 

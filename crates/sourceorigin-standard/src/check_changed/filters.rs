@@ -7,7 +7,7 @@ use std::path::Path;
 use globset::{GlobBuilder, GlobMatcher};
 use yaml_rust2::{Yaml, YamlLoader};
 
-use super::{Error, Filter};
+use super::Error;
 
 /// Where the filters live, from the repository's root.
 pub(super) const PATH: &str = ".github/filters.yml";
@@ -104,14 +104,15 @@ impl Pattern {
     }
 }
 
-/// The filters of `.github/filters.yml`, each compiled to its patterns.
+/// The filters of `.github/filters.yml`, each compiled to its patterns, by
+/// its name.
 #[derive(Debug)]
-pub(super) struct Filters<F> {
+pub(super) struct Filters {
     quantifier: Quantifier,
-    patterns: BTreeMap<F, Vec<Pattern>>,
+    patterns: BTreeMap<String, Vec<Pattern>>,
 }
 
-impl<F: Filter> Filters<F> {
+impl Filters {
     /// Loads the filters under `root`, to match with `quantifier`.
     pub(super) fn load(root: &Path, quantifier: Quantifier) -> Result<Self, Error> {
         let path = root.join(PATH);
@@ -137,21 +138,9 @@ impl<F: Filter> Filters<F> {
                 file: PATH,
                 expected: "a filter's name to be a string",
             })?;
-            let filter = F::ALL
-                .iter()
-                .copied()
-                .find(|filter| filter.name() == name)
-                .ok_or_else(|| Error::UnknownFilter {
-                    name: name.to_owned(),
-                })?;
             let mut list = Vec::new();
             Self::add(name, item, &mut list)?;
-            patterns.insert(filter, list);
-        }
-        if let Some(missing) = F::ALL.iter().find(|filter| !patterns.contains_key(filter)) {
-            return Err(Error::MissingFilter {
-                name: missing.name(),
-            });
+            patterns.insert(name.to_owned(), list);
         }
         Ok(Self {
             quantifier,
@@ -180,19 +169,25 @@ impl<F: Filter> Filters<F> {
         Ok(())
     }
 
-    /// Whether `path`, from the repository's root, matches `filter`.
-    pub(super) fn matches(&self, filter: F, path: &str) -> bool {
+    /// Whether the file names the filter `name`.
+    pub(super) fn has(&self, name: &str) -> bool {
+        self.patterns.contains_key(name)
+    }
+
+    /// Whether `path`, from the repository's root, matches the filter
+    /// `name`.
+    pub(super) fn matches(&self, name: &str, path: &str) -> bool {
         self.patterns
-            .get(&filter)
+            .get(name)
             .is_some_and(|patterns| self.quantifier.matches(patterns, path))
     }
 
-    /// The filters any of `paths` matches.
-    pub(super) fn matching(&self, paths: &BTreeSet<String>) -> BTreeSet<F> {
+    /// The names of the filters any of `paths` matches.
+    pub(super) fn matching(&self, paths: &BTreeSet<String>) -> BTreeSet<String> {
         self.patterns
             .keys()
-            .copied()
-            .filter(|&filter| paths.iter().any(|path| self.matches(filter, path)))
+            .filter(|name| paths.iter().any(|path| self.matches(name, path)))
+            .cloned()
             .collect()
     }
 }

@@ -1,13 +1,11 @@
-use std::collections::BTreeSet;
-
-use super::super::filters::Quantifier;
+use super::super::filters::{Filters, Quantifier};
 use super::super::modules::Modules;
-use super::super::workflow::Workflow;
+use super::super::workflow::{Condition, Workflow};
 use super::super::{Drift, Error};
-use super::{AUDIT, CI, FMT_CHECK, Filter, UI_CHECK, set};
-use crate::check_changed::{Ci, Job, Recipe, Run, Trigger};
+use super::{CI, DOC_TEST, FILTERS, LINT, OPENAPI_CHECK, PLAYWRIGHT, set};
+use crate::check_changed::{Ci, Recipe, Run};
 
-/// A workflow matching [`CI`].
+/// A workflow [`CI`] can follow.
 const WORKFLOW: &str = "
 on: pull_request
 jobs:
@@ -35,11 +33,13 @@ jobs:
     strategy:
       matrix:
         include:
-          - run: |
+          - name: lint
+            run: |
               just lint
               just openapi-check
           - run: just doc-test
     steps:
+      - run: just build
       - run: ${{ matrix.run }}
   ui:
     needs: changes
@@ -56,40 +56,85 @@ jobs:
     needs: [changes, checks, rust, ui, docs]
 ";
 
-#[test]
-fn a_table_matching_the_workflow_has_no_drift() {
-    let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
-    assert_eq!(workflow.quantifier, Quantifier::Some);
-    assert_eq!(CI.drifts(&workflow), []);
+fn filters() -> Filters {
+    Filters::parse(FILTERS, Quantifier::Some).expect("the filters parse")
 }
 
-/// Each kind of drift, including a trigger read through an output built
-/// from two filters, which reads both.
+/// When the step running `recipe` in the job `job` runs.
+fn condition(workflow: &Workflow, job: &str, recipe: &str) -> Condition {
+    let call = workflow
+        .jobs
+        .iter()
+        .filter(|found| found.id == job)
+        .flat_map(|found| &found.calls)
+        .find(|call| call.recipe == recipe)
+        .expect("the job runs the recipe");
+    workflow.condition(&call.outputs)
+}
+
+/// Each job but `changes`, in the workflow's order, with the filters that
+/// start it and the recipes it runs in order, `nix develop` included: a
+/// matrix job as one job per leg, named by its entry's `name` or its
+/// script's first line, running its script where the step runs
+/// `${{ matrix.run }}`. An output reading two filters starts its jobs on
+/// either.
 #[test]
-fn drift_between_the_table_and_the_workflow_is_named() {
+fn jobs_are_read_from_the_workflow() {
+    let jobs = |source: &str| {
+        let workflow = Workflow::parse(source, Modules::default()).expect("the workflow parses");
+        assert_eq!(CI.drifts(&workflow, &filters()), []);
+        workflow
+            .jobs
+            .iter()
+            .map(|job| {
+                let calls: Vec<_> = job.calls.iter().map(|call| call.recipe.clone()).collect();
+                let trigger = workflow.condition(&job.outputs).to_string();
+                (job.id.clone(), trigger, calls.join(", "))
+            })
+            .collect::<Vec<_>>()
+    };
+    let job = |id: &str, trigger: &str, calls: &str| {
+        (id.to_owned(), trigger.to_owned(), calls.to_owned())
+    };
+    assert_eq!(
+        jobs(WORKFLOW),
+        [
+            job("checks", "`deny` or `rust`", "fmt-check, audit"),
+            job("rust (lint)", "`rust`", "build, lint, openapi-check"),
+            job("rust (just doc-test)", "`rust`", "build, doc-test"),
+            job("ui", "`ui`", "ui-check, test-playwright"),
+            job("docs", "every change", "docs"),
+            job("ci", "every change", ""),
+        ]
+    );
+    let two = WORKFLOW.replace(
+        "steps.filter.outputs.ui == 'true'",
+        "(steps.filter.outputs.ui == 'true' || steps.filter.outputs.docs == 'true')",
+    );
+    assert_eq!(
+        jobs(&two)[3],
+        job("ui", "`docs` or `ui`", "ui-check, test-playwright")
+    );
+    let cmd = WORKFLOW
+        .replace("            run: |", "            cmd: |")
+        .replace(
+            "          - run: just doc-test",
+            "          - cmd: just doc-test",
+        )
+        .replace("${{ matrix.run }}", "${{ matrix.cmd }}");
+    assert_eq!(jobs(&cmd), jobs(WORKFLOW));
+}
+
+/// Each way `check-changed` can't follow a workflow, including an unknown
+/// output in a step's `if:` it doesn't evaluate, an output reading a filter
+/// the filters file lacks, arguments the table doesn't state the local
+/// command for, a `just` named by an expression or run in another
+/// `working-directory`, and a command that is an expression no matrix entry
+/// gives, as in a matrix holding more than `include`, or after `&&` or an
+/// assignment.
+#[test]
+fn drifts_are_named() {
     let cases = [
-        (
-            "  ui:\n    needs: changes\n    if: needs.changes.outputs.ui == 'true'\n    steps:\n      \
-             - run: just ui-check\n      - run: just test-playwright\n",
-            "",
-            vec![Drift::Missing { job: "ui" }],
-        ),
-        (
-            "  docs:\n",
-            "  links:\n    runs-on: ubuntu-latest\n  docs:\n",
-            vec![Drift::Unlisted {
-                job: "links".to_owned(),
-            }],
-        ),
-        (
-            "      - run: just ui-check\n",
-            "      - run: just ui-check --fast && just ui-build\n",
-            vec![Drift::Recipes {
-                job: "ui",
-                table: set(&["test-playwright", "ui-check"]),
-                workflow: set(&["test-playwright", "ui-build", "ui-check"]),
-            }],
-        ),
         (
             "      - if: needs.changes.outputs.deny == 'true'\n",
             "      - if: needs.changes.outputs.audit == 'true'\n",
@@ -99,24 +144,11 @@ fn drift_between_the_table_and_the_workflow_is_named() {
             }],
         ),
         (
-            "  ci:\n    if: always()\n    needs: [changes, checks, rust, ui, docs]\n",
-            "",
-            vec![Drift::StaleIgnore { job: "ci" }],
-        ),
-        (
-            "  docs:\n",
-            "  docker:\n    if: needs.changes.outputs.rust == 'true'\n  docs:\n",
-            vec![Drift::Unlisted {
-                job: "docker".to_owned(),
-            }],
-        ),
-        (
-            "    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.deny == 'true'",
-            "    if: needs.changes.outputs.rust == 'true'",
-            vec![Drift::Trigger {
-                job: "checks",
-                table: set(&["deny", "rust"]),
-                workflow: set(&["rust"]),
+            "      - if: needs.changes.outputs.deny == 'true'\n",
+            "      - if: needs.changes.outputs.typo == 'true' && github.event_name != 'push'\n",
+            vec![Drift::UnknownOutput {
+                job: "checks".to_owned(),
+                output: "typo".to_owned(),
             }],
         ),
         (
@@ -129,11 +161,84 @@ fn drift_between_the_table_and_the_workflow_is_named() {
         ),
         (
             "steps.filter.outputs.ui == 'true'",
-            "(steps.filter.outputs.ui == 'true' || steps.filter.outputs.docs == 'true')",
-            vec![Drift::Trigger {
-                job: "ui",
-                table: set(&["ui"]),
-                workflow: set(&["docs", "ui"]),
+            "(steps.filter.outputs.ui == 'true' || steps.filter.outputs.web == 'true')",
+            vec![Drift::UnknownFilter {
+                output: "ui".to_owned(),
+                filter: "web".to_owned(),
+            }],
+        ),
+        (
+            "      - run: just test-playwright\n",
+            "",
+            vec![Drift::Unused {
+                recipe: PLAYWRIGHT.command,
+            }],
+        ),
+        (
+            "      - run: just fmt-check\n",
+            "      - run: just fmt-check --all\n",
+            vec![Drift::Arguments {
+                job: "checks".to_owned(),
+                recipe: "fmt-check".to_owned(),
+            }],
+        ),
+        (
+            "      - run: just test-playwright\n",
+            "      - run: just test-playwright --headed\n      - run: just ${{ matrix.recipe }}\n",
+            vec![Drift::Unreadable {
+                job: "ui".to_owned(),
+                script: "just ${{ matrix.recipe }}".to_owned(),
+            }],
+        ),
+        (
+            "      - run: just ui-check\n",
+            "      - run: ${{ matrix.run }}\n      - run: ${{ inputs.check }} --fast\n      \
+             - run: make && ${{ matrix.run }}\n      - run: CI=1 ${{ inputs.check }}\n",
+            [
+                "${{ matrix.run }}",
+                "${{ inputs.check }} --fast",
+                "make && ${{ matrix.run }}",
+                "CI=1 ${{ inputs.check }}",
+            ]
+            .map(|script| Drift::Unreadable {
+                job: "ui".to_owned(),
+                script: script.to_owned(),
+            })
+            .into(),
+        ),
+        (
+            "      - run: ${{ matrix.run }}\n",
+            "      - run: ${{ matrix.command }}\n",
+            ["rust (lint)", "rust (2)"]
+                .map(|job| Drift::Unreadable {
+                    job: job.to_owned(),
+                    script: "${{ matrix.command }}".to_owned(),
+                })
+                .into_iter()
+                .chain([LINT, OPENAPI_CHECK, DOC_TEST].map(|recipe| Drift::Unused {
+                    recipe: recipe.command,
+                }))
+                .collect(),
+        ),
+        (
+            "        include:\n",
+            "        os: [linux]\n        include:\n",
+            [Drift::Unreadable {
+                job: "rust".to_owned(),
+                script: "${{ matrix.run }}".to_owned(),
+            }]
+            .into_iter()
+            .chain([LINT, OPENAPI_CHECK, DOC_TEST].map(|recipe| Drift::Unused {
+                recipe: recipe.command,
+            }))
+            .collect(),
+        ),
+        (
+            "    runs-on: ubuntu-latest\n",
+            "    defaults:\n      run:\n        working-directory: site\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "nix develop --command just docs".to_owned(),
             }],
         ),
     ];
@@ -141,8 +246,18 @@ fn drift_between_the_table_and_the_workflow_is_named() {
         assert!(WORKFLOW.contains(from), "{from}");
         let workflow = Workflow::parse(&WORKFLOW.replace(from, to), Modules::default())
             .expect("the workflow parses");
-        assert_eq!(CI.drifts(&workflow), drifts, "{from} -> {to}");
+        assert_eq!(CI.drifts(&workflow, &filters()), drifts, "{from} -> {to}");
     }
+    let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
+    let twice = Ci {
+        recipes: &[LINT, LINT],
+    };
+    assert_eq!(
+        twice.drifts(&workflow, &filters()),
+        [Drift::Twice {
+            recipe: "lint".to_owned()
+        }]
+    );
 }
 
 /// A step's `if:` reading `changes` outputs runs it only for their filters;
@@ -151,12 +266,11 @@ fn drift_between_the_table_and_the_workflow_is_named() {
 #[test]
 fn a_step_runs_when_its_own_if_holds() {
     let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
-    let audit = workflow.condition("checks", &AUDIT);
+    let audit = condition(&workflow, "checks", "audit");
     assert_eq!(audit.to_string(), "`deny`");
-    assert!(audit.holds(&BTreeSet::from([Filter::Rust, Filter::Deny])));
-    assert!(!audit.holds(&BTreeSet::from([Filter::Rust])));
-    let unconditional = workflow.condition("checks", &FMT_CHECK);
-    assert!(unconditional.holds(&BTreeSet::<Filter>::new()));
+    assert!(audit.holds(&set(&["rust", "deny"])));
+    assert!(!audit.holds(&set(&["rust"])));
+    assert!(condition(&workflow, "checks", "fmt-check").holds(&set(&[])));
 
     for (from, to) in [
         (
@@ -166,24 +280,22 @@ fn a_step_runs_when_its_own_if_holds() {
         (
             "      - run: just ui-check\n",
             "      - if: needs.changes.outputs.deny == 'true'\n        run: just ui-check\n      \
-             - run: just ui-check --fast\n",
+             - run: just ui-check\n",
         ),
     ] {
         let workflow = Workflow::parse(&WORKFLOW.replace(from, to), Modules::default())
             .expect("the workflow parses");
-        assert_eq!(CI.drifts(&workflow), [], "{to}");
+        assert_eq!(CI.drifts(&workflow, &filters()), [], "{to}");
         assert!(
-            workflow
-                .condition("ui", &UI_CHECK)
-                .holds(&BTreeSet::<Filter>::new()),
+            condition(&workflow, "ui", "ui-check").holds(&set(&[])),
             "{to}"
         );
     }
 }
 
 /// A `just` in quotes, a comment, a heredoc's body or another command's
-/// arguments, or a quoted word, an option or a redirect after `just`, calls
-/// no recipe.
+/// arguments, or given only an option, calls no recipe; a quoted word after
+/// `just` names none `check-changed` can read.
 #[test]
 fn a_quoted_or_commented_just_calls_no_recipe() {
     let workflow = WORKFLOW.replace(
@@ -194,45 +306,100 @@ fn a_quoted_or_commented_just_calls_no_recipe() {
          echo just ui-build\n          cargo install just --locked\n          just --version\n",
     );
     let workflow = Workflow::parse(&workflow, Modules::default()).expect("the workflow parses");
-    assert_eq!(CI.drifts(&workflow), []);
+    assert_eq!(
+        CI.drifts(&workflow, &filters()),
+        [Drift::Unreadable {
+            job: "ui".to_owned(),
+            script: "just \"arg\" ui-build".to_owned(),
+        }]
+    );
 }
 
-/// A table whose `web` job runs a module's recipe, `just web test`.
-const MODULE_CI: Ci<Filter> = Ci {
-    jobs: &[Job {
-        id: "web",
-        trigger: Trigger::EveryChange,
-        recipes: &[Recipe {
-            command: &["just", "web", "test"],
-            run: Run::Workspace,
-        }],
+/// A table giving a module's recipe, `just web test`, its own [`Run`].
+const MODULE_CI: Ci = Ci {
+    recipes: &[Recipe {
+        command: &["just", "web", "test"],
+        run: Run::InCi("needs a browser"),
     }],
-    ignored: &[],
 };
 
-/// A module's recipe compares by its whole path, so `just web` (the
-/// module's default recipe) or `just web lint` isn't `just web test`, while
-/// its arguments may still differ.
+/// A module's recipe matches the table by its whole path, so `just web`
+/// (the module's default recipe) or `just web lint` isn't `just web test`,
+/// while its arguments may differ. A recipe the table doesn't give runs as
+/// `just <path>` on the whole workspace, but only when CI passes it no
+/// arguments, and a redirect is none. A `just` in a subshell calls its
+/// recipe, and one that isn't the command word calls none; only options call
+/// none either. A first word that is neither a module nor a recipe, such as a
+/// flag, an expression after a module, or no word, a redirect aside, calls
+/// nothing `check-changed` can read.
 #[test]
-fn a_module_recipe_compares_by_its_path() {
+fn a_module_recipe_matches_the_table_by_its_path() {
     let modules = || {
         serde_json::from_str::<Modules>(
             r#"{"modules": {"web": {"recipes": {"lint": {}, "test": {}}}}}"#,
         )
         .expect("the modules parse")
     };
-    let drift = |workflow: &[&str]| {
-        vec![Drift::Recipes {
-            job: "web",
-            table: set(&["web test"]),
-            workflow: set(workflow),
-        }]
+    let unused = Drift::Unused {
+        recipe: &["just", "web", "test"],
     };
     for (run, drifts) in [
         ("just web test --fast", vec![]),
         ("just web::test", vec![]),
-        ("just web", drift(&["web"])),
-        ("just web && just web lint", drift(&["web", "web lint"])),
+        ("just web", vec![unused.clone()]),
+        (
+            "just --quiet web test",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just --quiet web test".to_owned(),
+                },
+                unused.clone(),
+            ],
+        ),
+        (
+            "just",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just".to_owned(),
+                },
+                unused.clone(),
+            ],
+        ),
+        ("just web && just web lint # fast", vec![unused.clone()]),
+        (
+            "just web ${{ matrix.recipe }}",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just web ${{ matrix.recipe }}".to_owned(),
+                },
+                unused.clone(),
+            ],
+        ),
+        (
+            "just web lint --fix; just web test",
+            vec![Drift::Arguments {
+                job: "web".to_owned(),
+                recipe: "web lint".to_owned(),
+            }],
+        ),
+        ("echo just checking && just web test", vec![]),
+        ("(just web test)", vec![]),
+        ("just web test 2>&1 | tee log", vec![]),
+        ("just web test > log", vec![]),
+        ("just --list", vec![unused.clone()]),
+        (
+            "just >log",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just >log".to_owned(),
+                },
+                unused.clone(),
+            ],
+        ),
     ] {
         let yaml = format!(
             "jobs:\n  changes:\n    steps:\n      - id: filter\n        uses: \
@@ -240,8 +407,14 @@ fn a_module_recipe_compares_by_its_path() {
              web:\n    steps:\n      - run: {run}\n"
         );
         let workflow = Workflow::parse(&yaml, modules()).expect("the workflow parses");
-        assert_eq!(MODULE_CI.drifts(&workflow), drifts, "{run}");
+        assert_eq!(MODULE_CI.drifts(&workflow, &filters()), drifts, "{run}");
     }
+    let (command, run) = MODULE_CI.recipe("web test", &modules());
+    assert_eq!(command, ["just", "web", "test"]);
+    assert!(matches!(run, Run::InCi("needs a browser")));
+    let (command, run) = MODULE_CI.recipe("web lint", &modules());
+    assert_eq!(command, ["just", "web", "lint"]);
+    assert!(matches!(run, Run::Workspace));
 }
 
 #[test]
@@ -288,21 +461,12 @@ fn a_step_if_check_changed_cant_read_runs_whenever_its_job_does() {
         );
         let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
         assert!(
-            workflow
-                .condition("checks", &AUDIT)
-                .holds(&BTreeSet::from([Filter::Rust])),
+            condition(&workflow, "checks", "audit").holds(&set(&["rust"])),
             "{gate}"
         );
     }
     let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
-    assert!(
-        !workflow
-            .condition("checks", &AUDIT)
-            .holds(&BTreeSet::from([Filter::Rust]))
-    );
-    assert!(
-        workflow
-            .condition("checks", &AUDIT)
-            .holds(&BTreeSet::from([Filter::Deny]))
-    );
+    let audit = condition(&workflow, "checks", "audit");
+    assert!(!audit.holds(&set(&["rust"])));
+    assert!(audit.holds(&set(&["deny"])));
 }

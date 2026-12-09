@@ -130,14 +130,25 @@ impl<'a> Command<'a> {
     }
 
     /// Its words from the command word on, if the command word is `program`
-    /// or a path ending in `/program`. The command word is the word after any
+    /// or a path ending in `/program`, as [`Self::invocation`] finds it.
+    pub(crate) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
+        self.invocation().filter(|words| {
+            words[0]
+                .text
+                .strip_suffix(program)
+                .is_some_and(|path| path.is_empty() || path.ends_with('/'))
+        })
+    }
+
+    /// Its words from the command word on, none when the command word is
+    /// quoted or missing. The command word is the word after any
     /// `NAME=value` assignments, the keywords `if`, `then`, `elif`, `else`,
     /// `do`, `while`, `until`, `!` and `{`, `nix develop` or `nix shell` up
     /// to its `--command` or `-c`, and the commands, by name or path, that
     /// run the command after them, with their options up to a `--` and the
     /// values those take: `env` and `sudo` with any `NAME=value` after them,
     /// even quoted, `exec`, `time`, `nice`, and `timeout` with its duration.
-    pub(crate) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
+    pub(crate) fn invocation(&self) -> Option<&[Word<'a>]> {
         let word = |at: usize| {
             self.0
                 .get(at)
@@ -236,10 +247,8 @@ impl<'a> Command<'a> {
                     .count();
             }
         }
-        word(at)?
-            .strip_suffix(program)
-            .is_some_and(|path| path.is_empty() || path.ends_with('/'))
-            .then(|| &self.0[at..])
+        word(at)?;
+        Some(&self.0[at..])
     }
 }
 

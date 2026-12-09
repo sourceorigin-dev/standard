@@ -440,118 +440,109 @@ agent can hand work back without running the whole suite or guessing.
   picomatch globs with `dot: true`, YAML anchors resolved, `!` negating a
   pattern, and the `predicate-quantifier` (`some`, `every` or
   `some-with-excludes`) of the workflow's paths-filter step.
+- It reads each job of `.github/workflows/ci.yml` in order: the filters
+  that start it, through the `changes` outputs its `if:` reads (every
+  change when it reads none), and the `just` recipes its steps' `run:`
+  scripts call, in the order they appear. It reads each script as the
+  shell does: only a `just` that is a command word calls a recipe, as in
+  `(just lint)` or `nix develop --command just docs`, not one in quotes, a
+  comment, a heredoc or another command's arguments, as in
+  `echo just lint`, and `just --version`, given only options, calls none.
+  Each `${{ … }}` is one word, which GitHub fills in before the shell runs.
+  A matrix job whose step runs
+  `${{ matrix.<key> }}`, and whose `strategy.matrix` is only a non-empty
+  `include`, is one job per entry, as CI runs its legs in parallel: each
+  runs its entry's `<key>` script at that step, and is named after the
+  entry's `name`, such as `rust (lint)`, else its script's first line, else
+  its position.
+  A job that runs no recipe, such as the `ci` summary job or one that runs
+  `cargo` or a reusable workflow, runs nothing here, and the summary lists
+  it as left to CI.
 - It runs the recipes of each job the matched filters start, but those
   whose step has an `if:` of its own on the `changes` outputs that the
   change doesn't meet: a job that audits dependencies only when they change
   carries `if: needs.changes.outputs.deny == 'true'` on its `just audit`
   step, and `check-changed` reads that from `ci.yml`. It reads such an
   `if:` only as outputs compared with `'true'` and joined by `||`, and runs
-  a step with any other `if:` whenever its job runs. Recipes that
-  take crates run on the crates the change touches and every crate depending
-  on them, from `cargo metadata`, plus the `builds` edges of
-  `standard.toml`. A path the filters cover but no crate owns, such as `Cargo.lock`,
-  widens them to the whole workspace.
+  a step with any other `if:` whenever its job runs. Each recipe runs as
+  `just <recipe>` on the whole workspace, unless the repository's table
+  gives it. Recipes that take crates run on the crates the change touches
+  and every crate depending on them, from `cargo metadata`, plus the
+  `builds` edges of `standard.toml`. A path the filters cover but no crate
+  owns, such as `Cargo.lock`, widens them to the whole workspace.
 - A failed check skips the rest of its job, as a failed step does in CI,
-  while the other jobs still run.
+  while the other jobs, and the other legs of a matrix job, still run.
 - It leaves slow jobs to CI and prints their commands, prints a summary of
   every check (passed, FAILED, skipped or left to CI, with the reason), and
   fails if a check failed.
 
-The repository describes its CI as a typed table: an enum implementing
-[`Filter`] that names the filters, and a [`Ci`] of [`Job`]s, each with the
-filters that start it and the [`Recipe`]s it runs. Loading
-`.github/filters.yml` fails when it names a filter the enum doesn't, or
-misses one it does. [`Ci::check_workflow`],
-called from a unit test, fails when the table and
-`.github/workflows/ci.yml` disagree: a job in neither the table nor its
-`ignored` list, a job whose `if:` reads the `changes` outputs of other
-filters than its trigger names, a job or step whose `if:` reads an output
-`changes` doesn't set, or a job whose `run:` scripts, matrix entries
-included, call other `just` recipes than the table's. A recipe compares by
-its path through the justfile's modules, which `just --dump` lists, and not
-by its arguments: `just web test --fast` runs `web test`, which `just web`
-doesn't. [`Ci::run`] checks the same before running anything.
+The repository's xtask holds only what `ci.yml` can't say: a [`Ci`] table
+of the [`Recipe`]s that run otherwise than as `just <recipe>` on the whole
+workspace, each with its local command and its [`Run`]: on the crates the
+change reaches, only when it reaches named crates, or only in CI, with the
+reason. The whole workspace is the default, so a [`Run::Workspace`] entry
+only gives the local command of a recipe CI passes arguments, as
+`check-changed` can't tell which to run here: `just publish` without CI's
+`--dry-run` would publish. A recipe applies in every job that runs it, so the
+table gives it once, and compares by its path through the justfile's
+modules, which `just --dump` lists: `just web test --fast` runs `web test`,
+which `just web` doesn't. [`Ci::check_workflow`], called from a unit test,
+fails when `check-changed` can't follow the workflow:
 
-[`Filter`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/trait.Filter.html
+- a job or step whose `if:` reads an output `changes` doesn't set, even
+  in an `if:` it doesn't evaluate, or an output that reads a filter
+  `.github/filters.yml` doesn't have;
+- a `just` it can't read as a recipe: one followed by an expression, such
+  as `just ${{ matrix.recipe }}` or `just web ${{ matrix.recipe }}`, by a
+  flag or assignment, such as `just --quiet lint`, by a quoted word, by a
+  word that is neither a recipe nor a module of the justfile, or by
+  nothing but redirects, which runs the default recipe;
+- a `just`, or a command that is an expression, in a `working-directory`
+  other than `.`, from the step, the job's `defaults.run` or the
+  workflow's, where `just` reads another justfile;
+- a command that is an expression, even after `&&` or an assignment, as in
+  `make && ${{ matrix.run }}`, but for a whole `run:` script
+  `${{ matrix.<key> }}` whose matrix is only a non-empty `include` whose
+  entries each hold `<key>`;
+- a recipe CI passes arguments that the table doesn't give;
+- a recipe of the table that no job runs, or that the table gives twice.
+
+[`Ci::run`] checks the same before running anything.
+
 [`Ci`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html
-[`Job`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Job.html
 [`Recipe`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Recipe.html
+[`Run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/enum.Run.html
+[`Run::Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/enum.Run.html#variant.Workspace
 [`Ci::check_workflow`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.check_workflow
 [`Ci::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.run
 
 ## Wiring it into a repository's xtask
 
 The repository's `tools/xtask` depends on the crate from crates.io, hands
-the arguments after `standard` to [`rules::run`], and describes its CI for
-`check-changed`. Its jobs carry the keys
-`ci.yml` gives them, each filter its name in `.github/filters.yml`, and the
-`lint`, `test` and `doc-test` recipes take `--package=<crate>` arguments:
+the arguments after `standard` to [`rules::run`], and gives `check-changed`
+the recipes of `ci.yml` that don't run as `just <recipe>` on the whole
+workspace. Here the `lint`, `test` and `doc-test` recipes take
+`--package=<crate>` arguments, and CI runs `just build --release`, which
+runs here as `just build`:
 
 ```rust,no_run
 use std::path::Path;
 use std::process::ExitCode;
 
-use sourceorigin_standard::check_changed::{self, Ci, DEFAULT_BASE, Job, Recipe, Run, Trigger};
+use sourceorigin_standard::check_changed::{Ci, DEFAULT_BASE, Recipe, Run};
 use sourceorigin_standard::rules;
 
-/// A filter of .github/filters.yml.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Filter {
-    Rust,
-    Deny,
-    Ui,
-}
-
-impl check_changed::Filter for Filter {
-    const ALL: &'static [Self] = &[Self::Rust, Self::Deny, Self::Ui];
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Rust => "rust",
-            Self::Deny => "deny",
-            Self::Ui => "ui",
-        }
-    }
-}
-
-const fn recipe(command: &'static [&'static str], run: Run) -> Recipe {
-    Recipe { command, run }
-}
-
-/// The jobs of .github/workflows/ci.yml.
-const CI: Ci<Filter> = Ci {
-    jobs: &[
-        Job {
-            id: "checks",
-            trigger: Trigger::AnyOf(&[Filter::Rust, Filter::Deny]),
-            recipes: &[
-                recipe(&["just", "fmt-check"], Run::Workspace),
-                recipe(&["just", "audit"], Run::Workspace),
-            ],
-        },
-        Job {
-            id: "rust",
-            trigger: Trigger::AnyOf(&[Filter::Rust]),
-            recipes: &[
-                recipe(&["just", "lint"], Run::Crates { libraries_only: false }),
-                recipe(&["just", "test"], Run::Crates { libraries_only: false }),
-                recipe(&["just", "doc-test"], Run::Crates { libraries_only: true }),
-                recipe(&["just", "openapi-check"], Run::Only(&["daemon"])),
-            ],
-        },
-        Job {
-            id: "browser",
-            trigger: Trigger::AnyOf(&[Filter::Ui]),
-            recipes: &[recipe(&["just", "test-browser"], Run::InCi("slow, so drafts skip it too"))],
-        },
-        Job {
-            id: "docs",
-            trigger: Trigger::EveryChange,
-            recipes: &[recipe(&["just", "docs"], Run::Workspace)],
-        },
+/// The recipes of .github/workflows/ci.yml that don't run as
+/// `just <recipe>` on the whole workspace.
+const CI: Ci = Ci {
+    recipes: &[
+        Recipe { command: &["just", "build"], run: Run::Workspace },
+        Recipe { command: &["just", "lint"], run: Run::Crates { libraries_only: false } },
+        Recipe { command: &["just", "test"], run: Run::Crates { libraries_only: false } },
+        Recipe { command: &["just", "doc-test"], run: Run::Crates { libraries_only: true } },
+        Recipe { command: &["just", "openapi-check"], run: Run::Only(&["daemon"]) },
+        Recipe { command: &["just", "test-browser"], run: Run::InCi("slow, so drafts skip it too") },
     ],
-    // The summary job, which runs no check.
-    ignored: &["ci"],
 };
 
 fn root() -> &'static Path {
@@ -572,10 +563,10 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
 }
 
-/// Fails until the table and ci.yml change together.
+/// Fails while `check-changed` can't follow ci.yml with the table.
 #[test]
 fn ci_matches_the_workflow() {
-    CI.check_workflow(root()).expect("the CI table matches ci.yml and filters.yml");
+    CI.check_workflow(root()).expect("check-changed follows ci.yml and filters.yml");
 }
 ```
 

@@ -1,12 +1,13 @@
 //! `check-changed`: CI's quick checks, for only what changed since the
 //! merge base with a branch, counting uncommitted and untracked files.
 //!
-//! A repository describes its CI as a [`Ci`] table: each job of
-//! `.github/workflows/ci.yml`, the [`Filter`]s of `.github/filters.yml` that
-//! start it, and the [`Recipe`]s it runs. [`Ci::run`] runs the recipes of the
-//! jobs the changed paths start, but those whose step's own `if:` the change
-//! doesn't meet, narrowed to the crates they reach, and
-//! [`Ci::check_workflow`] fails when the table and `ci.yml` disagree.
+//! It reads the jobs of `.github/workflows/ci.yml`, the filters of
+//! `.github/filters.yml` that start each, and the `just` recipes each runs.
+//! [`Ci::run`] runs the recipes of the jobs the changed paths start, but
+//! those whose step's own `if:` the change doesn't meet, each on the whole
+//! workspace unless the repository's [`Ci`] table gives it another [`Run`],
+//! and lists the jobs that run no recipe as left to CI.
+//! [`Ci::check_workflow`] fails when it can't follow the workflow.
 
 mod change;
 mod filters;
@@ -27,7 +28,7 @@ use crate::noun::Noun;
 use crate::workspace::Workspace;
 use change::{Outcome, Scope, Step};
 use filters::Filters;
-use modules::Modules;
+use modules::{Called, Modules};
 use workflow::Workflow;
 
 /// The branch a change merges into, unless the developer names another.
@@ -39,59 +40,25 @@ const PATHS: Noun = Noun {
     many: "paths",
 };
 
-/// A filter of `.github/filters.yml`, as a repository's xtask names it: a
-/// closed enum, so a job's trigger can't name a filter that doesn't exist,
-/// and loading the file fails when it names a filter the enum doesn't, or
-/// misses one it does.
-pub trait Filter: Copy + Ord + 'static {
-    /// Every filter.
-    const ALL: &'static [Self];
-
-    /// Its name in `.github/filters.yml`.
-    fn name(self) -> &'static str;
-}
-
-/// A repository's CI, as `check-changed` runs it: the jobs of
-/// `.github/workflows/ci.yml` that run on a pull request, in the order the
-/// workflow lists them.
+/// How a repository's `check-changed` runs the recipes the jobs of
+/// `.github/workflows/ci.yml` run: each as `just <recipe>` on the whole
+/// workspace, in the workflow's order, but those this table gives.
 #[derive(Clone, Copy, Debug)]
-pub struct Ci<F: 'static> {
-    /// The jobs `check-changed` knows.
-    pub jobs: &'static [Job<F>],
-    /// The workflow's other jobs, which `check-changed` doesn't run, such as
-    /// the `ci` summary job. Every job of `ci.yml` but `changes` is in
-    /// `jobs` or here.
-    pub ignored: &'static [&'static str],
-}
-
-/// A job of `.github/workflows/ci.yml`.
-#[derive(Clone, Copy, Debug)]
-pub struct Job<F: 'static> {
-    /// Its key under `jobs:`.
-    pub id: &'static str,
-    /// What starts it, as its `if:` reads the `changes` job's outputs.
-    pub trigger: Trigger<F>,
-    /// The recipes it runs, in order.
+pub struct Ci {
+    /// The recipes that run otherwise than as `just <recipe>` on the whole
+    /// workspace, each once across every job: those CI passes arguments,
+    /// and those with another [`Run`].
     pub recipes: &'static [Recipe],
 }
 
-/// What starts a job on a pull request.
-#[derive(Clone, Copy, Debug)]
-pub enum Trigger<F: 'static> {
-    /// Every change: the job's `if:` reads none of the `changes` outputs.
-    EveryChange,
-    /// A change matching any of these filters.
-    AnyOf(&'static [F]),
-}
-
-/// A check a job runs. When the `ci.yml` step that runs it has an `if:`
-/// reading `changes` outputs, such as `if: needs.changes.outputs.deny ==
-/// 'true'`, [`Ci::run`] runs it only for a change matching one of their
-/// filters, as CI does.
+/// A recipe the jobs of `ci.yml` run, and how [`Ci::run`] runs it, in every
+/// job that runs it, whatever arguments CI passes it.
 #[derive(Clone, Copy, Debug)]
 pub struct Recipe {
-    /// The command that runs it on the whole workspace, such as
-    /// `["just", "lint"]`.
+    /// The command that runs it here on the whole workspace, such as
+    /// `["just", "lint"]` or `["just", "publish", "--dry-run"]`, naming it
+    /// by its path through the justfile's modules, such as
+    /// `["just", "web", "test"]`.
     pub command: &'static [&'static str],
     /// Where it runs, and on which crates.
     pub run: Run,
@@ -100,7 +67,10 @@ pub struct Recipe {
 /// Where a recipe runs, and on which crates.
 #[derive(Clone, Copy, Debug)]
 pub enum Run {
-    /// Here, on the whole workspace, whatever changed.
+    /// Here, on the whole workspace, whatever changed. A recipe the table
+    /// doesn't give runs so already: this is for giving the local command
+    /// of one CI passes arguments, such as `["just", "doc-test"]` for CI's
+    /// `just doc-test ${{ … }}`.
     Workspace,
     /// Here, on the crates the change reaches, passed as
     /// `--package=<crate>` arguments; only those with a library when
@@ -154,26 +124,6 @@ pub enum Error {
         /// What it expected to find.
         expected: &'static str,
     },
-    /// `.github/filters.yml` names a filter the xtask's [`Filter`] enum
-    /// doesn't.
-    #[error(
-        "{}: unknown filter `{name}`: add it to the xtask's filter enum, and to the jobs it starts",
-        filters::PATH
-    )]
-    UnknownFilter {
-        /// The filter's name.
-        name: String,
-    },
-    /// The xtask's [`Filter`] enum names a filter `.github/filters.yml`
-    /// doesn't.
-    #[error(
-        "{} has no filter `{name}`: remove it from the xtask's filter enum, and from the jobs it starts",
-        filters::PATH
-    )]
-    MissingFilter {
-        /// The filter's name.
-        name: &'static str,
-    },
     /// A filter holds something `check-changed` can't match as paths-filter
     /// does, such as a map from change types to globs, or an extglob.
     #[error("{}: filter `{filter}`: unsupported {item}", filters::PATH)]
@@ -207,12 +157,9 @@ pub enum Error {
         /// The quantifier.
         found: String,
     },
-    /// `.github/workflows/ci.yml` and the xtask's [`Ci`] table disagree.
-    #[error(
-        "{} and the xtask's CI table disagree:{}",
-        workflow::PATH,
-        Drifts(.0)
-    )]
+    /// `check-changed` can't follow `.github/workflows/ci.yml` with the
+    /// xtask's [`Ci`] table.
+    #[error("check-changed can't follow {}:{}", workflow::PATH, Drifts(.0))]
     Drift(Vec<Drift>),
     /// The table or `standard.toml` names a crate that isn't in the
     /// workspace.
@@ -243,80 +190,67 @@ pub enum Error {
     Command(#[from] CommandError),
 }
 
-/// A way `.github/workflows/ci.yml` and a [`Ci`] table disagree.
+/// A way `check-changed` can't follow `.github/workflows/ci.yml` with a
+/// [`Ci`] table.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Drift {
-    /// A job of the table isn't in the workflow.
-    #[error("job `{job}` is in the table, not the workflow")]
-    Missing {
-        /// The job's key.
-        job: &'static str,
+    /// The table gives a [`Run`] to a recipe no job runs.
+    #[error("the table's `{}` is no recipe a job runs", .recipe.join(" "))]
+    Unused {
+        /// The recipe's command in the table.
+        recipe: &'static [&'static str],
     },
-    /// A job of the workflow is neither in the table nor ignored, so
-    /// `check-changed` would never run it.
-    #[error("job `{job}` is in the workflow, but neither in the table nor ignored")]
-    Unlisted {
-        /// The job's key.
+    /// The table gives one recipe twice.
+    #[error("the table gives `just {recipe}` twice")]
+    Twice {
+        /// The recipe's path through the justfile's modules.
+        recipe: String,
+    },
+    /// A job passes arguments to a recipe the table doesn't give, so
+    /// `check-changed` can't tell which command to run here: the table
+    /// states it, even when it runs on the whole workspace.
+    #[error("job `{job}` passes arguments to `just {recipe}`: give its local command in the table")]
+    Arguments {
+        /// The job's key, and its matrix leg's name, such as `rust (lint)`.
         job: String,
+        /// The recipe's path through the justfile's modules.
+        recipe: String,
     },
-    /// The table ignores a job the workflow doesn't have.
-    #[error("job `{job}` is ignored, but isn't in the workflow")]
-    StaleIgnore {
-        /// The job's key.
-        job: &'static str,
-    },
-    /// A job's `run:` scripts call other `just` recipes than the table's
-    /// recipes for it.
-    #[error(
-        "job `{job}` runs {} in the table, but {} in the workflow",
-        Recipes(table),
-        Recipes(workflow)
-    )]
-    Recipes {
-        /// The job's key.
-        job: &'static str,
-        /// The `just` recipes the table gives it.
-        table: BTreeSet<String>,
-        /// The `just` recipes its `run:` scripts call.
-        workflow: BTreeSet<String>,
+    /// A job's `run:` script runs `just` with no recipe `check-changed` can
+    /// read (an expression such as `${{ matrix.recipe }}`, a flag, a quoted
+    /// word, a word that is neither a recipe nor a module of the justfile, or
+    /// none), runs `just` in a `working-directory` other than `.`, or runs a
+    /// command that is an expression, such as `${{ matrix.run }}` with no
+    /// matrix entry holding `run`, or whose matrix holds more than a
+    /// non-empty `include`, or after `&&` or an assignment.
+    #[error("job `{job}` runs `{script}`, which calls no recipe check-changed can read")]
+    Unreadable {
+        /// The job's key, and its matrix leg's name, such as `rust (lint)`.
+        job: String,
+        /// The line of the `run:` script it can't read.
+        script: String,
     },
     /// A job's `if:`, or one of its steps', reads an output the `changes`
     /// job doesn't set.
     #[error("job `{job}` reads `needs.changes.outputs.{output}`, which `changes` doesn't set")]
     UnknownOutput {
-        /// The job's key.
+        /// The job's key, and its matrix leg's name, such as `rust (lint)`.
         job: String,
         /// The output's name.
         output: String,
     },
-    /// A job's `if:` reads the outputs of other filters than the table
-    /// says start it.
+    /// An output of the `changes` job reads a filter `.github/filters.yml`
+    /// doesn't have.
     #[error(
-        "job `{job}` starts on {} in the table, but on {} in the workflow",
-        Names(table),
-        Names(workflow)
+        "the `changes` output `{output}` reads the filter `{filter}`, which {} doesn't have",
+        filters::PATH
     )]
-    Trigger {
-        /// The job's key.
-        job: &'static str,
-        /// The filters the table names.
-        table: BTreeSet<String>,
-        /// The filters the outputs its `if:` reads are built from.
-        workflow: BTreeSet<String>,
+    UnknownFilter {
+        /// The output's name.
+        output: String,
+        /// The filter's name.
+        filter: String,
     },
-}
-
-/// `just` recipe names as a sentence lists them.
-struct Recipes<'a>(&'a BTreeSet<String>);
-
-impl fmt::Display for Recipes<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_empty() {
-            return f.write_str("no `just` recipe");
-        }
-        let names: Vec<String> = self.0.iter().map(|name| format!("`just {name}`")).collect();
-        f.write_str(&names.join(", "))
-    }
 }
 
 /// Drifts as an error lists them, one per line.
@@ -332,9 +266,9 @@ impl fmt::Display for Drifts<'_> {
 
 /// Filter names as a sentence lists them, `every change` when there are
 /// none.
-struct Names<'a, T>(&'a BTreeSet<T>);
+struct Names<'a>(&'a BTreeSet<String>);
 
-impl<T: fmt::Display> fmt::Display for Names<'_, T> {
+impl fmt::Display for Names<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0.is_empty() {
             return f.write_str("every change");
@@ -349,17 +283,18 @@ impl<T: fmt::Display> fmt::Display for Names<'_, T> {
     }
 }
 
-impl<F: Filter> Ci<F> {
+impl Ci {
     /// Runs the checks the change since the merge base of HEAD and `base`
     /// needs, from `root`, the repository's root, printing each step and a
     /// summary, and returns [`ExitCode::FAILURE`] when a check failed. A
-    /// failed check skips the rest of its job, as in CI; other jobs still
-    /// run.
+    /// failed check skips the rest of its job, as in CI; other jobs, and
+    /// other legs of a matrix job, still run. The summary lists each job but
+    /// `changes` that runs no `just` recipe as left to CI.
     ///
     /// # Errors
     ///
-    /// When a file it reads is missing or malformed, the table and the
-    /// workflow disagree ([`Error::Drift`]), or a command can't run.
+    /// When a file it reads is missing or malformed, it can't follow the
+    /// workflow ([`Error::Drift`]), or a command can't run.
     pub fn run(&self, root: &Path, base: &str) -> Result<ExitCode, Error> {
         let (workflow, filters) = self.load(root)?;
         let workspace = Workspace::new(root);
@@ -373,41 +308,53 @@ impl<F: Filter> Ci<F> {
         self.check_crates(&metadata, &builds)?;
 
         let matched = filters.matching(&paths);
-        let names: Vec<_> = matched.iter().map(|filter| filter.name()).collect();
         println!(
             "{} changed since {merge_base}, the merge base with {base}, matching: {}.",
             PATHS.count(paths.len()),
-            if names.is_empty() {
+            if matched.is_empty() {
                 "no filter".to_owned()
             } else {
-                names.join(", ")
+                matched.iter().cloned().collect::<Vec<_>>().join(", ")
             }
         );
         let mut steps = Vec::new();
-        for job in self.jobs {
-            let scope = job.trigger.fires(&matched).then(|| {
-                let covered = paths
-                    .iter()
-                    .filter(|path| job.trigger.covers(&filters, path));
+        for job in &workflow.jobs {
+            let trigger = workflow.condition(&job.outputs);
+            let scope = trigger.holds(&matched).then(|| {
+                let covered = paths.iter().filter(|path| trigger.covers(&filters, path));
                 Scope::new(&metadata, &builds, covered)
             });
+            let mut recipes: Vec<_> = job
+                .calls
+                .iter()
+                .map(|call| {
+                    let (command, run) = self.recipe(&call.recipe, &workflow.modules);
+                    (command, run, workflow.condition(&call.outputs))
+                })
+                .collect();
+            if recipes.is_empty() {
+                recipes.push((
+                    Vec::new(),
+                    Run::InCi("no `just` recipe"),
+                    workflow.condition(&BTreeSet::new()),
+                ));
+            }
             if let Some(scope) = &scope
-                && job.recipes.iter().any(|recipe| recipe.run.scoped())
+                && recipes.iter().any(|(_, run, _)| run.scoped())
             {
                 println!("{}: {scope}.", job.id);
             }
             let mut failed: Option<String> = None;
-            for recipe in job.recipes {
-                let condition = workflow.condition(job.id, recipe);
+            for (command, run, condition) in recipes {
                 let scope = match (&scope, &failed) {
-                    (None, _) => Err(format!("no change matches {}", job.trigger)),
+                    (None, _) => Err(format!("no change matches {trigger}")),
                     (Some(_), Some(first)) => Err(format!("`{first}` failed before it")),
                     (Some(_), None) if !condition.holds(&matched) => {
                         Err(format!("no change matches {condition}"))
                     }
                     (Some(scope), None) => Ok(scope),
                 };
-                let mut step = Step::plan(job.id, recipe, scope);
+                let mut step = Step::plan(&job.id, command, run, scope);
                 step.run(workspace)?;
                 if step.outcome == Outcome::Failed {
                     failed = Some(step.command.join(" "));
@@ -438,28 +385,29 @@ impl<F: Filter> Ci<F> {
         )
     }
 
-    /// Checks the table against `ci.yml` and `filters.yml` under `root`:
-    /// each job of either is in the other, its `if:` reads the `changes`
-    /// outputs of exactly the filters its trigger names, its `run:` scripts
-    /// call the table's `just` recipes, each by its path through the
-    /// justfile's modules (`web test`), and the filters file names exactly
-    /// the [`Filter`]s. A repository calls it from a unit test; [`Ci::run`]
-    /// checks it too.
+    /// Checks that `check-changed` can follow `ci.yml` and `filters.yml`
+    /// under `root` with the table: every `if:` reads only outputs `changes`
+    /// sets, built from filters `filters.yml` has, every `just` call reads
+    /// as a recipe run from the root, every command that is an expression
+    /// reads as a matrix script, every recipe given arguments is in the
+    /// table, and every recipe of the table is one a job runs, given once;
+    /// each [`Drift`] says how. A repository calls it from a unit test;
+    /// [`Ci::run`] checks it too.
     ///
     /// # Errors
     ///
-    /// [`Error::Drift`] listing every disagreement, or a file's load error.
+    /// [`Error::Drift`] listing every problem, or a file's load error.
     pub fn check_workflow(&self, root: &Path) -> Result<(), Error> {
         self.load(root).map(drop)
     }
 
     /// The workflow under `root`, and its filters, matched as its
-    /// paths-filter step matches them, once the table and the workflow
-    /// agree.
-    fn load(&self, root: &Path) -> Result<(Workflow, Filters<F>), Error> {
+    /// paths-filter step matches them, once `check-changed` can follow
+    /// them.
+    fn load(&self, root: &Path) -> Result<(Workflow, Filters), Error> {
         let workflow = Workflow::load(root)?;
         let filters = Filters::load(root, workflow.quantifier)?;
-        let drifts = self.drifts(&workflow);
+        let drifts = self.drifts(&workflow, &filters);
         if drifts.is_empty() {
             Ok((workflow, filters))
         } else {
@@ -467,80 +415,97 @@ impl<F: Filter> Ci<F> {
         }
     }
 
-    /// The ways the table and `workflow` disagree.
-    fn drifts(&self, workflow: &Workflow) -> Vec<Drift> {
-        let mut drifts = Vec::new();
-        for job in self.jobs {
-            let Some(found) = workflow.jobs.get(job.id) else {
-                drifts.push(Drift::Missing { job: job.id });
-                continue;
-            };
-            let filters = workflow.filters(&found.outputs);
-            let table = job.trigger.names();
-            if table != filters {
-                drifts.push(Drift::Trigger {
-                    job: job.id,
-                    table,
-                    workflow: filters,
-                });
+    /// The ways `check-changed` can't follow `workflow` and `filters` with
+    /// the table.
+    fn drifts(&self, workflow: &Workflow, filters: &Filters) -> Vec<Drift> {
+        let called: BTreeSet<&str> = workflow
+            .jobs
+            .iter()
+            .flat_map(|job| &job.calls)
+            .map(|call| call.recipe.as_str())
+            .collect();
+        let mut given = BTreeSet::new();
+        let mut table = Vec::new();
+        for recipe in self.recipes {
+            match recipe.just(&workflow.modules) {
+                Some(path) if called.contains(path.as_str()) => {
+                    if !given.insert(path.clone()) {
+                        table.push(Drift::Twice { recipe: path });
+                    }
+                }
+                _ => table.push(Drift::Unused {
+                    recipe: recipe.command,
+                }),
             }
         }
-        for (id, found) in &workflow.jobs {
-            let read = found
-                .recipes
-                .values()
-                .flatten()
-                .chain(&found.outputs)
-                .collect::<BTreeSet<_>>();
+        let mut drifts = Vec::new();
+        for job in &workflow.jobs {
             drifts.extend(
-                read.into_iter()
+                job.reads
+                    .iter()
                     .filter(|output| !workflow.outputs.contains_key(*output))
                     .map(|output| Drift::UnknownOutput {
-                        job: id.clone(),
+                        job: job.id.clone(),
                         output: output.clone(),
                     }),
             );
-            let entries: Vec<&Job<F>> = self
-                .jobs
-                .iter()
-                .filter(|job| job.id == id.as_str())
-                .collect();
-            let Some(first) = entries.first() else {
-                if id != workflow::CHANGES && !self.ignored.contains(&id.as_str()) {
-                    drifts.push(Drift::Unlisted { job: id.clone() });
-                }
-                continue;
-            };
-            let table: BTreeSet<String> = entries
-                .iter()
-                .flat_map(|job| job.recipes)
-                .filter_map(|recipe| recipe.just(&workflow.modules))
-                .collect();
-            let recipes: BTreeSet<String> = found.recipes.keys().cloned().collect();
-            if table != recipes {
-                drifts.push(Drift::Recipes {
-                    job: first.id,
-                    table,
-                    workflow: recipes,
-                });
-            }
+            drifts.extend(job.unreadable.iter().map(|script| Drift::Unreadable {
+                job: job.id.clone(),
+                script: script.clone(),
+            }));
+            drifts.extend(
+                job.calls
+                    .iter()
+                    .filter(|call| call.arguments && !given.contains(&call.recipe))
+                    .map(|call| Drift::Arguments {
+                        job: job.id.clone(),
+                        recipe: call.recipe.clone(),
+                    }),
+            );
         }
-        drifts.extend(
-            self.ignored
-                .iter()
-                .filter(|job| !workflow.jobs.contains_key(**job))
-                .map(|&job| Drift::StaleIgnore { job }),
-        );
+        for (output, read) in &workflow.outputs {
+            drifts.extend(
+                read.iter()
+                    .filter(|filter| !filters.has(filter))
+                    .map(|filter| Drift::UnknownFilter {
+                        output: output.clone(),
+                        filter: filter.clone(),
+                    }),
+            );
+        }
+        drifts.extend(table);
         drifts
+    }
+
+    /// The command that runs the recipe at `path` through the justfile's
+    /// `modules`, and where: as the table gives it, or else `just <path>`
+    /// on the whole workspace.
+    fn recipe(&self, path: &str, modules: &Modules) -> (Vec<String>, Run) {
+        match self
+            .recipes
+            .iter()
+            .find(|recipe| recipe.just(modules).as_deref() == Some(path))
+        {
+            Some(recipe) => (
+                recipe.command.iter().map(ToString::to_string).collect(),
+                recipe.run,
+            ),
+            None => (
+                std::iter::once("just")
+                    .chain(path.split(' '))
+                    .map(str::to_owned)
+                    .collect(),
+                Run::Workspace,
+            ),
+        }
     }
 
     /// Checks that every crate the table and `builds` name is in the
     /// workspace.
     fn check_crates(&self, metadata: &Metadata, builds: &[Builds]) -> Result<(), Error> {
         let only = self
-            .jobs
+            .recipes
             .iter()
-            .flat_map(|job| job.recipes)
             .flat_map(|recipe| match recipe.run {
                 Run::Only(names) => names,
                 Run::Workspace | Run::Crates { .. } | Run::InCi(_) => &[],
@@ -558,49 +523,16 @@ impl<F: Filter> Ci<F> {
     }
 }
 
-impl<F: Filter> Trigger<F> {
-    /// Whether a change matching `matched` starts the job.
-    fn fires(self, matched: &BTreeSet<F>) -> bool {
-        match self {
-            Self::EveryChange => true,
-            Self::AnyOf(filters) => filters.iter().any(|filter| matched.contains(filter)),
-        }
-    }
-
-    /// Whether `path` alone would start the job, so its crates are the
-    /// job's to check.
-    fn covers(self, filters: &Filters<F>, path: &str) -> bool {
-        match self {
-            Self::EveryChange => true,
-            Self::AnyOf(any) => any.iter().any(|&filter| filters.matches(filter, path)),
-        }
-    }
-
-    /// The names of the filters it names, none for every change.
-    fn names(self) -> BTreeSet<String> {
-        match self {
-            Self::EveryChange => BTreeSet::new(),
-            Self::AnyOf(filters) => filters
-                .iter()
-                .map(|filter| filter.name().to_owned())
-                .collect(),
-        }
-    }
-}
-
-impl<F: Filter> fmt::Display for Trigger<F> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Names(&self.names()).fmt(f)
-    }
-}
-
 impl Recipe {
     /// The `just` recipe it runs, through the justfile's `modules`, such as
     /// `lint` for `just lint --workspace` or `web test` for `just web test`,
     /// if it runs one.
     fn just(&self, modules: &Modules) -> Option<String> {
         match self.command {
-            ["just", words @ ..] => modules.path(words),
+            ["just", words @ ..] => match modules.call(words) {
+                Called::Recipe { path, .. } => Some(path),
+                Called::Nothing | Called::Unreadable => None,
+            },
             _ => None,
         }
     }

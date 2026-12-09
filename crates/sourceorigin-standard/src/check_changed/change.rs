@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use super::{Error, Recipe, Run};
+use super::{Error, Run};
 use crate::CommandError;
 use crate::config::Builds;
 use crate::metadata::Metadata;
@@ -117,8 +117,8 @@ impl fmt::Display for Scope {
 /// A recipe of a job, as `check-changed` plans and runs it.
 #[derive(Debug)]
 pub(super) struct Step {
-    /// The job's key.
-    job: &'static str,
+    /// The job's key, and its matrix leg's name, such as `rust (lint)`.
+    job: String,
     /// The command that runs it, narrowed to the crates the change reaches.
     pub(super) command: Vec<String>,
     pub(super) outcome: Outcome,
@@ -138,17 +138,21 @@ pub(super) enum Outcome {
 }
 
 impl Step {
-    /// Plans `recipe` of the job `job`: skipped for the reason `scope`
-    /// gives when the change doesn't run its step, else as its [`Run`] says
-    /// for a change reaching `scope`.
-    pub(super) fn plan(job: &'static str, recipe: &Recipe, scope: Result<&Scope, String>) -> Self {
-        let mut command: Vec<String> = recipe.command.iter().map(ToString::to_string).collect();
+    /// Plans the recipe `command` of the job `job`: skipped for the reason
+    /// `scope` gives when the change doesn't run its step, else as `run`
+    /// says for a change reaching `scope`.
+    pub(super) fn plan(
+        job: &str,
+        mut command: Vec<String>,
+        run: Run,
+        scope: Result<&Scope, String>,
+    ) -> Self {
         let outcome = match scope {
             Err(why) => Outcome::Skipped(why),
-            Ok(scope) => recipe.run.outcome(scope, &mut command),
+            Ok(scope) => run.outcome(scope, &mut command),
         };
         Self {
-            job,
+            job: job.to_owned(),
             command,
             outcome,
         }
