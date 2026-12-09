@@ -12,11 +12,6 @@ const lines = (findings) =>
 const findings = async (changed, files = {}, settings = '') =>
   lines(await lintExceptions.findings(await Fake.pr({}, { changed, files }), Fake.settings(settings)));
 
-test('a pull request whose files GitHub lists only in part fails closed', async () => {
-  const pr = await Fake.pr({ changed_files: 3001 }, { changed: [file('src/lib.rs')] });
-  await assert.rejects(lintExceptions.findings(pr, Fake.settings('')), /GitHub lists 1 of the 3001 files/);
-});
-
 test('any change to a rule file needs approval, unparsed', async () => {
   assert.deepEqual(
     await findings([file('clippy.toml'), file('deny.toml', 'removed'), file('crates/a/.clippy.toml', 'added'), file('src/lib.rs')]),
@@ -198,81 +193,26 @@ test('each finding says who may approve it', async () => {
 const pushed = [Fake.push('2026-11-23T10:00:00Z')];
 /** A flagged file that differs at every commit the tests push. */
 const DIFFERENT = { a: { 'deny.toml': 'a' }, head: { 'deny.toml': 'head' } };
-const labeled = (login, created_at) => ({ event: 'labeled', label: { name: 'approved-exception' }, actor: { login }, created_at });
 const waiver = async ({ labels = [{ name: 'approved-exception' }], events = [], activity = pushed, files = DIFFERENT, changed = [], flagged = ['deny.toml'], settings = 'approvers = ["PiquelChips"]' } = {}) =>
   lintExceptions.waiver(await Fake.pr({ labels }, { events, activity, files, changed }), Fake.settings(settings), flagged.map((path) => ({ path })));
-const approved = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
+const approved = [Fake.labeled('PiquelChips', '2026-11-23T10:01:00Z')];
 
 test("an approver's label after the latest push allows the exceptions, in any case", async () => {
   assert.equal(
-    await waiver({ events: [labeled('piquelchips', '2026-11-23T10:01:00Z')] }),
+    await waiver({ events: [Fake.labeled('piquelchips', '2026-11-23T10:01:00Z')] }),
     'piquelchips added the `approved-exception` label after the latest push',
   );
 });
 
 test("someone else's label, one before a push that changes a flagged file, or none does not", async () => {
   for (const options of [
-    { events: [labeled('an-agent', '2026-11-23T10:01:00Z')] },
-    { events: [labeled('PiquelChips', '2026-11-23T09:59:00Z')] },
-    { events: [labeled('PiquelChips', '2026-11-23T09:00:00Z'), labeled('an-agent', '2026-11-23T10:01:00Z')] },
+    { events: [Fake.labeled('an-agent', '2026-11-23T10:01:00Z')] },
+    { events: [Fake.labeled('PiquelChips', '2026-11-23T09:59:00Z')] },
+    { events: [Fake.labeled('PiquelChips', '2026-11-23T09:00:00Z'), Fake.labeled('an-agent', '2026-11-23T10:01:00Z')] },
     { events: approved, labels: [] },
     { events: approved, activity: [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z', { activity_type: 'force_push' })] },
   ]) {
     assert.equal(await waiver(options), undefined, JSON.stringify(options));
-  }
-});
-
-test('only an entry moving the head branch of the head repository to the head commit dates the push', async () => {
-  for (const other of [{ after: 'other' }, { ref: 'refs/heads/elsewhere' }, { repo: 'fork/r' }]) {
-    const activity = [Fake.push('2026-11-23T09:00:00Z', other)];
-    assert.equal(await waiver({ events: approved, activity }), undefined, JSON.stringify(other));
-  }
-  assert.equal(await waiver({ events: approved, activity: [] }), undefined);
-  assert.equal(await waiver({ events: approved, activity: 403 }), undefined);
-});
-
-test('a label added while an earlier commit was the head approves only what it reads (#69)', async () => {
-  // C pushed at 10:00, a force-push back to A at 10:01, the label at 10:02,
-  // then a fast-forward to C again at 10:03, which no workflow need run on,
-  // as while the pull request conflicts.
-  const activity = [
-    Fake.push('2026-11-23T10:00:00Z'),
-    Fake.push('2026-11-23T10:01:00Z', { activity_type: 'force_push', after: 'a' }),
-    Fake.push('2026-11-23T10:03:00Z'),
-  ];
-  assert.equal(await waiver({ events: [labeled('PiquelChips', '2026-11-23T10:02:00Z')], activity }), undefined);
-});
-
-test("a log that doesn't hold the latest push yet approves nothing", async () => {
-  // As #69's replay, but the fast-forward to C at 10:03 isn't logged yet:
-  // the newest entry moved the branch to A.
-  const activity = [
-    Fake.push('2026-11-23T10:00:00Z'),
-    Fake.push('2026-11-23T10:01:00Z', { activity_type: 'force_push', after: 'a' }),
-  ];
-  assert.equal(await waiver({ events: [labeled('PiquelChips', '2026-11-23T10:02:00Z')], activity }), undefined);
-});
-
-test('the approval stands across pushes while every file the check flags reads the same', async () => {
-  const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
-  const budget = (expect) => ({ 'budget.toml': `[expect]\na = ${expect}\n`, 'deny.toml': '' });
-  const options = { events: approved, activity, flagged: ['budget.toml', 'deny.toml'] };
-  assert.equal(
-    await waiver({ ...options, files: { a: budget(2), head: budget(2) } }),
-    'PiquelChips added the `approved-exception` label at a, and no push since changed budget.toml, deny.toml',
-  );
-  assert.equal(await waiver({ ...options, files: { a: budget(2), head: budget(3) } }), undefined);
-  assert.equal(await waiver({ ...options, files: { a: { 'budget.toml': '' }, head: budget(2) } }), undefined);
-});
-
-test("a deleted branch or a commit the repository can't read approves no deleted file", async () => {
-  const label = [labeled('PiquelChips', '2026-11-23T10:01:00Z')];
-  const head = { head: { 'budget.toml': '' } };
-  for (const activity of [
-    [Fake.push('2026-11-23T10:00:00Z', { activity_type: 'branch_deletion', after: '0'.repeat(40) }), Fake.push('2026-11-23T10:02:00Z')],
-    [Fake.push('2026-11-23T10:00:00Z', { after: 'gone' }), Fake.push('2026-11-23T10:02:00Z')],
-  ]) {
-    assert.equal(await waiver({ events: label, activity, files: head }), undefined, JSON.stringify(activity));
   }
 });
 

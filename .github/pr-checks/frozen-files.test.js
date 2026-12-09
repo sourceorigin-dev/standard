@@ -75,7 +75,7 @@ test('globs read as picomatch reads them', () => {
 
 test('a deliberate change stands with the approval lint exceptions take', async () => {
   const settings = Fake.settings('approvers = ["owner"]');
-  const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
+  const events = [Fake.labeled('Owner', '2026-11-23T10:01:00Z')];
   const activity = [Fake.push('2026-11-23T10:00:00Z')];
   const labels = [{ name: 'approved-exception' }];
   assert.match(await frozenFiles.waiver(await Fake.pr({ labels }, { events, activity }), settings, []), /^Owner added the/);
@@ -84,7 +84,7 @@ test('a deliberate change stands with the approval lint exceptions take', async 
 
 test('an approval lapses when a later push edits a frozen file the pull request renames', async () => {
   const settings = Fake.settings('approvers = ["owner"]\nfrozen-files = ["migrations/*.sql"]');
-  const events = [{ event: 'labeled', label: { name: 'approved-exception' }, actor: { login: 'Owner' }, created_at: '2026-11-23T10:01:00Z' }];
+  const events = [Fake.labeled('Owner', '2026-11-23T10:01:00Z')];
   const activity = [Fake.push('2026-11-23T10:00:00Z', { after: 'a' }), Fake.push('2026-11-23T10:02:00Z')];
   const changed = [{ filename: 'migrations/1_v2.sql', previous_filename: 'migrations/1.sql', status: 'renamed' }];
   const waiver = async (now) => {
