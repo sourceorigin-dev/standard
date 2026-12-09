@@ -451,13 +451,14 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A manifest isn't valid TOML.
-    #[error("{}: {message}", path.display())]
+    /// A file `--fix` edits isn't valid TOML.
+    #[error("parse {}", path.display())]
     Toml {
         /// The file, from the repository's root.
         path: PathBuf,
-        /// The parser's message, saying where.
-        message: String,
+        /// Where and why it doesn't parse.
+        #[source]
+        source: Box<toml_edit::TomlError>,
     },
 }
 

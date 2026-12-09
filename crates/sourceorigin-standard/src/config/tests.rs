@@ -4,7 +4,7 @@ use crate::testing::Repository;
 /// The parser's message for `text`, which must fail to parse.
 fn message(text: &str) -> String {
     match Config::parse(text) {
-        Err(ConfigError::Parse { message }) => message,
+        Err(ConfigError::Parse { source }) => source.to_string(),
         other => panic!("{text} parsed: {other:?}"),
     }
 }

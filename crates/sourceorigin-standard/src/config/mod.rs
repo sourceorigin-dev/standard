@@ -29,10 +29,11 @@ pub enum ConfigError {
     },
     /// It isn't valid TOML, or holds a key or value the standard doesn't
     /// know, such as a misspelled rule.
-    #[error("{PATH}: {message}")]
+    #[error("parse {PATH}")]
     Parse {
-        /// The parser's message, naming the bad key and where it is.
-        message: String,
+        /// Why it doesn't parse, naming the bad key and where it is.
+        #[source]
+        source: toml::de::Error,
     },
     /// A `[wording]` entry prefers a spelling that holds the one it
     /// rejects as a word, which every `--fix` would write again.
@@ -480,9 +481,7 @@ impl Config {
 
     /// Parses `standard.toml`'s text.
     pub(crate) fn parse(text: &str) -> Result<Self, ConfigError> {
-        let file: File = toml::from_str(text).map_err(|error| ConfigError::Parse {
-            message: error.to_string(),
-        })?;
+        let file: File = toml::from_str(text).map_err(|source| ConfigError::Parse { source })?;
         let listed = |value| Listed::new(text, value);
         let deviations = file
             .deviations

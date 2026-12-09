@@ -240,12 +240,10 @@ impl Fix {
             })
             .collect();
         if !toml.is_empty() {
-            let mut document: DocumentMut =
-                text.parse()
-                    .map_err(|error: toml_edit::TomlError| Error::Toml {
-                        path: path.to_owned(),
-                        message: error.to_string(),
-                    })?;
+            let mut document: DocumentMut = text.parse().map_err(|source| Error::Toml {
+                path: path.to_owned(),
+                source: Box::new(source),
+            })?;
             for edit in toml {
                 edit(&mut document);
             }
