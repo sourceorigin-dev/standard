@@ -6,6 +6,7 @@ use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::{self, Ty, TyCtxt, TypeSuperVisitable, TypeVisitable, TypeVisitor};
 use rustc_session::config::CrateType;
 
+use crate::code::Code;
 use crate::error::ErrorTrait;
 use crate::report::Report;
 
@@ -42,20 +43,14 @@ impl<'tcx> LateLintPass<'tcx> for BoxedDynErrorInApi {
             ImplItemKind::Fn(..) if cx.tcx.trait_impl_of_assoc(def_id.to_def_id()).is_none() => {
                 Self::check_fn(cx, def_id);
             }
-            ImplItemKind::Type(..) => {
-                let impl_id = cx.tcx.local_parent(def_id);
-                let owner = cx
-                    .tcx
-                    .type_of(impl_id)
-                    .instantiate_identity()
-                    .skip_norm_wip();
-                if owner
+            ImplItemKind::Type(..)
+                if cx
+                    .declared_type(cx.tcx.local_parent(def_id))
                     .ty_adt_def()
                     .and_then(|adt| adt.did().as_local())
-                    .is_some_and(|adt| cx.effective_visibilities.is_exported(adt))
-                {
-                    Self::report(cx, def_id, Self::type_of(cx, def_id));
-                }
+                    .is_some_and(|adt| cx.effective_visibilities.is_exported(adt)) =>
+            {
+                Self::report(cx, def_id, &[cx.declared_type(def_id)]);
             }
             _ => {}
         }
@@ -76,31 +71,15 @@ impl BoxedDynErrorInApi {
     /// Checks the parameters and return type of the function `def_id`.
     fn check_fn(cx: &LateContext<'_>, def_id: LocalDefId) {
         if Self::exported(cx, def_id) {
-            let sig = cx
-                .tcx
-                .fn_sig(def_id)
-                .instantiate_identity()
-                .skip_norm_wip()
-                .skip_binder();
-            Self::report(cx, def_id, sig.inputs_and_output.iter());
+            Self::report(cx, def_id, cx.declared_sig(def_id).inputs_and_output);
         }
     }
 
     /// Checks the type of the field or type alias `def_id`.
     fn check_type(cx: &LateContext<'_>, def_id: LocalDefId) {
         if Self::exported(cx, def_id) {
-            Self::report(cx, def_id, Self::type_of(cx, def_id));
+            Self::report(cx, def_id, &[cx.declared_type(def_id)]);
         }
-    }
-
-    /// The type of `def_id`, as an iterator of one.
-    fn type_of<'tcx>(cx: &LateContext<'tcx>, def_id: LocalDefId) -> std::iter::Once<Ty<'tcx>> {
-        std::iter::once(
-            cx.tcx
-                .type_of(def_id)
-                .instantiate_identity()
-                .skip_norm_wip(),
-        )
     }
 
     /// Whether a library crate exports `def_id`.
@@ -114,11 +93,7 @@ impl BoxedDynErrorInApi {
 
     /// Reports the item `def_id` when `tys`, the types it shows, hold an
     /// owned `dyn Error`.
-    fn report<'tcx>(
-        cx: &LateContext<'tcx>,
-        def_id: LocalDefId,
-        tys: impl IntoIterator<Item = Ty<'tcx>>,
-    ) {
+    fn report<'tcx>(cx: &LateContext<'tcx>, def_id: LocalDefId, tys: &[Ty<'tcx>]) {
         let Some(error) = ErrorTrait::of(cx) else {
             return;
         };
