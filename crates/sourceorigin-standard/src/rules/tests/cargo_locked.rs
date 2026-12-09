@@ -209,6 +209,20 @@ fn a_substitution_holds_commands_of_its_own() {
 }
 
 #[test]
+fn a_redirect_ends_no_command_and_a_quoted_heredoc_opens_none() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        ".github/workflows/ci.yml",
+        "jobs:\n  rust:\n    steps:\n      - run: |\n          cargo build 2>&1 --locked\n          \
+         cargo test &>/dev/null --locked\n          echo \"a <<EOF\"\n          cargo check\n",
+    );
+    assert_eq!(
+        fixture.violations(Rule::CargoLocked),
+        [unlocked_in_ci(8, "check")]
+    );
+}
+
+#[test]
 fn a_shift_opens_no_heredoc() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(

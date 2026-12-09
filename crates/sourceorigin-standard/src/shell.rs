@@ -64,8 +64,12 @@ struct Reader<'a> {
     done: Vec<Command<'a>>,
 }
 
-/// A line's code: its text before any comment.
-struct Code<'a>(&'a str);
+/// A line's code: its text before any comment, and the byte of each `<<`
+/// in it outside quotes.
+struct Code<'a> {
+    text: &'a str,
+    shifts: Vec<usize>,
+}
 
 impl<'a> Command<'a> {
     /// The commands of `script`, each line read whole.
@@ -104,10 +108,10 @@ impl<'a> Command<'a> {
                 starts: !continued,
             });
             heredoc = code.heredoc();
-            let commented = code.0.len() < read.len();
+            let commented = code.text.len() < read.len();
             continued = heredoc.is_none()
                 && !commented
-                && (scan.folds || code.0.trim_end().ends_with('\\'));
+                && (scan.folds || code.text.trim_end().ends_with('\\'));
             if !continued {
                 reader.end_command();
             }
@@ -315,16 +319,20 @@ impl<'a> Reader<'a> {
         self.nested.last_mut().unwrap_or(&mut self.script)
     }
 
-    /// Reads `line`: each `;`, `|` or `&` outside quotes ends a command, a
-    /// `$(`, a backtick or a `(` that starts a word opens a nested one, and
-    /// the `)` or backtick that matches it closes it. Any other `)` ends a
-    /// command too. Every word ends with the line.
+    /// Reads `line`: each `;`, `|` or `&` outside quotes ends a command,
+    /// but not the `&` of a redirect such as `2>&1` or `&>`. A `$(`, a
+    /// backtick or a `(` that starts a word opens a nested one, and the `)`
+    /// or backtick that matches it closes it. Any other `)` ends a command
+    /// too. Every word ends with the line.
     fn line(&mut self, line: &Line<'a>) -> Code<'a> {
         let mut code = line.text;
+        let mut shifts = Vec::new();
         let mut quote: Option<char> = None;
         let mut previous = None;
         for (at, c) in line.text.char_indices() {
             let open = self.innermost();
+            let rest = &line.text[at + c.len_utf8()..];
+            let redirect = matches!(previous, Some('>' | '<')) || rest.starts_with('>');
             if let Some(closing) = quote {
                 if c == closing {
                     quote = None;
@@ -332,7 +340,10 @@ impl<'a> Reader<'a> {
             } else if c == '#' && open.start.is_none() {
                 code = &line.text[..at];
                 break;
-            } else if matches!(c, ';' | '|' | '&') || c == ')' && open.closer != Some(')') {
+            } else if matches!(c, ';' | '|')
+                || c == '&' && !redirect
+                || c == ')' && open.closer != Some(')')
+            {
                 open.end_word(line, at);
                 self.end_command();
             } else if Some(c) == open.closer {
@@ -351,6 +362,9 @@ impl<'a> Reader<'a> {
                 if matches!(c, '"' | '\'') {
                     quote = Some(c);
                 }
+                if c == '<' && rest.starts_with('<') {
+                    shifts.push(at);
+                }
             }
             previous = Some(c);
         }
@@ -358,7 +372,7 @@ impl<'a> Reader<'a> {
         for open in self.nested.iter_mut().chain([&mut self.script]) {
             open.end_word(line, end);
         }
-        Code(code)
+        Code { text: code, shifts }
     }
 
     /// Ends the command being read, which a later word starts again.
@@ -388,11 +402,12 @@ impl<'a> Reader<'a> {
 impl<'a> Code<'a> {
     /// The delimiter of the heredoc the code opens, such as `EOF` for
     /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
-    /// starts with a letter, `_` or a quote, and sits outside an open
-    /// `$((`, unlike the shifts in `$((1 << 2))` and `$((1 << n))`.
+    /// starts with a letter, `_` or a quote, and its `<<` sits outside
+    /// quotes and an open `$((`, unlike the shifts in `$((1 << 2))` and
+    /// `$((1 << n))` and the text of `echo "a <<EOF"`.
     fn heredoc(&self) -> Option<&'a str> {
-        let line = self.0;
-        let at = line.match_indices("<<").map(|(at, _)| at).find(|&at| {
+        let line = self.text;
+        let at = self.shifts.iter().copied().find(|&at| {
             let before = &line[..at];
             !line[at + 2..].starts_with('<')
                 && !before.ends_with('<')
