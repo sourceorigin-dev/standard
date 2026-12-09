@@ -25,7 +25,7 @@ pub(super) struct Word<'a> {
     pub(super) line: usize,
     /// The byte of that line it ends at.
     pub(super) end: usize,
-    /// Whether it starts with a quote, so names no command, option or
+    /// Whether quotes cover it whole, so it names no command, option or
     /// recipe.
     pub(super) quoted: bool,
 }
@@ -126,10 +126,11 @@ impl<'a> Command<'a> {
     /// Its words from the command word on, if the command word is `program`
     /// or a path ending in `/program`. The command word is the word after any
     /// `NAME=value` assignments, the keywords `if`, `then`, `elif`, `else`,
-    /// `do`, `while`, `until`, `!` and `{`, and the commands that run the
-    /// command after them, with their options and the values those take:
-    /// `env`, `exec`, `time`, `nice`, `sudo`, and `timeout` with its
-    /// duration.
+    /// `do`, `while`, `until`, `!` and `{`, `nix develop` or `nix shell` up
+    /// to its `--command` or `-c`, and the commands, by name or path, that
+    /// run the command after them, with their options up to a `--` and the
+    /// values those take: `env` and `sudo` with any `NAME=value` after them,
+    /// even quoted, `exec`, `time`, `nice`, and `timeout` with its duration.
     pub(super) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
         let word = |at: usize| {
             self.0
@@ -139,15 +140,27 @@ impl<'a> Command<'a> {
         };
         let mut at = 0;
         while let Some(current) = word(at) {
-            let assignment = current.split_once('=').is_some_and(|(name, _)| {
-                name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            });
-            let wrapper: Option<(&[&str], usize)> = match current {
-                _ if assignment => None,
+            let name = current.rsplit('/').next().unwrap_or(current);
+            let wrapper: Option<(&[&str], usize)> = match name {
+                _ if self.0[at].assigns() => None,
                 "if" | "then" | "elif" | "else" | "do" | "while" | "until" | "!" | "{" => None,
+                "nix" if matches!(word(at + 1), Some("develop" | "shell")) => {
+                    at += self.0[at..]
+                        .iter()
+                        .position(|word| word.is("--command") || word.is("-c"))?;
+                    None
+                }
                 "env" => Some((
-                    &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
+                    &[
+                        "-u",
+                        "--unset",
+                        "-C",
+                        "--chdir",
+                        "-S",
+                        "--split-string",
+                        "-a",
+                        "--argv0",
+                    ],
                     0,
                 )),
                 "exec" => Some((&["-a"], 0)),
@@ -173,6 +186,10 @@ impl<'a> Command<'a> {
                         "--type",
                         "-U",
                         "--other-user",
+                        "-R",
+                        "--chroot",
+                        "-T",
+                        "--command-timeout",
                     ],
                     0,
                 )),
@@ -184,24 +201,39 @@ impl<'a> Command<'a> {
                 continue;
             };
             while let Some(option) = word(at).filter(|word| word.starts_with('-')) {
-                at += if valued.contains(&option) { 2 } else { 1 };
+                at += 1;
+                if option == "--" {
+                    break;
+                }
+                let takes = if option.starts_with("--") {
+                    valued.contains(&option)
+                } else {
+                    option
+                        .char_indices()
+                        .skip(1)
+                        .find(|&(_, letter)| {
+                            valued
+                                .iter()
+                                .any(|flag| flag.len() == 2 && flag.ends_with(letter))
+                        })
+                        .is_some_and(|(byte, letter)| byte + letter.len_utf8() == option.len())
+                };
+                at += usize::from(takes);
             }
             at += positional;
+            if matches!(name, "env" | "sudo") {
+                at += self
+                    .0
+                    .iter()
+                    .skip(at)
+                    .take_while(|word| word.assigns())
+                    .count();
+            }
         }
         word(at)?
             .strip_suffix(program)
             .is_some_and(|path| path.is_empty() || path.ends_with('/'))
             .then(|| &self.0[at..])
-    }
-
-    /// Its words after each unquoted `program`, wherever it is in the
-    /// command, as in `nix develop --command just build`.
-    pub(super) fn after(&self, program: &str) -> impl Iterator<Item = &[Word<'a>]> {
-        self.0
-            .iter()
-            .enumerate()
-            .filter(move |(_, word)| word.is(program))
-            .map(|(at, _)| &self.0[at + 1..])
     }
 }
 
@@ -209,6 +241,18 @@ impl Word<'_> {
     /// Whether it is `text`, unquoted.
     pub(super) fn is(&self, text: &str) -> bool {
         !self.quoted && self.text == text
+    }
+
+    /// Whether it is a `NAME=value` assignment once its outer quotes are
+    /// stripped.
+    fn assigns(&self) -> bool {
+        self.text
+            .trim_start_matches(['"', '\''])
+            .split_once('=')
+            .is_some_and(|(name, _)| {
+                name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
     }
 
     /// The byte of its line it starts at.
@@ -233,7 +277,7 @@ impl<'a> Line<'a> {
             text: trimmed,
             line: self.number,
             end: self.from + start + trimmed.len(),
-            quoted: trimmed.starts_with(['"', '\'']),
+            quoted: trimmed.starts_with(['"', '\'']) && trimmed.ends_with(['"', '\'']),
         })
     }
 }

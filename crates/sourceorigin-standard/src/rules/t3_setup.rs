@@ -34,8 +34,7 @@ impl Justfile {
         let commands = Command::script(&body);
         let called: Vec<&'a str> = commands
             .iter()
-            .flat_map(|command| command.after("just"))
-            .filter_map(|rest| rest.first().filter(|recipe| !recipe.quoted))
+            .filter_map(|command| command.runs("just")?.get(1).filter(|recipe| !recipe.quoted))
             .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
             .map(|(name, _)| name.as_str())
             .collect();

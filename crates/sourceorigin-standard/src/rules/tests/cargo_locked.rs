@@ -167,8 +167,10 @@ fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
         ".github/workflows/ci.yml",
         "jobs:\n  rust:\n    steps:\n      - run: |\n          if cargo build; then\n            \
          echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n          \
-         env -C \"$DIR\" timeout --signal KILL 10m cargo doc\n          cargo clippy \\ # note\n          \
-         --locked\n",
+         env -C \"$DIR\" timeout --signal KILL 10m cargo doc\n          cargo clippy \\  # note\n          \
+         --locked\n          sudo -Eu ci \"RUSTFLAGS=-D warnings\" cargo test\n          \
+         /usr/bin/time -o log cargo build\n          env -iC \"$DIR\" -- \"A=1\" cargo check\n          \
+         \"$CARGO_HOME\"/bin/cargo doc\n          sudo -T 10 cargo run\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
@@ -177,7 +179,12 @@ fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
             unlocked_in_ci(8, "test"),
             unlocked_in_ci(9, "check"),
             unlocked_in_ci(10, "doc"),
-            unlocked_in_ci(11, "clippy")
+            unlocked_in_ci(11, "clippy"),
+            unlocked_in_ci(13, "test"),
+            unlocked_in_ci(14, "build"),
+            unlocked_in_ci(15, "check"),
+            unlocked_in_ci(16, "doc"),
+            unlocked_in_ci(17, "run")
         ]
     );
 }

@@ -12,7 +12,7 @@ fn t3(command: &str) -> String {
 /// A justfile whose `setup` builds through `nix develop --command just build`, `limited` and
 /// `configured` at low priority on half the cores, the latter unless Cargo's
 /// `build.jobs` is set, `unhalved` on every core unless it is set, `unniced`
-/// at full priority, and `install` and `commented` don't build.
+/// at full priority, and `install`, `commented` and `echoed` don't build.
 const JUSTFILE: &str = "\
 setup:
     nix develop --command just build
@@ -45,6 +45,9 @@ install:
 commented:
     # cargo build --locked
 
+echoed:
+    echo Run just build
+
 build: generate
     cargo build --locked
 
@@ -75,6 +78,7 @@ fn a_worktree_build_runs_at_low_priority_on_half_the_cores() {
         ("just configured", vec![]),
         ("just install", vec![]),
         ("just commented", vec![]),
+        ("just echoed", vec![]),
     ] {
         fixture.write("t3.json", &t3(command));
         assert_eq!(fixture.violations(Rule::T3Setup), violations, "{command}");
