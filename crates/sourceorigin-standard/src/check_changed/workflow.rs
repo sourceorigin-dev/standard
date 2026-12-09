@@ -11,6 +11,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::filters::{self, Quantifier};
 use super::modules::Modules;
 use super::{Error, Filter, Names, Recipe};
+use crate::shell::Command;
 
 /// Where the workflow lives, from the repository's root.
 pub(super) const PATH: &str = ".github/workflows/ci.yml";
@@ -172,7 +173,8 @@ impl Workflow {
     /// Adds the `just` recipes the `run:` scripts anywhere in `node` call,
     /// through `modules`, such as `lint` in `just lint`, `docs` in
     /// `nix develop --command just docs` or `web test` in `just web test`,
-    /// each with the `changes` outputs the `if:` beside its `run:` reads.
+    /// each with the `changes` outputs the `if:` beside its `run:` reads. A
+    /// `just` in quotes, a comment or a heredoc's body calls nothing.
     fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeMap<String, BTreeSet<String>>) {
         match node {
             Yaml::Hash(entries) => {
@@ -180,14 +182,17 @@ impl Workflow {
                 for (key, value) in entries {
                     match (key.as_str(), value.as_str()) {
                         (Some("run"), Some(script)) => {
-                            let words: Vec<&str> = script.split_whitespace().collect();
-                            let called = words
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, word)| **word == "just")
-                                .filter_map(|(at, _)| modules.path(&words[at + 1..]));
-                            for recipe in called {
-                                Self::add(recipes, recipe, &condition);
+                            for command in Command::script(script) {
+                                let words: Vec<&str> =
+                                    command.words().iter().map(|word| word.text).collect();
+                                let called = words
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, word)| **word == "just")
+                                    .filter_map(|(at, _)| modules.path(&words[at + 1..]));
+                                for recipe in called {
+                                    Self::add(recipes, recipe, &condition);
+                                }
                             }
                         }
                         _ => Self::recipes(value, modules, recipes),
