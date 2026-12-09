@@ -4,7 +4,17 @@ const frozenFiles = require('./frozen-files.js');
 const prBody = require('./pr-body.js');
 
 /** A line under the section that says the change makes no hit. */
-const NO_HITS = /^no hits\b/i;
+const NO_HITS = /^no hits(?![a-z0-9])/i;
+
+/** The Markdown around a line's or a cell's words, each with what
+ * replaces it: a link becomes its text, and code spans, a list marker and
+ * emphasis go. */
+const MARKUP = [
+  [/\[([^\]]*)\]\([^)]*\)/g, '$1'],
+  [/`/g, ''],
+  [/^(?:[-*+]|\d+[.)])\s+/, ''],
+  [/^[*_]+|[*_]+$/g, ''],
+];
 
 /** A table row's cell that only aligns its column, under the header. */
 const DIVIDER = /^:?-+:?$/;
@@ -21,10 +31,11 @@ const ROW = '`| <repository> | <file>:<line> | true positive |` or `… | false 
 
 /**
  * A pull request that changes a file matching a glob of `measured-paths`
- * under `[pr-checks]`, such as a rule's or a lint's source, lists each hit
- * the change makes on the repositories it runs on, and judges it, in a
- * `## Measured` section of its description: one table row per hit, or a
- * `No hits` line. So the author sees every false positive before it ships.
+ * under `[pr-checks]`, such as a rule's or a lint's source, lists every hit
+ * the change adds or removes on the repositories it runs on, and judges
+ * it, in a `## Measured` section of its description: one table row per
+ * hit, or a `No hits` line. So the author sees every false positive before
+ * it ships. Deleting such a file makes no hit, so needs neither.
  */
 const measured = {
   name: 'measured',
@@ -33,12 +44,14 @@ const measured = {
     if (!settings.measuredPaths.length) return [];
     const globs = settings.measuredPaths.map((glob) => [glob, frozenFiles.pattern(glob)]);
     const glob = (path) => globs.find(([, pattern]) => path && pattern.test(path))?.[0];
-    const file = (await pr.files()).find(({ path, previous }) => glob(path) ?? glob(previous));
+    const file = (await pr.files()).find(
+      ({ path, previous, status }) => status !== 'removed' && (glob(path) ?? glob(previous)),
+    );
     if (!file) return [];
     const source = `\`${file.path}\`, under \`${glob(file.path) ?? glob(file.previous)}\``;
     const lines = prBody.headed(prBody.sections(pr.body), prBody.MEASURED).flatMap((section) => section.lines);
     const rows = measured.rows(lines);
-    if (!rows.length && lines.some((line) => NO_HITS.test(line))) return [];
+    if (!rows.length && lines.some((line) => NO_HITS.test(measured.plain(line)))) return [];
     if (!rows.length) {
       return [
         {
@@ -72,8 +85,13 @@ const measured = {
 
   /** Whether a row names a repository, a hit in it and a verdict on it. */
   judged(cells) {
-    const [repository, hit, verdict] = cells.map((cell) => cell.replace(/`/g, ''));
+    const [repository, hit, verdict] = cells.map((cell) => measured.plain(cell));
     return cells.length === 3 && Boolean(repository) && HIT.test(hit) && VERDICT.test(verdict);
+  },
+
+  /** `text`, a line or a cell, without its `MARKUP`. */
+  plain(text) {
+    return MARKUP.reduce((plain, [markup, words]) => plain.replace(markup, words), text).trim();
   },
 };
 

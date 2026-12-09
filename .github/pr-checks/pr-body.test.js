@@ -44,7 +44,9 @@ test("a subsection counts as its heading's text, and a fenced heading as none", 
 });
 
 test('`## Measured` is left to the measured check', () => {
-  assert.deepEqual(prBody.missing(`${template}\n\n## Measured\n<!-- The hits. -->`, '## What and why\nx\n## Testing\ny'), []);
+  for (const heading of ['Measured', 'measured']) {
+    assert.deepEqual(prBody.missing(`${template}\n\n## ${heading}\n<!-- The hits. -->`, '## What and why\nx\n## Testing\ny'), []);
+  }
 });
 
 test('a repository without a template is told to add one', async () => {

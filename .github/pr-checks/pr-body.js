@@ -51,7 +51,7 @@ const prBody = {
     return prBody
       .sections(template)
       .map(({ heading }) => heading)
-      .filter((heading) => heading !== prBody.MEASURED && !prBody.filled(sections, heading));
+      .filter((heading) => !prBody.same(heading, prBody.MEASURED) && !prBody.filled(sections, heading));
   },
 
   /** Whether `sections`, as `sections` reads a body, hold `heading`, in
@@ -62,29 +62,39 @@ const prBody = {
 
   /** The sections of `sections` headed `heading`, in any case. */
   headed(sections, heading) {
-    return sections.filter((section) => section.heading.toLowerCase() === heading.toLowerCase());
+    return sections.filter((section) => prBody.same(section.heading, heading));
+  },
+
+  /** Whether headings `one` and `other` are the same, in any case. */
+  same(one, other) {
+    return one.toLowerCase() === other.toLowerCase();
   },
 
   /** Each heading of `markdown` and what is under it, its subsections'
-   * included, without HTML comments: `lines`, each trimmed and not blank,
-   * and `text`, them joined. A line in a code fence is text, never a
-   * heading. */
+   * included, without HTML comments: `lines`, each trimmed, not blank and
+   * outside code fences, and `text`, every line joined, fenced ones
+   * included. A line in a code fence is never a heading. */
   sections(markdown) {
     const sections = [];
     let fenced = false;
     for (const line of prBody.prose(markdown).split(/\r?\n/)) {
-      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+      const fence = /^\s*(```|~~~)/.test(line);
+      if (fence) fenced = !fenced;
       const heading = !fenced && /^(#{1,6})\s+(.+?)[\s#]*$/.exec(line);
-      if (heading) sections.push({ level: heading[1].length, heading: heading[2], lines: [] });
-      else if (sections.length && line.trim()) sections.at(-1).lines.push(line.trim());
+      if (heading) sections.push({ level: heading[1].length, heading: heading[2], lines: [], text: '' });
+      else if (sections.length && line.trim()) {
+        sections.at(-1).text += line.trim();
+        if (!fence && !fenced) sections.at(-1).lines.push(line.trim());
+      }
     }
     return sections.map((section, index) => {
-      const lines = [...section.lines];
+      let { lines, text } = section;
       for (const next of sections.slice(index + 1)) {
         if (next.level <= section.level) break;
-        lines.push(next.heading, ...next.lines);
+        lines = [...lines, next.heading, ...next.lines];
+        text += next.heading + next.text;
       }
-      return { heading: section.heading, lines, text: lines.join('') };
+      return { heading: section.heading, lines, text };
     });
   },
 

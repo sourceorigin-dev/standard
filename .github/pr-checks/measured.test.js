@@ -14,15 +14,25 @@ const table = (...rows) =>
 test('a pull request changing no measured file, or in a repository measuring none, passes', async () => {
   assert.deepEqual(await findings('', [{ filename: 'src/rules/tests/budget.rs', status: 'modified' }]), []);
   assert.deepEqual(await findings('', [rule], ''), []);
+  assert.deepEqual(await findings('', [{ ...rule, status: 'removed' }]), []);
 });
 
 test('judged hits, or a No hits line, pass', async () => {
   const body = table(
     '| piqueld | `crates/daemon/src/main.rs:12` | true positive |',
     '| origin | src/a.rs:3:7 | False positive: this spares a test module |',
+    '| origin | [src/b.rs:4](https://github.com/o/r/blob/main/src/b.rs#L4) | **true positive** |',
   );
   assert.deepEqual(await findings(body), []);
-  assert.deepEqual(await findings('## Measured\n<!-- the table -->\nNo hits on piqueld or origin.'), []);
+  for (const line of ['No hits on piqueld or origin.', '- **No hits**', '_No hits_ on piqueld']) {
+    assert.deepEqual(await findings(`## Measured\n<!-- the table -->\n${line}`), [], line);
+  }
+});
+
+test('fenced output under the section is neither a row nor hides a No hits line', async () => {
+  const output = ['```', 'warning: a lint', '  --> src/a.rs:1:1', '   |', ' 1 | fn a() {}', '   | ^^^^', '```'];
+  assert.deepEqual(await findings(['## Measured', 'No hits', ...output].join('\n')), []);
+  assert.equal((await findings(['## Measured', ...output].join('\n'))).length, 1);
 });
 
 test('a missing section, or one with an empty table, says what to write', async () => {
