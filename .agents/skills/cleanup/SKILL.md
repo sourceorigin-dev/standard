@@ -184,6 +184,10 @@ a slot for nothing, and a T3 restart loses the wait.
 - Check each finding against the code before acting on it.
 - Send real findings to the implementer's thread with `t3_thread_send`.
 - After a fix that rewrites code, run a new, narrower review.
+- A review is clean when its latest round has no blocker or should-fix.
+  Nits don't start another round, and a score doesn't gate it. A PR that
+  still has should-fix findings after three rounds, or a docs PR that spans
+  many crates, splits by crate.
 - Judgement calls go to the owner, with your recommendation.
 - If the review model is over its limit and the limit resets within about an
   hour, wait: T3 resumes the delegate then. Otherwise stop the delegate with
