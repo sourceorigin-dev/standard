@@ -215,7 +215,9 @@ before it starts.
 
 When something lands on `main`, have each agent rebase and apply its cleanup
 to the new code, and start the boundary themes and fixes whose files are now
-free. Review any logic the rebase merged. Suggest merging the crates others
+free. Check that each open PR still applies: one `main` has superseded, such
+as a dependency bump or a fix that landed another way, goes to the owner to
+close. Review any logic the rebase merged. Suggest merging the crates others
 depend on first.
 
 ### Boundary lane
