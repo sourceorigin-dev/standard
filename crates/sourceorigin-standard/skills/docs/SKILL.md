@@ -50,9 +50,10 @@ comments, a test in its name, a change in its commit.
 
 - Keep a page to one task or topic, and link to the reference rather than
   repeating it.
-- Describe a feature through each of its surfaces, in the order `AGENTS.md`
-  lists them. When a task can be done on more than one, show each way, and
-  never present one as the only way. If a surface can't do it, say so.
+- Describe a feature through each of its surfaces, in the order the
+  repository's documentation page lists them. When a task can be done on more
+  than one, show each way, and never present one as the only way. If a
+  surface can't do it, say so.
 - Describe how it works now, not how it changed.
 - Write placeholders in prose as `` `<name>` `` or `\<name>`. A bare
   `<name>` is an HTML tag: it hides the text.
