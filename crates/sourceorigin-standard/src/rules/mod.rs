@@ -147,10 +147,10 @@ rules! {
     /// Every workspace crate's manifest has `[lints] workspace = true`.
     /// `[workspace.lints]` sets each lint the standard requires (the `rust`
     /// and `clippy` lints of its lint block) to `warn`, Clippy's `all` and
-    /// `pedantic` groups at `priority = -1` so a single lint can override
-    /// them, each Clippy lint it turns off to `allow`, and every other lint
-    /// to `warn` or `allow`. It
-    /// turns off `too_many_lines`, as it caps no function's length,
+    /// `pedantic` groups at a negative priority, such as `priority = -1`, so
+    /// a single lint can override them, each Clippy lint it turns off to
+    /// `allow`, and every other lint to `warn` or `allow`. It turns off
+    /// `too_many_lines`, as it caps no function's length,
     /// `self_named_module_files`, which `parent-mod-rs` replaces, and, where
     /// `[workspace.metadata.dylint]` loads the Dylint lints, `map_err_ignore`,
     /// which the Dylint lint of that name replaces.

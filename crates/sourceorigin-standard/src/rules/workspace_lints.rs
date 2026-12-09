@@ -61,8 +61,8 @@ const TURNED_OFF: [TurnedOff; 3] = [
     },
 ];
 
-/// Clippy's groups among them, which sit at priority -1 so single lints
-/// can override them.
+/// Clippy's groups among them, which sit at a negative priority so single
+/// lints can override them.
 const GROUPS: [(&str, &str); 2] = [("clippy", "all"), ("clippy", "pedantic")];
 
 impl Level {
@@ -134,11 +134,11 @@ impl LintLevel {
         REQUIRED.contains(&(self.tool.as_str(), self.name.as_str()))
     }
 
-    /// Whether it is one of `GROUPS` at a priority other than -1, which
-    /// Clippy's `lint_groups_priority` fails once a single lint of the group
-    /// sets another level.
+    /// Whether it is one of `GROUPS` at a priority that isn't negative,
+    /// which Clippy's `lint_groups_priority` fails once a single lint of the
+    /// group sets another level.
     fn misprioritized(&self) -> bool {
-        GROUPS.contains(&(self.tool.as_str(), self.name.as_str())) && self.priority != -1
+        GROUPS.contains(&(self.tool.as_str(), self.name.as_str())) && self.priority >= 0
     }
 
     /// The entry of `TURNED_OFF` for the lint `name` of `tool`'s table, such
@@ -175,11 +175,11 @@ impl Repository {
     /// Cargo allows only without lint tables of the crate's own; each lint
     /// the standard requires that the workspace doesn't set to `warn`; each
     /// Clippy lint it turns off that the workspace doesn't set to `allow`;
-    /// each Clippy group not at priority -1; and each other workspace lint
-    /// set to neither `warn` nor `allow`. It fixes a missing `[lints]`, a
-    /// `deny` or `forbid` (to `warn`), a turned-off lint that isn't `allow`,
-    /// a group's priority, and a missing required or turned-off lint, which
-    /// it adds; it never turns an `allow` into `warn`.
+    /// each Clippy group not at a negative priority; and each other
+    /// workspace lint set to neither `warn` nor `allow`. It fixes a missing
+    /// `[lints]`, a `deny` or `forbid` (to `warn`), a turned-off lint that
+    /// isn't `allow`, a group's priority (to -1), and a missing required or
+    /// turned-off lint, which it adds; it never turns an `allow` into `warn`.
     pub(super) fn workspace_lints(&self) -> Checked {
         let crates = self
             .manifests
@@ -239,8 +239,8 @@ impl Repository {
                 path: ROOT.into(),
                 line: lint.line,
                 message: format!(
-                    "`{}` has priority {}: give it `priority = -1`, so a single lint can override \
-                     it without failing Clippy's `lint_groups_priority`",
+                    "`{}` has priority {}: give it a negative priority, such as `priority = -1`, so \
+                     a single lint can override it without failing Clippy's `lint_groups_priority`",
                     lint.lint(),
                     lint.priority
                 ),
@@ -287,7 +287,7 @@ impl Repository {
                         if item.is_str() {
                             Fix::set(item, level.group());
                         } else {
-                            item["priority"] = toml_edit::value(-1);
+                            Fix::insert(item, "priority", -1);
                         }
                     },
                 )

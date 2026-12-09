@@ -99,16 +99,57 @@ fn a_missing_group_names_the_priority_its_fix_writes() {
 }
 
 #[test]
-fn a_group_sits_at_priority_minus_one_which_fix_sets() {
+fn a_group_sits_at_a_negative_priority_which_fix_sets_to_minus_one() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS
+        .replace("all = { level = \"warn\", priority = -1 }\n", "")
+        .replace(
+            "pedantic = { level = \"warn\", priority = -1 }",
+            "pedantic = \"deny\"",
+        );
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!(
+            "[workspace]\nmembers = [\"crates/*\"]\n\n{lints}\n[workspace.lints.clippy.all]\nlevel = \
+             \"warn\"\n"
+        ),
+    );
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:12: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+             makes an error (workspace-lints)",
+            "Cargo.toml:12: `clippy::pedantic` has priority 0: give it a negative priority, such \
+             as `priority = -1`, so a single lint can override it without failing Clippy's \
+             `lint_groups_priority` (workspace-lints)",
+            "Cargo.toml:26: `clippy::all` has priority 0: give it a negative priority, such as \
+             `priority = -1`, so a single lint can override it without failing Clippy's \
+             `lint_groups_priority` (workspace-lints)",
+        ]
+    );
+    fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+    let manifest =
+        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    assert!(
+        manifest.contains("\npedantic = { level = \"warn\", priority = -1 }\n")
+            && manifest
+                .contains("\n[workspace.lints.clippy.all]\nlevel = \"warn\"\npriority = -1\n"),
+        "{manifest}"
+    );
+}
+
+#[test]
+fn fix_lays_out_a_group_table_it_adds_the_priority_to_and_spares_one_below_minus_one() {
     let fixture = Fixture::new();
     let lints = super::LINTS
         .replace(
             "all = { level = \"warn\", priority = -1 }",
-            "all = { level = \"warn\", priority = 0 }",
+            "all = { level = \"warn\", priority = -2 }",
         )
         .replace(
             "pedantic = { level = \"warn\", priority = -1 }",
-            "pedantic = \"deny\"",
+            "pedantic = { level = \"deny\" }",
         );
     fixture.add_crate("core", INHERITS).write(
         "Cargo.toml",
@@ -117,14 +158,11 @@ fn a_group_sits_at_priority_minus_one_which_fix_sets() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:12: `clippy::all` has priority 0: give it `priority = -1`, so a single \
-             lint can override it without failing Clippy's `lint_groups_priority` \
-             (workspace-lints)",
             "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
              makes an error (workspace-lints)",
-            "Cargo.toml:13: `clippy::pedantic` has priority 0: give it `priority = -1`, so a \
-             single lint can override it without failing Clippy's `lint_groups_priority` \
-             (workspace-lints)",
+            "Cargo.toml:13: `clippy::pedantic` has priority 0: give it a negative priority, such \
+             as `priority = -1`, so a single lint can override it without failing Clippy's \
+             `lint_groups_priority` (workspace-lints)",
         ]
     );
     fixture.fix_rule(Rule::WorkspaceLints);
@@ -133,7 +171,7 @@ fn a_group_sits_at_priority_minus_one_which_fix_sets() {
         std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
     assert!(
         manifest.contains(
-            "\nall = { level = \"warn\", priority = -1 }\npedantic = { level = \"warn\", \
+            "\nall = { level = \"warn\", priority = -2 }\npedantic = { level = \"warn\", \
              priority = -1 }\n"
         ),
         "{manifest}"
