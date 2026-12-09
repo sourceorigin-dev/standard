@@ -10,6 +10,8 @@ description: >
   or changing a rule in sourceorigin-standard.
 ---
 
+<!-- Synced from the sourceorigin-standard crate by `cargo xtask standard skills`: change it there, not here. -->
+
 # Work with the standard
 
 The standard is the `sourceorigin-standard` crate. Its README lists every
