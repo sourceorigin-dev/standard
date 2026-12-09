@@ -170,7 +170,8 @@ fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
          env -C \"$DIR\" timeout --signal KILL 10m cargo doc\n          cargo clippy \\  # note\n          \
          --locked\n          sudo -Eu ci \"RUSTFLAGS=-D warnings\" cargo test\n          \
          /usr/bin/time -o log cargo build\n          env -iC \"$DIR\" -- \"A=1\" cargo check\n          \
-         \"$CARGO_HOME\"/bin/cargo doc\n          sudo -T 10 cargo run\n",
+         \"$CARGO_HOME\"/bin/cargo doc\n          sudo -T 10 cargo run\n          echo \\\\\n          \
+         cargo check\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
@@ -184,7 +185,8 @@ fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
             unlocked_in_ci(14, "build"),
             unlocked_in_ci(15, "check"),
             unlocked_in_ci(16, "doc"),
-            unlocked_in_ci(17, "run")
+            unlocked_in_ci(17, "run"),
+            unlocked_in_ci(19, "check")
         ]
     );
 }
@@ -214,11 +216,18 @@ fn a_redirect_ends_no_command_and_a_quoted_heredoc_opens_none() {
     fixture.add_crate("core", INHERITS).write(
         ".github/workflows/ci.yml",
         "jobs:\n  rust:\n    steps:\n      - run: |\n          cargo build 2>&1 --locked\n          \
-         cargo test &>/dev/null --locked\n          echo \"a <<EOF\"\n          cargo check\n",
+         cargo test &>/dev/null --locked\n          echo \"a <<EOF\"\n          cargo check\n          \
+         echo \"$(date) <<EOF\"\n          cargo check\n          x=\"$(echo \"a <<EOF\")\"\n          \
+         cargo check\n          x=\"$(echo 'a <<EOF')\"\n          cargo check\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
-        [unlocked_in_ci(8, "check")]
+        [
+            unlocked_in_ci(8, "check"),
+            unlocked_in_ci(10, "check"),
+            unlocked_in_ci(12, "check"),
+            unlocked_in_ci(14, "check")
+        ]
     );
 }
 
@@ -228,7 +237,8 @@ fn a_heredoc_in_a_quoted_substitution_opens() {
     fixture.add_crate("core", INHERITS).write(
         ".github/workflows/ci.yml",
         "jobs:\n  rust:\n    steps:\n      - run: |\n          x=\"$(cat <<EOF\n          cargo build\n          \
-         EOF\n          )\"\n",
+         EOF\n          )\"\n          x=\"$(jq -r \".foo\" <<EOF\n          cargo build\n          EOF\n          \
+         )\"\n",
     );
     assert_eq!(fixture.violations(Rule::CargoLocked), Vec::<String>::new());
 }

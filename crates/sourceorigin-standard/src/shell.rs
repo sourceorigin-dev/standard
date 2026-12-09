@@ -65,11 +65,14 @@ struct Reader<'a> {
     done: Vec<Command<'a>>,
 }
 
-/// A line's code: its text before any comment, and the byte of each `<<`
-/// in it outside quotes, or in a double quote after a `$(` opened in it.
+/// A line's code: its text before any comment, the byte of each `<<` in it
+/// outside quotes, counting the inside of a `$(…)` in double quotes, and
+/// whether it ends in a `\` that escapes the line's end, which continues
+/// its command.
 struct Code<'a> {
     text: &'a str,
     shifts: Vec<usize>,
+    continues: bool,
 }
 
 impl<'a> Command<'a> {
@@ -110,9 +113,7 @@ impl<'a> Command<'a> {
             });
             heredoc = code.heredoc();
             let commented = code.text.len() < read.len();
-            continued = heredoc.is_none()
-                && !commented
-                && (scan.folds || code.text.trim_end().ends_with('\\'));
+            continued = heredoc.is_none() && !commented && (scan.folds || code.continues);
             if !continued {
                 reader.end_command();
             }
@@ -324,13 +325,15 @@ impl<'a> Reader<'a> {
     /// but not the `&` of a redirect such as `2>&1` or `&>`. A `$(`, a
     /// backtick or a `(` that starts a word opens a nested one, and the `)`
     /// or backtick that matches it closes it. Any other `)` ends a command
-    /// too. Outside single quotes, a `\` escapes the character after it.
-    /// Every word ends with the line.
+    /// too. Outside single quotes, a `\` escapes the character after it. A
+    /// `$(…)` in double quotes is text, whose own quotes and parentheses
+    /// nest, so its `)` goes back to the double quote around it. Every word
+    /// ends with the line.
     fn line(&mut self, line: &Line<'a>) -> Code<'a> {
         let mut code = line.text;
         let mut shifts = Vec::new();
         let mut quote: Option<char> = None;
-        let mut substituted = false;
+        let mut substitutions: Vec<Option<char>> = Vec::new();
         let mut escaping = false;
         let mut previous = None;
         for (at, c) in line.text.char_indices() {
@@ -340,15 +343,18 @@ impl<'a> Reader<'a> {
             let open = self.innermost();
             let rest = &line.text[at + c.len_utf8()..];
             let redirect = matches!(previous, Some('>' | '<')) || rest.starts_with('>');
-            if c == '<' && rest.starts_with('<') && (quote.is_none() || substituted) {
+            if c == '<' && rest.starts_with('<') && quote.is_none() {
                 shifts.push(at);
             }
-            if let Some(closing) = quote {
-                if c == closing {
-                    quote = None;
-                    substituted = false;
-                } else if closing == '"' && c == '(' && previous == Some('$') {
-                    substituted = true;
+            if quote.is_some() || !substitutions.is_empty() {
+                match (quote, c) {
+                    (Some(closing), _) if c == closing => quote = None,
+                    (None | Some('"'), '(') if quote.is_none() || previous == Some('$') => {
+                        substitutions.push(quote.take());
+                    }
+                    (None, ')') => quote = substitutions.pop().flatten(),
+                    (None, '"' | '\'') => quote = Some(c),
+                    _ => {}
                 }
             } else if c == '#' && open.start.is_none() {
                 code = &line.text[..at];
@@ -383,7 +389,11 @@ impl<'a> Reader<'a> {
         for open in self.nested.iter_mut().chain([&mut self.script]) {
             open.end_word(line, end);
         }
-        Code { text: code, shifts }
+        Code {
+            text: code,
+            shifts,
+            continues: escaping,
+        }
     }
 
     /// Ends the command being read, which a later word starts again.
@@ -414,7 +424,7 @@ impl<'a> Code<'a> {
     /// The delimiter of the heredoc the code opens, such as `EOF` for
     /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
     /// starts with a letter, `_` or a quote, and its `<<` sits outside
-    /// quotes, or in a `$(` in double quotes, and outside an open `$((`,
+    /// quotes, counting a `$(…)` in double quotes, and outside an open `$((`,
     /// unlike the shifts in `$((1 << 2))` and `$((1 << n))` and the text of
     /// `echo "a <<EOF"`.
     fn heredoc(&self) -> Option<&'a str> {
