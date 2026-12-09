@@ -38,6 +38,12 @@ fn ci_has_a_changes_job_and_one_status_the_queue_waits_on() {
 
     fixture.write(
         ".github/workflows/ci.yml",
+        &CI.replace("if: always()", "if: ${{ !cancelled() }}"),
+    );
+    assert_eq!(fixture.violations(Rule::CiShape), Vec::<String>::new());
+
+    fixture.write(
+        ".github/workflows/ci.yml",
         "on:\n  pull_request:\njobs:\n  changes:\n    runs-on: ubuntu-latest\n  rust:\n    \
          needs: changes\n  docs:\n    needs: changes\n  ci:\n    needs:\n      - changes\n",
     );
@@ -46,8 +52,8 @@ fn ci_has_a_changes_job_and_one_status_the_queue_waits_on() {
         [
             ".github/workflows/ci.yml:2: CI doesn't run on `merge_group`: add the trigger, so \
              the merge queue runs it (ci-shape)",
-            ".github/workflows/ci.yml:11: the `ci` job doesn't run `if: always()`: add it, so a \
-             failure upstream fails it (ci-shape)",
+            ".github/workflows/ci.yml:11: the `ci` job doesn't run `if: always()` or \
+             `if: ${{ !cancelled() }}`: add one, so a failure upstream fails it (ci-shape)",
             &unneeded(12, "rust"),
             &unneeded(12, "docs"),
         ]

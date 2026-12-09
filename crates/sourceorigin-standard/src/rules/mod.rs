@@ -286,7 +286,8 @@ rules! {
     /// build with `nice -n 10`, both in its own body.
     T3Setup = "t3-setup" => t3_setup,
     /// `.github/workflows/ci.yml` runs on `merge_group`, and has a `ci` job
-    /// that runs `if: always()` and needs every other job but those that
+    /// that runs `if: always()` or `if: ${{ !cancelled() }}`, the second
+    /// skipping it in a cancelled run, and needs every other job but those that
     /// need it, directly or through other jobs, and so run after it, and
     /// those `standard.toml`'s `ci-watchers` lists, which watch it from
     /// outside, such as by polling the run; each listed name is a job: with
