@@ -251,7 +251,7 @@ impl Modules {
     }
 
     /// `path` with its `.` and `..` resolved.
-    fn normalize(path: &Path) -> PathBuf {
+    pub(super) fn normalize(path: &Path) -> PathBuf {
         let mut normal = PathBuf::new();
         for component in path.components() {
             match component {
