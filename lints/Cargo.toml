@@ -46,7 +46,8 @@ path = "ui/map_err_ignore.rs"
 
 [dependencies]
 # Pinned to the toolchain's nightly (rust-toolchain.toml), which each release
-# builds against, and to the cargo-dylint CI installs.
+# builds against. dylint_linting's is the one place the Dylint version is
+# written: CI installs cargo-dylint and dylint-link at it.
 clippy_utils = "=0.1.100"
 dylint_linting = "=6.3.2"
 # `dylint.toml`'s tables.
@@ -55,7 +56,8 @@ serde = { version = "1.0.228", features = ["derive"] }
 # The UI cases' extractors, error types, logs and headers.
 [dev-dependencies]
 axum-core = "0.5.5"
-dylint_testing = "=6.3.2"
+# Resolves to dylint_linting's version, as both pin dylint_internal to theirs.
+dylint_testing = "6"
 http = "1.4.0"
 thiserror = "2.0.18"
 tracing = "0.1.41"
