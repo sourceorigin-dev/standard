@@ -43,6 +43,10 @@ test("a subsection counts as its heading's text, and a fenced heading as none", 
   assert.deepEqual(prBody.missing(template, '## What and why\n```\n## Testing\nx\n```'), ['Testing']);
 });
 
+test('`## Measured` is left to the measured check', () => {
+  assert.deepEqual(prBody.missing(`${template}\n\n## Measured\n<!-- The hits. -->`, '## What and why\nx\n## Testing\ny'), []);
+});
+
 test('a repository without a template is told to add one', async () => {
   const [finding] = await findings('anything', '', {});
   assert.equal(finding.path, '.github/pull_request_template.md');

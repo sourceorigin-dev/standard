@@ -114,6 +114,7 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
     ['enforce-lint-exceptions = false', 'enforce-lint-exceptions = true'],
     ['enforce-lint-exceptions = false\n', ''],
     ['scopes = ["a"]', 'scopes = []'],
+    ['frozen-files = ["migrations/*.sql"]', 'frozen-files = ["migrations/*.sql"]\nmeasured-paths = ["src/rules/*.rs"]'],
     ['scopes = ["a"]\nenforce-lint-exceptions = false', 'scopes = []\nenforce-lint-exceptions = true\napprovers = []'],
   ]) {
     assert.deepEqual(await changes(from, to), [], `${from} -> ${to}`);
@@ -127,6 +128,8 @@ test('a [pr-checks] setting moved to its stricter side needs no approval, one mo
   ]) {
     assert.deepEqual(await changes(from, to), loosens, `${from} -> ${to}`);
   }
+  const measured = (globs) => `[pr-checks]\nmeasured-paths = ${JSON.stringify(globs)}\n`;
+  assert.deepEqual(await changes(measured(['src/rules/*.rs', 'lints/*.rs']), measured(['lints/*.rs']), true), loosens);
   const enforced = STANDARD.replace('enforce-lint-exceptions = false', 'enforce-lint-exceptions = true');
   assert.deepEqual(await changes(enforced, STANDARD, true), loosens);
   assert.deepEqual(await changes('[deviations.wording]\nreason = "r"\n', '[deviations]\nwording = "r"\n', true), loosens);

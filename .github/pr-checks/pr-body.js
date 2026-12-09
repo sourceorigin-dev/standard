@@ -9,11 +9,16 @@ const CLOSING = ['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve'
 /**
  * G3 and G7: the description has every heading of the repository's pull
  * request template, each with something under it besides the template's
- * comments. An issue link is optional; one that closes an issue is
- * `Fixes <prefix><number>`, in the form the repository's issues take.
+ * comments, but `## Measured`, which `measured` checks. An issue link is
+ * optional; one that closes an issue is `Fixes <prefix><number>`, in the
+ * form the repository's issues take.
  */
 const prBody = {
   name: 'pr-body',
+
+  /** The template's heading that only the `measured` check requires, of
+   * the pull requests it applies to. */
+  MEASURED: 'Measured',
 
   async findings(pr, settings) {
     const template = await pr.fileAt(pr.base, TEMPLATE);
@@ -39,40 +44,47 @@ const prBody = {
     return [...missing, ...links];
   },
 
-  /** The template's headings that `body` lacks or leaves empty. */
+  /** The template's headings that `body` lacks or leaves empty, but
+   * `MEASURED`. */
   missing(template, body) {
     const sections = prBody.sections(body);
     return prBody
       .sections(template)
       .map(({ heading }) => heading)
-      .filter((heading) => !prBody.filled(sections, heading));
+      .filter((heading) => heading !== prBody.MEASURED && !prBody.filled(sections, heading));
   },
 
   /** Whether `sections`, as `sections` reads a body, hold `heading`, in
    * any case, with text under it. */
   filled(sections, heading) {
-    return sections.some((section) => section.heading.toLowerCase() === heading.toLowerCase() && section.text);
+    return prBody.headed(sections, heading).some(({ text }) => text);
   },
 
-  /** Each heading of `markdown` and the text under it, its subsections'
-   * included, without HTML comments. A line in a code fence is text, never
-   * a heading. */
+  /** The sections of `sections` headed `heading`, in any case. */
+  headed(sections, heading) {
+    return sections.filter((section) => section.heading.toLowerCase() === heading.toLowerCase());
+  },
+
+  /** Each heading of `markdown` and what is under it, its subsections'
+   * included, without HTML comments: `lines`, each trimmed and not blank,
+   * and `text`, them joined. A line in a code fence is text, never a
+   * heading. */
   sections(markdown) {
     const sections = [];
     let fenced = false;
     for (const line of prBody.prose(markdown).split(/\r?\n/)) {
       if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
       const heading = !fenced && /^(#{1,6})\s+(.+?)[\s#]*$/.exec(line);
-      if (heading) sections.push({ level: heading[1].length, heading: heading[2], text: '' });
-      else if (sections.length) sections.at(-1).text += line.trim();
+      if (heading) sections.push({ level: heading[1].length, heading: heading[2], lines: [] });
+      else if (sections.length && line.trim()) sections.at(-1).lines.push(line.trim());
     }
     return sections.map((section, index) => {
-      let { text } = section;
+      const lines = [...section.lines];
       for (const next of sections.slice(index + 1)) {
         if (next.level <= section.level) break;
-        text += next.heading + next.text;
+        lines.push(next.heading, ...next.lines);
       }
-      return { heading: section.heading, text };
+      return { heading: section.heading, lines, text: lines.join('') };
     });
   },
 
