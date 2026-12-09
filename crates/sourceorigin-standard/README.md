@@ -283,8 +283,9 @@ check: a deviation in `standard.toml`, or a change to the check here.
   `build` or `revert`, and of a scope the repository allows, if any.
 - `pr-body`: the description has every heading of the repository's
   `.github/pull_request_template.md`, each with more than the template's
-  comments under it. An issue link is optional; one that closes an issue
-  reads `Fixes #123`, or `Fixes PQD-123` where issues live in Linear.
+  comments under it, but `## Measured`, which `measured` checks. An issue
+  link is optional; one that closes an issue reads `Fixes #123`, or
+  `Fixes PQD-123` where issues live in Linear.
 - `new-dependency`: a pull request that adds an entry to
   `[workspace.dependencies]`, or an exception to `deny.toml` (an ignored
   advisory, an allowed license, a skipped duplicate, an allowed source),
@@ -296,7 +297,8 @@ check: a deviation in `standard.toml`, or a change to the check here.
   `standard.toml` that only tightens it needs none: one that removes
   deviations, removes entries from a deviation's `paths` or `crates`,
   rewords a reason, or moves a `[pr-checks]` setting to its stricter side
-  (fewer `scopes`, `enforce-lint-exceptions` turned on), and changes
+  (fewer `scopes`, more `measured-paths`, `enforce-lint-exceptions`
+  turned on), and changes
   nothing else; a change to `approvers`, `issue-prefix` or `frozen-files`
   always needs approval. As each budget equals its count, every new
   `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
@@ -323,6 +325,15 @@ check: a deviation in `standard.toml`, or a change to the check here.
   deliberate change to an existing one needs the same approval as a lint
   exception, which stands while the files it flags don't change. Only a
   pull request can check this: on `main` there is nothing to compare with.
+- `measured`: a pull request that changes a file matching a glob of
+  `measured-paths`, such as a rule's or a lint's source, or renames one
+  from such a path, lists every hit the change makes on the repositories
+  it runs on under a `## Measured` heading of its description, so its
+  author sees each false positive before it ships. Each hit is a row of a
+  `| Repository | Hit (file:line) | Verdict |` table, whose verdict is
+  `true positive` or `false positive: <what this pull request does about
+  it>`; a change that makes none says `No hits`. With no `measured-paths`,
+  the default, it checks nothing.
 
 A repository calls it from `.github/workflows/pr.yml`, pinned to a commit of
 this repository's `main`, with the crate's version in the comment. It runs
@@ -376,6 +387,9 @@ approvers = ["PiquelChips"]
 enforce-lint-exceptions = true
 # The files that never change once on the base branch.
 frozen-files = ["crates/*/migrations/*.sql"]
+# The files, such as a rule's or a lint's source, whose change lists and
+# judges each hit under `## Measured`.
+measured-paths = ["crates/sourceorigin-standard/src/rules/*.rs", "lints/src/*.rs"]
 
 # The checks the repository departs from, each with its reason: their
 # findings pass as notices.
