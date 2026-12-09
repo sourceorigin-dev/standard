@@ -18,6 +18,7 @@ mod deny_config;
 mod docs_images;
 mod docs_summary;
 mod duplicate_items;
+mod dylint_lints;
 mod fix;
 mod framework;
 mod generated_lints;
@@ -286,6 +287,7 @@ libraries = []
 [workspace.lints.rust]
 unsafe_code = \"warn\"
 missing_docs = \"warn\"
+unexpected_cfgs = { level = \"warn\", check-cfg = [\"cfg(dylint_lib, values(any()))\"] }
 
 [workspace.lints.clippy]
 all = { level = \"warn\", priority = -1 }

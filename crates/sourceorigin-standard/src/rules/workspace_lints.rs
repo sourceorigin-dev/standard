@@ -99,10 +99,12 @@ impl LintLevel {
             .lints
             .iter()
             .flat_map(|(tool, lints)| {
-                lints.iter().map(move |(name, setting)| {
+                lints.get_ref().iter().map(move |(name, setting)| {
                     let (level, priority) = match setting {
                         Setting::Level(level) => (*level, 0),
-                        Setting::Table { level, priority } => (*level, *priority),
+                        Setting::Table {
+                            level, priority, ..
+                        } => (*level, *priority),
                     };
                     Self {
                         turned_off: Self::turned_off(
@@ -361,16 +363,7 @@ impl CargoWorkspace {
                 self.path(ROOT),
                 format!("add `{name} = {setting}` to `[workspace.lints.{tool}]`"),
                 move |document| {
-                    let lints = &mut document["workspace"]["lints"];
-                    if lints.is_none() {
-                        let mut implicit = toml_edit::Table::new();
-                        implicit.set_implicit(true);
-                        *lints = toml_edit::Item::Table(implicit);
-                    }
-                    if lints.get(tool).is_none() {
-                        lints[tool] = toml_edit::table();
-                    }
-                    lints[tool][name] = toml_edit::value(setting.clone());
+                    Fix::lints(document, tool)[name] = toml_edit::value(setting.clone());
                 },
             )
         });

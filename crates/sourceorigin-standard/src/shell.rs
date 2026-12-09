@@ -241,6 +241,17 @@ impl<'a> Command<'a> {
             .is_some_and(|path| path.is_empty() || path.ends_with('/'))
             .then(|| &self.0[at..])
     }
+
+    /// Its words from Cargo's subcommand on, past any `+toolchain`, if it
+    /// [`runs`](Self::runs) `cargo`.
+    pub(crate) fn cargo(&self) -> Option<&[Word<'a>]> {
+        let rest = &self.runs("cargo")?[1..];
+        let toolchains = rest
+            .iter()
+            .take_while(|word| word.text.starts_with('+'))
+            .count();
+        Some(&rest[toolchains..])
+    }
 }
 
 impl Word<'_> {

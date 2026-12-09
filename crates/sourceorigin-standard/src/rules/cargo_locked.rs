@@ -34,18 +34,14 @@ struct Unlocked<'a> {
 }
 
 impl Unlocked<'_> {
-    /// Each Cargo command of `script`, as [`Command::read`] reads the lines
-    /// `scanned` takes, that resolves dependencies without `--locked`.
-    fn find(script: &str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Unlocked<'_>> {
-        Command::read(script, scanned)
-            .into_iter()
+    /// Each of `commands` that runs a Cargo subcommand resolving
+    /// dependencies without `--locked`.
+    fn find<'a>(commands: &[Command<'a>]) -> Vec<Unlocked<'a>> {
+        commands
+            .iter()
             .filter_map(|command| {
-                let mut rest = command
-                    .runs("cargo")?
-                    .iter()
-                    .skip(1)
-                    .skip_while(|word| word.text.starts_with('+'));
-                let subcommand = *rest.next()?;
+                let rest = command.cargo()?;
+                let subcommand = *rest.first()?;
                 if !SUBCOMMANDS.iter().any(|name| subcommand.is(name))
                     || command
                         .words()
@@ -54,7 +50,7 @@ impl Unlocked<'_> {
                 {
                     return None;
                 }
-                let at = match rest.next() {
+                let at = match rest.get(1) {
                     Some(&run) if subcommand.text == "nextest" && run.text == "run" => run,
                     _ => subcommand,
                 };
@@ -134,15 +130,9 @@ impl Repository {
             }
         };
         for justfile in &self.justfiles {
-            let lines: Vec<&str> = justfile.text.lines().collect();
-            let body = |line: usize| {
-                lines[line - 1]
-                    .starts_with([' ', '\t'])
-                    .then_some(Scan::LINE)
-            };
             merge(Unlocked::checked(
                 &justfile.path,
-                Unlocked::find(&justfile.text, body),
+                Unlocked::find(&justfile.recipe_commands()),
                 line_fix(justfile.path.clone(), justfile.text.clone()),
             ));
         }
@@ -180,18 +170,19 @@ impl Repository {
             }
             merge(Unlocked::checked(
                 &workflow.path,
-                Unlocked::find(&workflow.text, |line| scans.get(&line).copied()),
+                Unlocked::find(&Command::read(&workflow.text, |line| {
+                    scans.get(&line).copied()
+                })),
                 line_fix(workflow.path.clone(), workflow.text.clone()),
             ));
         }
         if let Some(t3) = &self.t3 {
             for script in &t3.scripts {
                 let line = t3.line(script);
-                let unlocked: Vec<Unlocked<'_>> =
-                    Unlocked::find(&script.command, |_| Some(Scan::LINE))
-                        .into_iter()
-                        .map(|unlocked| Unlocked { line, ..unlocked })
-                        .collect();
+                let unlocked: Vec<Unlocked<'_>> = Unlocked::find(&Command::script(&script.command))
+                    .into_iter()
+                    .map(|unlocked| Unlocked { line, ..unlocked })
+                    .collect();
                 merge(Unlocked::checked(
                     Path::new(t3::PATH),
                     unlocked,
@@ -254,14 +245,16 @@ impl Repository {
             .nth(run.column + 1)
             .map(|(at, _)| at)
             .filter(|&at| text[at..].starts_with(value));
-        let unlocked = Unlocked::find(value, |line| (line == 1).then_some(Scan::LINE))
-            .into_iter()
-            .map(|unlocked| Unlocked {
-                line: run.line,
-                insert_at: base.map_or(0, |base| base + unlocked.insert_at),
-                ..unlocked
-            })
-            .collect();
+        let unlocked = Unlocked::find(&Command::read(value, |line| {
+            (line == 1).then_some(Scan::LINE)
+        }))
+        .into_iter()
+        .map(|unlocked| Unlocked {
+            line: run.line,
+            insert_at: base.map_or(0, |base| base + unlocked.insert_at),
+            ..unlocked
+        })
+        .collect();
         let mut checked = Unlocked::checked(
             &workflow.path,
             unlocked,

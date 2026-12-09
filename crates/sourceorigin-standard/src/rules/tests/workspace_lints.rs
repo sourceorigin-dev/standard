@@ -53,7 +53,7 @@ fn every_required_lint_warns_and_others_warn_or_allow() {
              an error (workspace-lints)",
             "Cargo.toml:9: `missing_docs` is `allow`, but the standard requires it: make it \
              `warn` (workspace-lints)",
-            "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+            "Cargo.toml:14: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
              makes an error (workspace-lints)",
         ]
     );
@@ -122,12 +122,12 @@ fn a_group_sits_at_a_negative_priority_which_fix_sets_to_minus_one() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:12: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+            "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
              makes an error (workspace-lints)",
-            "Cargo.toml:12: `clippy::pedantic` has priority 0: give it a negative priority, such \
+            "Cargo.toml:13: `clippy::pedantic` has priority 0: give it a negative priority, such \
              as `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
-            "Cargo.toml:26: `clippy::all` has priority 0: give it a negative priority, such as \
+            "Cargo.toml:27: `clippy::all` has priority 0: give it a negative priority, such as \
              `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
         ]
@@ -162,9 +162,9 @@ fn fix_lays_out_a_group_table_it_adds_the_priority_to_and_spares_one_below_minus
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:13: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
+            "Cargo.toml:14: `clippy::pedantic` is `deny`: make it `warn`, which `-D warnings` \
              makes an error (workspace-lints)",
-            "Cargo.toml:13: `clippy::pedantic` has priority 0: give it a negative priority, such \
+            "Cargo.toml:14: `clippy::pedantic` has priority 0: give it a negative priority, such \
              as `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
         ]
@@ -192,7 +192,7 @@ fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:24: `clippy::too_many_lines` is `warn`, but the standard sets no cap on \
+            "Cargo.toml:25: `clippy::too_many_lines` is `warn`, but the standard sets no cap on \
              a function's length: make it `allow` (workspace-lints)"
         ]
     );

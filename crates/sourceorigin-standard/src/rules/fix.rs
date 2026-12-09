@@ -101,6 +101,22 @@ impl Fix {
         }
     }
 
+    /// The table `[workspace.lints.<tool>]` of a root manifest's
+    /// `document`, made a table of its own, under an implicit
+    /// `[workspace.lints]`, where it is missing.
+    pub(super) fn lints<'d>(document: &'d mut DocumentMut, tool: &str) -> &'d mut Item {
+        let lints = &mut document["workspace"]["lints"];
+        if lints.is_none() {
+            let mut implicit = toml_edit::Table::new();
+            implicit.set_implicit(true);
+            *lints = Item::Table(implicit);
+        }
+        if lints.get(tool).is_none() {
+            lints[tool] = toml_edit::table();
+        }
+        &mut lints[tool]
+    }
+
     /// Makes `fixes` under `root`, dropping a fix that repeats another: each
     /// file's in one pass, once every file's edits are known not to
     /// conflict.

@@ -29,12 +29,18 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(dylint_lib, values(any()))
 ```
 
 A repository's `just lint` runs them with warnings denied, as `cargo dylint`
-only warns and exits 0 otherwise; it needs
-`cargo install cargo-dylint dylint-link`:
+only warns and exits 0 otherwise, and passes `--locked` to the `cargo check`
+it runs; it needs `cargo install cargo-dylint dylint-link`:
 
 ```sh
 DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
 ```
+
+A CI job runs that recipe, with `cargo-dylint` and `dylint-link` installed at
+the version this crate's `Cargo.toml` pins `dylint_linting` to. The
+standard's `dylint-lints` rule fails a repository that doesn't load the
+library at a commit or tag, declare the cfg, run `cargo dylint` in a recipe,
+or install `cargo-dylint` in `.github/workflows/ci.yml`.
 
 An exception names the lint and says why it is wrong there, and compiles
 without Dylint too:
@@ -113,7 +119,7 @@ When a repository moves to that release, it runs the lint without
 enforcing it:
 
 ```sh
-DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --all-targets
+DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --locked --all-targets
 ```
 
 The repository passes its other lints, so every warning is the new lint's.
@@ -127,5 +133,5 @@ before merging: run the changed library on a local checkout of each,
 without changing the checkout:
 
 ```sh
-CARGO_TARGET_DIR=<a directory of its own> cargo dylint --path <this repository>/lints -- --all-targets
+CARGO_TARGET_DIR=<a directory of its own> cargo dylint --path <this repository>/lints -- --locked --all-targets
 ```
