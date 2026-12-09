@@ -64,10 +64,9 @@ class PullRequest {
 
   /** Why the exceptions it makes may stand: the `approved-exception`
    * label, added by one of `approvers` (in any case) after the latest push,
-   * or, when `paths` are given, after an earlier push of a commit at which
-   * each of `paths` reads as at its head commit, so the approval stands
-   * until one of them changes. Without `paths`, a later push needs the label
-   * added again. `undefined` without one. Pushes are the head repository's
+   * or after an earlier push of a commit at which each of `paths` reads as
+   * at its head commit, so the approval stands until one of them changes.
+   * `undefined` without one. Pushes are the head repository's
    * activity log for the head branch, which no workflow or user can skip or
    * delete: a push, fast-forward, force-push or the branch's creation, even
    * while the pull request conflicts. The newest must have moved the branch
@@ -102,7 +101,7 @@ class PullRequest {
     );
     if (!pushed) return undefined;
     if (pushed === pushes[0]) return `${login} added the \`${APPROVED}\` label after the latest push`;
-    if (!paths || !(await this.exists(pushed.after))) return undefined;
+    if (!(await this.exists(pushed.after))) return undefined;
     const unchanged = [...new Set(paths)];
     for (const path of unchanged) {
       const [then, now] = await Promise.all([pushed.after, this.head].map((sha) => this.fileAt(sha, path)));
