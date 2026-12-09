@@ -10,7 +10,7 @@ use super::fix::{Checked, Fix};
 use super::toml_file::TomlFile;
 use super::workspaces::CargoWorkspace;
 
-/// cargo-deny's configuration, from the repository's root.
+/// cargo-deny's configuration, from a workspace's root.
 pub(super) const PATH: &str = "deny.toml";
 
 /// `deny.toml`, reduced to what the rule reads.
@@ -91,7 +91,7 @@ impl TomlFile<DenyConfig> {
     fn checked(&self) -> Checked {
         let mut checked = Checked::default();
         let finding = |line, message: String| Finding {
-            path: PATH.into(),
+            path: self.path.clone(),
             line,
             message,
         };
@@ -113,7 +113,7 @@ impl TomlFile<DenyConfig> {
                 format!("`[{table}]` doesn't deny `{key}`: set `{setting}`"),
             ));
             checked.fixes.push(Fix::toml(
-                PATH,
+                self.path.clone(),
                 format!("set `{setting}`"),
                 move |document| {
                     if document.get(table).is_none() {
@@ -169,13 +169,16 @@ impl TomlFile<DenyConfig> {
 }
 
 impl CargoWorkspace {
-    /// What its `deny.toml` lacks of the standard, or its missing `deny.toml`.
+    /// What its `deny.toml` lacks of the standard, or the root's missing
+    /// `deny.toml`: without one of its own, another workspace's audit
+    /// reads the root's.
     pub(super) fn deny_config(&self, unreadable: &Unreadable) -> Checked {
+        let path = self.path(PATH);
         match &self.deny {
             Some(deny) => deny.checked(),
-            None if unreadable.contains(PATH) => Checked::default(),
+            None if unreadable.contains(&path) || !self.is_root() => Checked::default(),
             None => vec![Finding {
-                path: PATH.into(),
+                path,
                 line: 1,
                 message: format!("no {PATH}: configure cargo-deny there, which `just audit` runs"),
             }]

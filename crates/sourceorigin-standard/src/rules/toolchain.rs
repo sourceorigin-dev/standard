@@ -9,7 +9,7 @@ use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::workspaces::CargoWorkspace;
 
-/// The toolchain file, from the repository's root.
+/// The toolchain file, from a workspace's root.
 pub(super) const PATH: &str = "rust-toolchain.toml";
 
 /// The channel it pins.
@@ -32,22 +32,27 @@ struct Toolchain {
 }
 
 impl CargoWorkspace {
-    /// A missing toolchain file, which the fix writes (an unparsable one is
-    /// `config-syntax`'s), a channel other than
-    /// stable, and each required component it doesn't install.
+    /// The root's missing toolchain file, which the fix writes (an
+    /// unparsable one is `config-syntax`'s), a channel other than stable,
+    /// and each required component it doesn't install. Without a toolchain
+    /// file of its own, another workspace builds with the root's.
     pub(super) fn toolchain(&self, unreadable: &Unreadable) -> Checked {
-        if unreadable.contains(PATH) {
+        let path = self.path(PATH);
+        if unreadable.contains(&path) {
             return Checked::default();
         }
         let Some(file) = &self.toolchain else {
+            if !self.is_root() {
+                return Checked::default();
+            }
             return Checked {
                 findings: vec![Finding {
-                    path: PATH.into(),
+                    path: path.clone(),
                     line: 1,
                     message: format!("no {PATH}: pin the `{CHANNEL}` channel there"),
                 }],
                 fixes: vec![Fix::write(
-                    PATH,
+                    path,
                     format!("pin the `{CHANNEL}` toolchain"),
                     format!(
                         "[toolchain]\nchannel = \"{CHANNEL}\"\ncomponents = [\"{}\"]\n",
@@ -57,7 +62,7 @@ impl CargoWorkspace {
             };
         };
         let finding = |line, message| Finding {
-            path: PATH.into(),
+            path: path.clone(),
             line,
             message,
         };

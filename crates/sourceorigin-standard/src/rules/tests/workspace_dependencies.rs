@@ -23,12 +23,12 @@ fn dependencies_are_declared_once_for_the_workspace() {
             "Cargo.toml:5: `core` has a `path` and no `version`: add the crate's version, so a \
              dependent can be published, or set `publish = false` on a crate that isn't \
              (workspace-dependencies)",
-            "crates/app/Cargo.toml:10: `tempfile` is declared here: declare it once in the root's \
-             `[workspace.dependencies]`, and inherit it with `tempfile.workspace = true` \
-             (workspace-dependencies)",
-            "crates/app/Cargo.toml:13: `libc` is declared here: declare it once in the root's \
-             `[workspace.dependencies]`, and inherit it with `libc.workspace = true` \
-             (workspace-dependencies)",
+            "crates/app/Cargo.toml:10: `tempfile` is declared here: declare it once in the \
+             workspace's `[workspace.dependencies]`, and inherit it with \
+             `tempfile.workspace = true` (workspace-dependencies)",
+            "crates/app/Cargo.toml:13: `libc` is declared here: declare it once in the \
+             workspace's `[workspace.dependencies]`, and inherit it with \
+             `libc.workspace = true` (workspace-dependencies)",
         ]
     );
 }

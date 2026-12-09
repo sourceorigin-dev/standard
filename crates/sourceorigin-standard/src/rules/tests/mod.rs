@@ -83,6 +83,22 @@ impl Fixture {
         self
     }
 
+    /// Locks the other workspace whose root manifest is `manifest`, as
+    /// `cargo metadata --locked` needs.
+    fn lock(&self, manifest: &str) -> &Self {
+        std::process::Command::new("cargo")
+            .args([
+                "generate-lockfile",
+                "--offline",
+                "--manifest-path",
+                manifest,
+            ])
+            .current_dir(self.0.root())
+            .status()
+            .expect("cargo locks the other workspace");
+        self
+    }
+
     /// Removes the file at `path`, such as one of [`CONFIG`].
     fn remove(&self, path: &str) -> &Self {
         std::fs::remove_file(self.0.root().join(path)).expect("the file is removed");

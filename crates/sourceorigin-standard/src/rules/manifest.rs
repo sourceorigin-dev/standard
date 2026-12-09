@@ -2,7 +2,6 @@
 //! reduced to what the rules read.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde::Deserialize;
 use toml::Spanned;
@@ -137,16 +136,6 @@ impl Manifest {
 pub(super) struct Package {
     /// A string, or `{ workspace = true }`.
     pub(super) edition: Option<Spanned<toml::Value>>,
-}
-
-impl TomlFile<RootManifest> {
-    /// The root manifest under `root`, if it parses.
-    pub(super) fn load_root(
-        root: &Path,
-        unreadable: &mut Unreadable,
-    ) -> Result<Option<Self>, Error> {
-        Self::load(root, ROOT, unreadable)
-    }
 }
 
 impl TomlFile<Manifest> {

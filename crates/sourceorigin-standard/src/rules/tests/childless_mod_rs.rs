@@ -167,21 +167,13 @@ fn a_mod_rs_another_workspaces_path_names_is_moved_by_hand() {
             "[package]\nname = \"lints\"\nedition = \"2024\"\n\n[workspace]\n",
         )
         .write("lints/src/lib.rs", "#[path = \"imp/mod.rs\"]\nmod sys;\n")
-        .write("lints/src/imp/mod.rs", "pub fn f() {}\n");
-    std::process::Command::new("cargo")
-        .args([
-            "generate-lockfile",
-            "--offline",
-            "--manifest-path",
-            "lints/Cargo.toml",
-        ])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("cargo locks the other workspace");
+        .write("lints/src/imp/mod.rs", "pub fn f() {}\n")
+        .lock("lints/Cargo.toml");
     assert!(
         fix(fixture.0.root())
             .expect("the fixes are made")
-            .is_empty()
+            .iter()
+            .all(|fix| !fix.path.starts_with("lints/src"))
     );
     assert!(fixture.0.root().join("lints/src/imp/mod.rs").exists());
 }

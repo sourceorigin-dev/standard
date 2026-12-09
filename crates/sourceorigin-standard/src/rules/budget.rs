@@ -11,14 +11,13 @@ use super::comments;
 use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::level::Level;
-use super::modules::Modules;
-use super::source::{LintAttribute, Source, Unparsed};
+use super::source::{LintAttribute, Source};
 use super::toml_file::TomlFile;
 use super::walk::{Inspect, Scope, Walk};
 use super::workspace_lints::LintLevel;
+use super::workspaces::CargoWorkspace;
 use super::{Error, Finding, Repository};
-use crate::metadata::{Metadata, MetadataError, TargetKind};
-use crate::workspace::{CommandError, Workspace};
+use crate::metadata::{Metadata, TargetKind};
 
 /// Where the budget lives, from the repository's root.
 pub(super) const PATH: &str = "budget.toml";
@@ -86,17 +85,6 @@ struct File {
     wall_clock: BTreeMap<Spanned<String>, usize>,
     external: BTreeMap<Spanned<String>, usize>,
     allow: BTreeMap<Spanned<String>, usize>,
-}
-
-/// Another workspace the repository holds, such as one on its own
-/// toolchain: its crates have budgets too.
-#[derive(Debug)]
-pub(super) struct OtherWorkspace {
-    /// Its root manifest, from the repository's root, which may be
-    /// virtual, holding `[workspace.lints]` without a crate of its own.
-    manifest: PathBuf,
-    metadata: Metadata,
-    modules: Modules,
 }
 
 /// What one table counts: its kind of exception, and what its keys name.
@@ -171,45 +159,6 @@ impl Budget {
     }
 }
 
-impl OtherWorkspace {
-    /// Every other workspace under `root`: each manifest git tracks, outside
-    /// the crates of `metadata`, with a `[workspace]` table. One `cargo
-    /// metadata` can't read is a violation of `config-syntax`.
-    pub(super) fn load_all(
-        root: &Path,
-        metadata: &Metadata,
-        sources: &[Source],
-        unreadable: &mut Unreadable,
-    ) -> Result<Vec<Self>, Error> {
-        let workspace = Workspace::new(root);
-        let mut others = Vec::new();
-        for path in workspace.files(&[":(glob)**/Cargo.toml"])? {
-            if path == super::manifest::ROOT || metadata.package_of(&path).is_some() {
-                continue;
-            }
-            let Some(manifest) = TomlFile::<toml::Table>::load(root, &path, unreadable)? else {
-                continue;
-            };
-            if !manifest.value.contains_key("workspace") {
-                continue;
-            }
-            match metadata.other(workspace, &path) {
-                Ok(other) => others.push(Self {
-                    manifest: PathBuf::from(&path),
-                    modules: Modules::of(&other, sources),
-                    metadata: other,
-                }),
-                Err(MetadataError::Command(CommandError::Failed { stderr, .. })) => {
-                    let unparsed = Unparsed::cargo(root, &stderr)?;
-                    unreadable.record(unparsed.path, unparsed.line, unparsed.message);
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
-        Ok(others)
-    }
-}
-
 /// A UI case is told apart by the crate it depends on, which Cargo names
 /// by a string, as the rules module's names are.
 impl Metadata {
@@ -234,9 +183,9 @@ impl Metadata {
 }
 
 /// The lints `manifest` sets to `allow`, in `[lints]` and
-/// `[workspace.lints]`, in any of TOML's forms, but, in the root manifest's
-/// `[workspace.lints]`, those the standard turns off in its workspace, which
-/// `workspace-lints` requires at `allow` there.
+/// `[workspace.lints]`, in any of TOML's forms, but, when it is a
+/// workspace's `root` manifest, those its `[workspace.lints]` turns off as
+/// the standard does, which `workspace-lints` requires at `allow` there.
 fn allows(manifest: &toml::Table, root: bool) -> usize {
     let workspace = manifest.get("workspace");
     let dylint = workspace
@@ -266,17 +215,20 @@ fn allows(manifest: &toml::Table, root: bool) -> usize {
     .count()
 }
 
-/// Each manifest of the repository with the lints it allows: the root's,
-/// each crate's of `metadata`, and each of `others`, its root's included.
+/// Each manifest of the repository with the lints it allows: each root
+/// manifest of `workspace` and `others`, and each of their crates'.
 pub(super) fn manifest_allows(
     root: &Path,
-    metadata: &Metadata,
-    others: &[OtherWorkspace],
+    workspace: &CargoWorkspace,
+    others: &[CargoWorkspace],
     unreadable: &mut Unreadable,
 ) -> Result<BTreeMap<String, usize>, Error> {
-    let mut paths = vec![PathBuf::from(super::manifest::ROOT)];
-    paths.extend(others.iter().map(|other| other.manifest.clone()));
-    for metadata in std::iter::once(metadata).chain(others.iter().map(|other| &other.metadata)) {
+    let workspaces = || std::iter::once(workspace).chain(others);
+    let roots: Vec<PathBuf> = workspaces()
+        .map(|workspace| workspace.path(super::manifest::ROOT))
+        .collect();
+    let mut paths = roots.clone();
+    for metadata in workspaces().map(|workspace| &workspace.metadata) {
         for package in &metadata.packages {
             let path = &package.manifest_path;
             paths.push(
@@ -293,7 +245,7 @@ pub(super) fn manifest_allows(
         if let Some(manifest) = TomlFile::<toml::Table>::load(root, &path, unreadable)? {
             counts.insert(
                 path.to_string_lossy().into_owned(),
-                allows(&manifest.value, path == Path::new(super::manifest::ROOT)),
+                allows(&manifest.value, roots.contains(&path)),
             );
         }
     }
@@ -403,20 +355,8 @@ impl Repository {
     /// Whether a `mod` item's `#[path]`, in any workspace of the repository,
     /// names `path`, from the repository's root.
     pub(super) fn named_by_path(&self, path: &Path) -> bool {
-        self.workspace.modules.named_by_path(path)
-            || self
-                .other_workspaces
-                .iter()
-                .any(|other| other.modules.named_by_path(path))
-    }
-
-    /// Each workspace of the repository, its own first, with its modules.
-    fn workspaces(&self) -> impl Iterator<Item = (&Metadata, &Modules)> {
-        std::iter::once((&self.workspace.metadata, &self.workspace.modules)).chain(
-            self.other_workspaces
-                .iter()
-                .map(|other| (&other.metadata, &other.modules)),
-        )
+        self.workspaces()
+            .any(|workspace| workspace.modules.named_by_path(path))
     }
 
     /// Each Rust file the `budget` rule counts, with the name of the crate it
@@ -424,7 +364,10 @@ impl Repository {
     /// `src/`, in every workspace of the repository, except a Dylint library's
     /// UI cases.
     pub(super) fn budgeted_sources(&self) -> impl Iterator<Item = (&str, &Source)> {
-        self.workspaces().flat_map(|(metadata, modules)| {
+        self.workspaces().flat_map(|workspace| {
+            let CargoWorkspace {
+                metadata, modules, ..
+            } = workspace;
             self.sources.iter().filter_map(move |source| {
                 if metadata.is_ui_case(&source.path) {
                     return None;
@@ -445,7 +388,7 @@ impl Repository {
     /// Each crate's count of `count` over its [`Self::budgeted_sources`].
     fn per_crate(&self, count: impl Fn(&Source) -> usize) -> BTreeMap<String, Count> {
         let mut counts = BTreeMap::new();
-        for (metadata, _) in self.workspaces() {
+        for CargoWorkspace { metadata, .. } in self.workspaces() {
             for package in &metadata.packages {
                 counts.entry(package.name.clone()).or_insert(Count {
                     count: 0,

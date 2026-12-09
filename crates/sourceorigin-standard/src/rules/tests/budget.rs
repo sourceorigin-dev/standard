@@ -107,19 +107,9 @@ fn another_workspaces_crates_have_budgets_but_not_their_ui_cases() {
             "tools/lints/testing/Cargo.toml",
             "[package]\nname = \"dylint_testing\"\nedition = \"2024\"\n",
         )
-        .write("tools/lints/testing/src/lib.rs", "");
-    for manifest in ["tools/own/Cargo.toml", "tools/lints/Cargo.toml"] {
-        std::process::Command::new("cargo")
-            .args([
-                "generate-lockfile",
-                "--offline",
-                "--manifest-path",
-                manifest,
-            ])
-            .current_dir(fixture.0.root())
-            .status()
-            .expect("cargo locks the other workspace");
-    }
+        .write("tools/lints/testing/src/lib.rs", "")
+        .lock("tools/own/Cargo.toml")
+        .lock("tools/lints/Cargo.toml");
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
@@ -194,21 +184,12 @@ fn another_workspaces_virtual_root_has_an_allow_budget() {
             "other/member/Cargo.toml",
             "[package]\nname = \"member\"\nedition = \"2024\"\n",
         )
-        .write("other/member/src/lib.rs", "");
-    std::process::Command::new("cargo")
-        .args([
-            "generate-lockfile",
-            "--offline",
-            "--manifest-path",
-            "other/Cargo.toml",
-        ])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("cargo locks the other workspace");
+        .write("other/member/src/lib.rs", "")
+        .lock("other/Cargo.toml");
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
-            "other/Cargo.toml:1: `other/Cargo.toml` has 2 lints set to `allow`, over its budget of \
+            "other/Cargo.toml:1: `other/Cargo.toml` has 1 lints set to `allow`, over its budget of \
           0: remove one, or raise `other/Cargo.toml` under `[allow]` in budget.toml, which the \
           owner reviews (budget)"
         ]

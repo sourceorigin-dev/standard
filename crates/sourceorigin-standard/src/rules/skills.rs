@@ -241,7 +241,7 @@ impl Repository {
         let mut checked = self.synced.checked();
         checked
             .findings
-            .retain(|finding| !self.unreadable.contains(&finding.path.to_string_lossy()));
+            .retain(|finding| !self.unreadable.contains(&finding.path));
         checked
     }
 }
