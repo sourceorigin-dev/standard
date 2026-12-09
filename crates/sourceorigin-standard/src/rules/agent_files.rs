@@ -30,8 +30,9 @@ pub(super) struct AgentFiles {
     skills: Vec<TextFile>,
     /// What `.claude/skills` links to, if it is a symlink.
     claude_skills: Option<PathBuf>,
-    /// The files under `.claude/skills` when it is a directory, each with
-    /// whether its place under `.agents/skills` is free.
+    /// The files under `.claude/skills` when it is a directory, but those
+    /// that aren't UTF-8 text, each with whether its place under
+    /// `.agents/skills` is free.
     claude_skill_files: Vec<(String, bool)>,
     /// The skills under `.claude/skills` whose `SKILL.md` says it is synced
     /// from the crate.
@@ -48,6 +49,8 @@ impl AgentFiles {
     /// aren't UTF-8 text.
     pub(super) fn load(root: &Path, unreadable: &mut Unreadable) -> Result<Self, Error> {
         let workspace = Workspace::new(root);
+        let claude_skill_mds =
+            TextFile::load_all(root, &[":(glob).claude/skills/*/SKILL.md"], unreadable)?;
         Ok(Self {
             agents_md: TextFile::load_all(root, &[AGENTS_MD], unreadable)?.pop(),
             claude_md: TextFile::load_all(root, &[":(glob)**/CLAUDE.md"], unreadable)?,
@@ -56,19 +59,16 @@ impl AgentFiles {
             claude_skill_files: workspace
                 .files(&[":(glob).claude/skills/**"])?
                 .into_iter()
-                .filter(|path| path != CLAUDE_SKILLS)
+                .filter(|path| path != CLAUDE_SKILLS && !unreadable.contains(path))
                 .map(|path| {
                     let free = !root.join(Self::moved(&path)).exists();
                     (path, free)
                 })
                 .collect(),
-            claude_synced: workspace
-                .files(&[":(glob).claude/skills/*/SKILL.md"])?
-                .into_iter()
-                .filter(|path| {
-                    std::fs::read_to_string(root.join(path)).is_ok_and(|text| text.contains(MARKER))
-                })
-                .filter_map(|path| Self::skill_of(&path).map(str::to_owned))
+            claude_synced: claude_skill_mds
+                .iter()
+                .filter(|file| file.text.contains(MARKER))
+                .filter_map(|file| Self::skill_of(file.path.to_str()?).map(str::to_owned))
                 .collect(),
             claude_tracked: workspace.tracked(&[":(glob).claude/skills/**"])?,
             claude_modified: workspace.modified(&[":(glob).claude/skills/**"])?,
