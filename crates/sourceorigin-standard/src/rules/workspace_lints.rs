@@ -242,8 +242,9 @@ impl Repository {
 
     /// Each lint the standard requires, or turns off in this workspace (see
     /// `TurnedOff`), that `[workspace.lints]` doesn't set, fixed by adding it
-    /// under its tool's table, at `warn` or `allow`, and a Clippy group at
-    /// priority -1. The finding names the setting the fix writes.
+    /// under its tool's table, at `warn` or `allow`, a Clippy group as
+    /// `{ level, priority = -1 }`. The finding names the setting the fix
+    /// writes.
     fn unset_lints(&self) -> Checked {
         let dylint = self
             .root_manifest
@@ -289,8 +290,8 @@ impl Repository {
                 ),
             },
         });
-        let add = unset.iter().map(|&(tool, name, ref setting)| {
-            let setting = setting.clone();
+        let add = unset.iter().map(|(tool, name, setting)| {
+            let (tool, name, setting) = (*tool, *name, setting.clone());
             Fix::toml(
                 ROOT,
                 format!("add `{name} = {setting}` to `[workspace.lints.{tool}]`"),
