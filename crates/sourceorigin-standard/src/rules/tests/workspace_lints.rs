@@ -74,6 +74,31 @@ fn fix_adds_each_required_lint_the_workspace_lacks() {
 }
 
 #[test]
+fn a_missing_group_names_the_priority_its_fix_writes() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS.replace("all = { level = \"warn\", priority = -1 }\n", "");
+    fixture.add_crate("core", INHERITS).write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"crates/*\"]\n\n{lints}"),
+    );
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:1: the standard requires `all = { level = \"warn\", priority = -1 }` in \
+             `[workspace.lints.clippy]` (workspace-lints)"
+        ]
+    );
+    fixture.fix_rule(Rule::WorkspaceLints);
+    assert_eq!(fixture.violations(Rule::WorkspaceLints), [] as [&str; 0]);
+    let manifest =
+        std::fs::read_to_string(fixture.0.root().join("Cargo.toml")).expect("the manifest is read");
+    assert!(
+        manifest.contains("\nall = { level = \"warn\", priority = -1 }\n"),
+        "{manifest}"
+    );
+}
+
+#[test]
 fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     let fixture = Fixture::new();
     let lints = super::LINTS.replace(

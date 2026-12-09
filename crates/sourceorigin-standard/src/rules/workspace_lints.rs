@@ -242,13 +242,14 @@ impl Repository {
 
     /// Each lint the standard requires, or turns off in this workspace (see
     /// `TurnedOff`), that `[workspace.lints]` doesn't set, fixed by adding it
-    /// under its tool's table, at `warn` or `allow`.
+    /// under its tool's table, at `warn` or `allow`, and a Clippy group at
+    /// priority -1. The finding names the setting the fix writes.
     fn unset_lints(&self) -> Checked {
         let dylint = self
             .root_manifest
             .as_ref()
             .is_some_and(|root| root.value.workspace.loads_dylint());
-        let unset: Vec<(&str, &str, Level)> = REQUIRED
+        let unset: Vec<(&str, &str, toml_edit::Value)> = REQUIRED
             .into_iter()
             .map(|(tool, name)| (tool, name, Level::Warn))
             .chain(
@@ -263,24 +264,36 @@ impl Repository {
                     .iter()
                     .any(|lint| lint.tool == *tool && lint.name == *name)
             })
+            .map(|(tool, name, level)| {
+                let setting = if GROUPS.contains(&(tool, name)) {
+                    let mut group = toml_edit::InlineTable::new();
+                    group.insert("level", level.to_string().into());
+                    group.insert("priority", (-1).into());
+                    group.into()
+                } else {
+                    level.to_string().into()
+                };
+                (tool, name, setting)
+            })
             .collect();
-        let missing = unset.iter().map(|&(tool, name, level)| Finding {
+        let missing = unset.iter().map(|(tool, name, setting)| Finding {
             path: ROOT.into(),
             line: 1,
             message: match LintLevel::turned_off(tool, name, dylint) {
                 Some(TurnedOff { why, .. }) => format!(
-                    "`{tool}::{name}` is unset, but the standard {why}: add `{name} = \"{level}\"` \
+                    "`{tool}::{name}` is unset, but the standard {why}: add `{name} = {setting}` \
                      to `[workspace.lints.{tool}]`"
                 ),
                 None => format!(
-                    "the standard requires `{name} = \"{level}\"` in `[workspace.lints.{tool}]`"
+                    "the standard requires `{name} = {setting}` in `[workspace.lints.{tool}]`"
                 ),
             },
         });
-        let add = unset.iter().map(|&(tool, name, level)| {
+        let add = unset.iter().map(|&(tool, name, ref setting)| {
+            let setting = setting.clone();
             Fix::toml(
                 ROOT,
-                format!("add `{name} = \"{level}\"` to `[workspace.lints.{tool}]`"),
+                format!("add `{name} = {setting}` to `[workspace.lints.{tool}]`"),
                 move |document| {
                     let lints = &mut document["workspace"]["lints"];
                     if lints.is_none() {
@@ -291,14 +304,7 @@ impl Repository {
                     if lints.get(tool).is_none() {
                         lints[tool] = toml_edit::table();
                     }
-                    lints[tool][name] = if GROUPS.contains(&(tool, name)) {
-                        let mut group = toml_edit::InlineTable::new();
-                        group.insert("level", "warn".into());
-                        group.insert("priority", (-1).into());
-                        toml_edit::value(group)
-                    } else {
-                        toml_edit::value(level.to_string())
-                    };
+                    lints[tool][name] = toml_edit::value(setting.clone());
                 },
             )
         });
