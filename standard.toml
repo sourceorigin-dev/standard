@@ -3,6 +3,7 @@
 [pr-checks]
 scopes = ["check-changed", "rules", "lints", "pr-checks", "skills", "xtask"]
 approvers = ["PiquelChips"]
+measured-paths = ["crates/sourceorigin-standard/src/rules/*.rs", "lints/src/*.rs"]
 
 [deviations]
 unsafe-modules = { reason = "Dylint loads register_lints by its unmangled name", paths = ["lints/src/lib.rs"] }
