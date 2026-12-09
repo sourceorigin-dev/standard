@@ -33,6 +33,12 @@ use workflow::Workflow;
 /// The branch a change merges into, unless the developer names another.
 pub const DEFAULT_BASE: &str = "origin/main";
 
+/// What `check-changed` counts when it lists the change.
+const PATHS: Noun = Noun {
+    one: "path",
+    many: "paths",
+};
+
 /// A filter of `.github/filters.yml`, as a repository's xtask names it: a
 /// closed enum, so a job's trigger can't name a filter that doesn't exist,
 /// and loading the file fails when it names a filter the enum doesn't, or
@@ -370,11 +376,7 @@ impl<F: Filter> Ci<F> {
         let names: Vec<_> = matched.iter().map(|filter| filter.name()).collect();
         println!(
             "{} changed since {merge_base}, the merge base with {base}, matching: {}.",
-            Noun {
-                one: "path",
-                many: "paths",
-            }
-            .count(paths.len()),
+            PATHS.count(paths.len()),
             if names.is_empty() {
                 "no filter".to_owned()
             } else {
