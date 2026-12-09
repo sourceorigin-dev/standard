@@ -17,6 +17,11 @@ const PATH: &str = ".github/workflows/ci.yml";
 /// The job summing the others up.
 const CI: &str = "ci";
 
+/// The conditions the `ci` job may run on: both run it when a job it needs
+/// failed. `${{ !cancelled() }}` also skips it in a cancelled run, such as
+/// one a newer run of the same pull request replaced.
+const CI_IF: [&str; 2] = ["always()", "${{ !cancelled() }}"];
+
 impl Workflow {
     /// The job `key`.
     fn job(&self, key: &str) -> Option<&Node> {
@@ -75,19 +80,23 @@ impl Workflow {
             found.push((
                 1,
                 format!(
-                    "no `{CI}` job: add one that needs every other job, runs `if: always()`, \
-                     and fails if any of them failed; with `standard / pr-checks`, it is one \
-                     of the repository's two required checks"
+                    "no `{CI}` job: add one that needs every other job, runs `if: always()` or \
+                     `if: ${{{{ !cancelled() }}}}`, and fails if any of them failed; with \
+                     `standard / pr-checks`, it is one of the repository's two required checks"
                 ),
             ));
             return found;
         };
-        if ci.get("if").and_then(Node::as_str) != Some("always()") {
+        if !ci
+            .get("if")
+            .and_then(Node::as_str)
+            .is_some_and(|condition| CI_IF.contains(&condition))
+        {
             found.push((
                 ci.line,
                 format!(
-                    "the `{CI}` job doesn't run `if: always()`: add it, so a failure upstream \
-                     fails it"
+                    "the `{CI}` job doesn't run `if: always()` or `if: ${{{{ !cancelled() }}}}`: \
+                     add one, so a failure upstream fails it"
                 ),
             ));
         }
