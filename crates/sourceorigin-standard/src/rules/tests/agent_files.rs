@@ -94,3 +94,19 @@ fn a_synced_claude_skill_that_isnt_utf8_is_reported_rather_than_taken_for_the_re
     );
     assert_eq!(of(Rule::AgentFiles), Vec::<String>::new());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_tracked_skill_deleted_from_disk_is_not_reported() {
+    let fixture = Fixture::new();
+    let deleted = ".claude/skills/debug/SKILL.md";
+    fixture
+        .add_crate("core", INHERITS)
+        .write("AGENTS.md", "# Repository\n")
+        .write(deleted, &skill("debug"));
+    fixture.0.git(&["add", deleted]);
+    let skills = fixture.0.root().join(".claude/skills");
+    std::fs::remove_dir_all(&skills).expect("the skill is deleted");
+    std::os::unix::fs::symlink("../.agents/skills", skills).expect("the symlink is created");
+    assert_eq!(fixture.violations(Rule::AgentFiles), Vec::<String>::new());
+}
