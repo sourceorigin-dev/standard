@@ -24,26 +24,15 @@ impl Workspace<'_> {
             })?
             .trim()
             .to_owned();
-        let diff = self.output(
-            "git",
-            &["diff", "--name-only", "--no-renames", "-z", &merge_base],
-        )?;
-        let untracked = self.output(
-            "git",
-            &[
-                "ls-files",
-                "--others",
-                "--exclude-standard",
-                "--full-name",
-                "-z",
-            ],
-        )?;
-        let paths = diff
-            .split('\0')
-            .chain(untracked.split('\0'))
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect();
+        let mut paths =
+            self.git_paths(&["diff", "--name-only", "--no-renames", "-z", &merge_base])?;
+        paths.extend(self.git_paths(&[
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "--full-name",
+            "-z",
+        ])?);
         Ok((merge_base, paths))
     }
 }

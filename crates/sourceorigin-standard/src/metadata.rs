@@ -97,22 +97,9 @@ impl TargetKind {
 }
 
 impl Metadata {
-    /// The workspace's metadata, from cargo, whose errors are plain text
-    /// even where `CARGO_TERM_COLOR` asks for color, as in CI.
+    /// The workspace's metadata, from cargo.
     pub(crate) fn load(workspace: Workspace<'_>) -> Result<Self, MetadataError> {
-        let json = workspace.output(
-            "cargo",
-            &[
-                "metadata",
-                "--locked",
-                "--no-deps",
-                "--format-version",
-                "1",
-                "--color",
-                "never",
-            ],
-        )?;
-        serde_json::from_str(&json).map_err(MetadataError::Parse)
+        Self::query(workspace, &[])
     }
 
     /// The metadata of another workspace the repository holds, such as one
@@ -123,25 +110,23 @@ impl Metadata {
         workspace: Workspace<'_>,
         manifest: &str,
     ) -> Result<Self, MetadataError> {
-        let json = workspace.output(
-            "cargo",
-            &[
-                "metadata",
-                "--locked",
-                "--no-deps",
-                "--format-version",
-                "1",
-                "--manifest-path",
-                manifest,
-                "--color",
-                "never",
-            ],
-        )?;
-        let other: Self = serde_json::from_str(&json).map_err(MetadataError::Parse)?;
+        let other = Self::query(workspace, &["--manifest-path", manifest])?;
         Ok(Self {
             workspace_root: self.workspace_root.clone(),
             ..other
         })
+    }
+
+    /// The metadata `cargo metadata` prints from the root with `args`
+    /// added. Cargo's diagnostics come without color, even where
+    /// `CARGO_TERM_COLOR` asks for color; output that isn't the JSON
+    /// expected returns [`MetadataError::Parse`].
+    fn query(workspace: Workspace<'_>, args: &[&str]) -> Result<Self, MetadataError> {
+        let mut command = vec!["metadata", "--locked", "--no-deps", "--format-version", "1"];
+        command.extend(args);
+        command.extend(["--color", "never"]);
+        let json = workspace.output("cargo", &command)?;
+        serde_json::from_str(&json).map_err(MetadataError::Parse)
     }
 
     /// Whether the crate in `dir`, from the workspace's root, sets
