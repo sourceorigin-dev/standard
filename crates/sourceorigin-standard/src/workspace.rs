@@ -76,10 +76,11 @@ impl<'a> Workspace<'a> {
         command
     }
 
-    /// The files git tracks or would track, from the root, matching any of
-    /// `pathspecs`, such as `*.rs`.
+    /// The files on disk that git tracks or would track, from the root,
+    /// matching any of `pathspecs`, such as `*.rs`.
     pub(crate) fn files(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["--cached", "--others", "--exclude-standard"], pathspecs)
+        let listed = self.listed(&["--cached", "--others", "--exclude-standard"], pathspecs)?;
+        Ok(&listed - &self.listed(&["--deleted"], pathspecs)?)
     }
 
     /// The files git tracks, from the root, matching any of `pathspecs`:
