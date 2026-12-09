@@ -5,16 +5,6 @@
 
 use dylint_testing::ui::Test;
 
-/// Every lint of the library, which each test allows but its own.
-const LINTS: &[&str] = &[
-    "wildcard_enum_local",
-    "error_source_not_marked",
-    "error_logged_with_debug",
-    "free_fn_with_owner",
-    "boxed_dyn_error_in_api",
-    "map_err_ignore",
-];
-
 /// The test of `lint` on the example `example`.
 fn ui(lint: &str, example: &str) -> Test {
     let mut test = Test::example(env!("CARGO_PKG_NAME"), example);
@@ -27,13 +17,19 @@ fn ui(lint: &str, example: &str) -> Test {
     test
 }
 
-/// One test per lint, on the example named after it.
+/// Every lint of the library as `LINTS`, and one test per lint, on the
+/// example named after it, with the `dylint.toml` given after `=`, if any.
 macro_rules! lints {
-    ($($lint:ident),+ $(,)?) => {
+    ($($lint:ident $(= $dylint_toml:expr)?),+ $(,)?) => {
+        /// Every lint of the library, which each test allows but its own.
+        const LINTS: &[&str] = &[$(stringify!($lint)),+];
+
         $(
             #[test]
             fn $lint() {
-                ui(stringify!($lint), stringify!($lint)).run();
+                ui(stringify!($lint), stringify!($lint))
+                    $(.dylint_toml($dylint_toml))?
+                    .run();
             }
         )+
     };
@@ -45,6 +41,9 @@ lints!(
     free_fn_with_owner,
     boxed_dyn_error_in_api,
     map_err_ignore,
+    wildcard_enum_local = "[wildcard_enum_local]\nenums = [\"wildcard_enum_local::Kind\", \
+         \"wildcard_enum_local::events::Event\", \"wildcard_enum_local::Columns\", \
+         \"wildcard_enum_local::Missing\", \"other_crate::Missing\", \"std::io::ErrorKind\"]",
 );
 
 #[test]
@@ -55,17 +54,6 @@ fn error_logged_with_debug_configured() {
     )
     .dylint_toml("[error_logged_with_debug]\nchain_helper = \"ErrorChain\"")
     .run();
-}
-
-#[test]
-fn wildcard_enum_local() {
-    ui("wildcard_enum_local", "wildcard_enum_local")
-        .dylint_toml(
-            "[wildcard_enum_local]\nenums = [\"wildcard_enum_local::Kind\", \
-             \"wildcard_enum_local::events::Event\", \"wildcard_enum_local::Columns\", \
-             \"wildcard_enum_local::Missing\", \"other_crate::Missing\", \"std::io::ErrorKind\"]",
-        )
-        .run();
 }
 
 #[test]
