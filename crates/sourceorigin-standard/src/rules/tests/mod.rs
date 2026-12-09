@@ -46,6 +46,7 @@ mod workflow_permissions;
 mod workspace_dependencies;
 mod workspace_lints;
 mod workspace_manifest;
+mod workspaces;
 
 use super::Rule;
 use crate::testing::Repository;
@@ -80,6 +81,38 @@ impl Fixture {
 
     fn write(&self, path: &str, text: &str) -> &Self {
         self.0.write(path, text);
+        self
+    }
+
+    /// Adds another workspace in `dir`, locked, whose root manifest is the
+    /// compliant library crate `name`.
+    fn add_workspace(&self, dir: &str, name: &str) -> &Self {
+        let manifest = format!("{dir}/Cargo.toml");
+        self.write(
+            &manifest,
+            &format!(
+                "[package]\nname = \"{name}\"\nedition.workspace = true\n\n[lints]\n\
+                 workspace = true\n\n[workspace]\nresolver = \"3\"\n\n[workspace.package]\n\
+                 edition = \"2024\"\n\n{LINTS}"
+            ),
+        )
+        .write(&format!("{dir}/src/lib.rs"), "")
+        .lock(&manifest)
+    }
+
+    /// Locks the other workspace whose root manifest is `manifest`, as
+    /// `cargo metadata --locked` needs.
+    fn lock(&self, manifest: &str) -> &Self {
+        std::process::Command::new("cargo")
+            .args([
+                "generate-lockfile",
+                "--offline",
+                "--manifest-path",
+                manifest,
+            ])
+            .current_dir(self.0.root())
+            .status()
+            .expect("cargo locks the other workspace");
         self
     }
 

@@ -32,7 +32,7 @@ impl CargoWorkspace {
                         path: manifest.path.clone(),
                         line: manifest.line(name),
                         message: format!(
-                            "`{name}` is declared here: declare it once in the root's \
+                            "`{name}` is declared here: declare it once in the workspace's \
                              `[workspace.dependencies]`, and inherit it with \
                              `{name}.workspace = true`",
                             name = name.get_ref()
@@ -47,11 +47,12 @@ impl CargoWorkspace {
                     .dependencies
                     .iter()
                     .filter(|(_, value)| {
-                        path(value).is_some_and(|path| !self.metadata.unpublished(Path::new(path)))
+                        path(value)
+                            .is_some_and(|path| !self.metadata.unpublished(&self.dir.join(path)))
                             && value.get("version").is_none()
                     })
                     .map(|(name, _)| Finding {
-                        path: ROOT.into(),
+                        path: self.path(ROOT),
                         line: root.line(name),
                         message: format!(
                             "`{}` has a `path` and no `version`: add the crate's version, so a \

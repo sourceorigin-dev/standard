@@ -23,7 +23,7 @@ impl CargoWorkspace {
         };
         let workspace = &root.value.workspace;
         let finding = |line, message: String| Finding {
-            path: ROOT.into(),
+            path: self.path(ROOT),
             line,
             message,
         };

@@ -408,6 +408,18 @@ pub(super) struct Checked {
     pub(super) fixes: Vec<Fix>,
 }
 
+impl FromIterator<Checked> for Checked {
+    fn from_iter<I: IntoIterator<Item = Checked>>(checks: I) -> Self {
+        checks
+            .into_iter()
+            .fold(Self::default(), |mut all, checked| {
+                all.findings.extend(checked.findings);
+                all.fixes.extend(checked.fixes);
+                all
+            })
+    }
+}
+
 impl From<Vec<Finding>> for Checked {
     fn from(findings: Vec<Finding>) -> Self {
         Self {

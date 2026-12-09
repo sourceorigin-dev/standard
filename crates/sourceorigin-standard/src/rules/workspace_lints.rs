@@ -227,7 +227,7 @@ impl CargoWorkspace {
                 ),
             };
             Some(Finding {
-                path: ROOT.into(),
+                path: self.path(ROOT),
                 line: lint.line,
                 message,
             })
@@ -237,7 +237,7 @@ impl CargoWorkspace {
             .iter()
             .filter(|lint| lint.misprioritized())
             .map(|lint| Finding {
-                path: ROOT.into(),
+                path: self.path(ROOT),
                 line: lint.line,
                 message: format!(
                     "`{}` has priority {}: give it a negative priority, such as `priority = -1`, so \
@@ -261,7 +261,7 @@ impl CargoWorkspace {
             let level = lint.fixed()?.to_string();
             let (tool, name) = (lint.tool.clone(), lint.name.clone());
             Some(Fix::toml(
-                ROOT,
+                self.path(ROOT),
                 format!("make `{}` `{level}`", lint.lint()),
                 move |document| {
                     let item = &mut document["workspace"]["lints"][&tool][&name];
@@ -281,7 +281,7 @@ impl CargoWorkspace {
                 let level = lint.fixed().unwrap_or(lint.level);
                 let (tool, name) = (lint.tool.clone(), lint.name.clone());
                 Fix::toml(
-                    ROOT,
+                    self.path(ROOT),
                     format!("give `{}` `priority = -1`", lint.lint()),
                     move |document| {
                         let item = &mut document["workspace"]["lints"][&tool][&name];
@@ -343,7 +343,7 @@ impl CargoWorkspace {
             })
             .collect();
         let missing = unset.iter().map(|(tool, name, setting)| Finding {
-            path: ROOT.into(),
+            path: self.path(ROOT),
             line: 1,
             message: match LintLevel::turned_off(tool, name, dylint) {
                 Some(TurnedOff { why, .. }) => format!(
@@ -358,7 +358,7 @@ impl CargoWorkspace {
         let add = unset.iter().map(|(tool, name, setting)| {
             let (tool, name, setting) = (*tool, *name, setting.clone());
             Fix::toml(
-                ROOT,
+                self.path(ROOT),
                 format!("add `{name} = {setting}` to `[workspace.lints.{tool}]`"),
                 move |document| {
                     let lints = &mut document["workspace"]["lints"];

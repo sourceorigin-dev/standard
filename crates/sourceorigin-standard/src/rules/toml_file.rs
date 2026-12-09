@@ -40,6 +40,25 @@ impl<T: DeserializeOwned> TomlFile<T> {
             }
         }
     }
+
+    /// The first of the files `names` in `dir` that exists, from `root`, as
+    /// a tool that looks for them in that order reads it: `None` when there
+    /// is none, or when it doesn't parse, as [`Self::load`].
+    pub(super) fn load_first(
+        root: &Path,
+        dir: &Path,
+        names: &[&str],
+        unreadable: &mut Unreadable,
+    ) -> Result<Option<Self>, Error> {
+        match names
+            .iter()
+            .map(|name| dir.join(name))
+            .find(|path| root.join(path).exists())
+        {
+            Some(path) => Self::load(root, path, unreadable),
+            None => Ok(None),
+        }
+    }
 }
 
 impl<T: DeserializeOwned + Default> TomlFile<T> {

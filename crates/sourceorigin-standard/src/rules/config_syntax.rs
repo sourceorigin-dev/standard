@@ -62,8 +62,8 @@ impl Unreadable {
     }
 
     /// Whether `path`, from the root, doesn't parse.
-    pub(super) fn contains(&self, path: &str) -> bool {
-        self.0.contains_key(Path::new(path))
+    pub(super) fn contains(&self, path: impl AsRef<Path>) -> bool {
+        self.0.contains_key(path.as_ref())
     }
 
     /// Each file that doesn't parse, from the root.

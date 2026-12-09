@@ -162,22 +162,9 @@ fn a_mod_rs_another_workspaces_path_names_is_moved_by_hand() {
     let fixture = Fixture::new();
     fixture
         .add_crate("core", INHERITS)
-        .write(
-            "lints/Cargo.toml",
-            "[package]\nname = \"lints\"\nedition = \"2024\"\n\n[workspace]\n",
-        )
+        .add_workspace("lints", "lints")
         .write("lints/src/lib.rs", "#[path = \"imp/mod.rs\"]\nmod sys;\n")
         .write("lints/src/imp/mod.rs", "pub fn f() {}\n");
-    std::process::Command::new("cargo")
-        .args([
-            "generate-lockfile",
-            "--offline",
-            "--manifest-path",
-            "lints/Cargo.toml",
-        ])
-        .current_dir(fixture.0.root())
-        .status()
-        .expect("cargo locks the other workspace");
     assert!(
         fix(fixture.0.root())
             .expect("the fixes are made")

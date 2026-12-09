@@ -78,7 +78,7 @@ use crate::config::{self, Config, ConfigError, Stale};
 use crate::metadata::{Metadata, MetadataError};
 use crate::workspace::{CommandError, Workspace};
 use agent_files::AgentFiles;
-use budget::{Budget, OtherWorkspace};
+use budget::Budget;
 pub use command::{RunError, run};
 use config_comments::Commented;
 use config_syntax::Unreadable;
@@ -143,28 +143,28 @@ macro_rules! rules {
 }
 
 rules! {
-    /// Every workspace crate's manifest has `[lints] workspace = true`.
-    /// `[workspace.lints]` sets each lint the standard requires (the `rust`
-    /// and `clippy` lints of its lint block) to `warn`, Clippy's `all` and
-    /// `pedantic` groups at a negative priority, such as `priority = -1`, so
-    /// a single lint can override them, each Clippy lint it turns off to
-    /// `allow`, and every other lint to `warn` or `allow`. It turns off
-    /// `too_many_lines`, as it caps no function's length,
-    /// `self_named_module_files`, which `parent-mod-rs` replaces, and, where
-    /// `[workspace.metadata.dylint]` loads the Dylint lints, `map_err_ignore`,
-    /// which the Dylint lint of that name replaces.
+    /// In every Cargo workspace whose root manifest git tracks or would track,
+    /// each crate's manifest has `[lints] workspace = true`, and
+    /// `[workspace.lints]` sets each lint the standard requires (the `rust` and
+    /// `clippy` lints of its lint block) to `warn`, Clippy's `all` and
+    /// `pedantic` groups at a negative priority, so a single lint can override
+    /// them, each Clippy lint it turns off to `allow`, and every other lint to
+    /// `warn` or `allow`. It turns off `too_many_lines`, as it caps no
+    /// function's length, `self_named_module_files`, which `parent-mod-rs`
+    /// replaces, and, where `[workspace.metadata.dylint]` loads the Dylint
+    /// lints, `map_err_ignore`, which the Dylint lint of that name replaces.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.
     RustSyntax = "rust-syntax" => rust_syntax,
-    /// The crates' manifests, `budget.toml`, `deny.toml`, `rustfmt.toml`,
-    /// `clippy.toml`, `rust-toolchain.toml`, `.config/nextest.toml`,
-    /// `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse,
-    /// and `just --dump` reads the justfile. Each file a rule reads is UTF-8
-    /// text; one that isn't is one violation, and the rules go on. When
-    /// `cargo metadata` can't read the workspace, the file cargo names, or
-    /// else the root manifest, is the only violation, with cargo's whole
-    /// message.
+    /// The crates' manifests, `budget.toml`, each workspace's cargo-deny
+    /// configuration and toolchain file, `rustfmt.toml`, `clippy.toml`,
+    /// `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file
+    /// and `t3.json` parse, and `just --dump` reads the justfile. Each file a
+    /// rule reads is UTF-8 text; one that isn't is one violation, and the rules
+    /// go on. When `cargo metadata` can't read the workspace, the file cargo
+    /// names, or else the root manifest, is the only violation, with cargo's
+    /// whole message.
     ConfigSyntax = "config-syntax" => config_syntax,
     /// `#[expect(unsafe_code, …)]` sits only inside the modules
     /// `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or
@@ -205,9 +205,10 @@ rules! {
     /// `[comments] block-lines` (6 by default), and the file holds at most
     /// `[comments] file-lines` comment lines (40 by default).
     ConfigComments = "config-comments" => config_comments,
-    /// The root manifest's `[workspace]` sets `resolver = "3"`, its
-    /// `[workspace.package]` sets `edition = "2024"`, and every workspace
-    /// crate inherits it with `edition.workspace = true`.
+    /// Each workspace's root manifest, as `workspace-lints` finds them, sets
+    /// `resolver = "3"` in `[workspace]` and `edition = "2024"` in
+    /// `[workspace.package]`, and every crate of it inherits the edition
+    /// with `edition.workspace = true`.
     WorkspaceManifest = "workspace-manifest" => workspace_manifest,
     /// Every workspace crate lives under `crates/`, `apps/` or `tools/`, the
     /// `xtask` crate in `tools/xtask`, and `.cargo/config.toml` aliases
@@ -228,8 +229,10 @@ rules! {
     /// AGENTS.md names every workspace crate, by its name in backticks or
     /// its directory, and holds at most 150 lines.
     AgentsMd = "agents-md" => agents_md,
-    /// `rust-toolchain.toml` pins `channel = "stable"` and installs at
-    /// least the `rustfmt` and `clippy` components.
+    /// `rust-toolchain.toml`, and each other workspace's own, if it has one
+    /// rather than the root's, pins `channel = "stable"` and installs at
+    /// least the `rustfmt` and `clippy` components. No workspace has a
+    /// toolchain file under the legacy name `rust-toolchain`.
     Toolchain = "toolchain" => toolchain,
     /// `rustfmt.toml` sets `edition = "2024"`, `newline_style = "Unix"` and
     /// `use_field_init_shorthand = true`.
@@ -243,14 +246,16 @@ rules! {
     /// `slow-timeout` in it has a `terminate-after`, and no profile or
     /// override sets `retries`.
     NextestConfig = "nextest-config" => nextest_config,
-    /// Every dependency of a workspace crate, of every kind and target, is
-    /// inherited with `workspace = true` from the root's
+    /// Every dependency of a crate, of every kind and target, is inherited
+    /// with `workspace = true` from its workspace's
     /// `[workspace.dependencies]`, where each `path` dependency also has a
     /// `version` unless its crate sets `publish = false`. A crate's
     /// dependency on itself, as its tests take to turn on a feature, stays
     /// in its own manifest.
     WorkspaceDependencies = "workspace-dependencies" => workspace_dependencies,
-    /// `deny.toml` sets `unknown-registry` and `unknown-git` under
+    /// `deny.toml` (or the first of `.deny.toml`, `.cargo/deny.toml` and
+    /// `.config/deny.toml` cargo-deny finds), and each other workspace's
+    /// own, if it has one rather than the root's, sets `unknown-registry` and `unknown-git` under
     /// `[sources]`, and `wildcards` under `[bans]`, to `"deny"`, allows at
     /// least one license, and gives every ignored advisory a `reason`:
     /// `{ id = "…", reason = "…" }`.
@@ -549,6 +554,8 @@ struct Repository {
     config: Config,
     /// The root's Cargo workspace.
     workspace: CargoWorkspace,
+    /// The other Cargo workspaces the repository holds.
+    other_workspaces: Vec<CargoWorkspace>,
     /// Every Rust file git tracks or would track that parses, by path.
     sources: Vec<Source>,
     /// Every one that doesn't.
@@ -559,9 +566,6 @@ struct Repository {
     unreadable: Unreadable,
     /// Each crate's budget of exceptions.
     budget: Budget,
-    /// The other workspaces the repository holds, whose crates have
-    /// budgets too.
-    other_workspaces: Vec<OtherWorkspace>,
     /// Each manifest's lints set to `allow`, by its path.
     manifest_allows: BTreeMap<String, usize>,
     /// The justfiles, whose recipes the rules read.
@@ -618,16 +622,11 @@ impl Repository {
         };
         let (sources, unparsed) = Source::load_all(root)?;
         let mut unreadable = Unreadable::default();
-        let workspace = CargoWorkspace::load(root, metadata, &sources, &mut unreadable)?;
         let budget = Budget::load(root, &mut unreadable)?;
-        let other_workspaces =
-            OtherWorkspace::load_all(root, &workspace.metadata, &sources, &mut unreadable)?;
-        let manifest_allows = budget::manifest_allows(
-            root,
-            &workspace.metadata,
-            &other_workspaces,
-            &mut unreadable,
-        )?;
+        let other_workspaces = CargoWorkspace::others(root, &metadata, &sources, &mut unreadable)?;
+        let workspace = CargoWorkspace::root(root, metadata, &sources, &mut unreadable)?;
+        let manifest_allows =
+            budget::manifest_allows(root, &workspace, &other_workspaces, &mut unreadable)?;
         let justfiles = TextFile::load_all(root, &cargo_locked::JUSTFILES, &mut unreadable)?;
         unreadable.check_others(root)?;
         Ok(Loaded::Repository(Box::new(Self {

@@ -10,8 +10,17 @@ use super::fix::{Checked, Fix};
 use super::toml_file::TomlFile;
 use super::workspaces::CargoWorkspace;
 
-/// cargo-deny's configuration, from the repository's root.
-pub(super) const PATH: &str = "deny.toml";
+/// cargo-deny's configuration files, from a workspace's root, in the order
+/// cargo-deny looks for them.
+pub(super) const PATHS: [&str; 4] = [
+    "deny.toml",
+    ".deny.toml",
+    ".cargo/deny.toml",
+    ".config/deny.toml",
+];
+
+/// The one the standard names.
+const PATH: &str = PATHS[0];
 
 /// `deny.toml`, reduced to what the rule reads.
 #[derive(Deserialize)]
@@ -91,7 +100,7 @@ impl TomlFile<DenyConfig> {
     fn checked(&self) -> Checked {
         let mut checked = Checked::default();
         let finding = |line, message: String| Finding {
-            path: PATH.into(),
+            path: self.path.clone(),
             line,
             message,
         };
@@ -113,7 +122,7 @@ impl TomlFile<DenyConfig> {
                 format!("`[{table}]` doesn't deny `{key}`: set `{setting}`"),
             ));
             checked.fixes.push(Fix::toml(
-                PATH,
+                self.path.clone(),
                 format!("set `{setting}`"),
                 move |document| {
                     if document.get(table).is_none() {
@@ -169,13 +178,15 @@ impl TomlFile<DenyConfig> {
 }
 
 impl CargoWorkspace {
-    /// What its `deny.toml` lacks of the standard, or its missing `deny.toml`.
+    /// What its cargo-deny configuration lacks of the standard, or the
+    /// root's missing one: without one of its own, another workspace's
+    /// audit reads the root's.
     pub(super) fn deny_config(&self, unreadable: &Unreadable) -> Checked {
         match &self.deny {
             Some(deny) => deny.checked(),
-            None if unreadable.contains(PATH) => Checked::default(),
+            None if self.unreadable(&PATHS, unreadable) || !self.is_root() => Checked::default(),
             None => vec![Finding {
-                path: PATH.into(),
+                path: self.path(PATH),
                 line: 1,
                 message: format!("no {PATH}: configure cargo-deny there, which `just audit` runs"),
             }]
