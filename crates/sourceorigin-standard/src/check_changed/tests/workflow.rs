@@ -185,13 +185,15 @@ fn a_step_runs_when_its_own_if_holds() {
     }
 }
 
-/// A `just` in quotes or a comment calls no recipe.
+/// A `just` in quotes, a comment or a heredoc's body, or a quoted word
+/// after `just`, calls no recipe.
 #[test]
 fn a_quoted_or_commented_just_calls_no_recipe() {
     let workflow = WORKFLOW.replace(
         "      - run: just ui-check\n",
         "      - run: just ui-check\n      - run: echo \"then just ui-build\"\n      - run: |\n          \
-         true # just ui-build\n",
+         true # just ui-build\n          cat <<EOF\n          just ui-build\n          EOF\n      \
+         - run: just \"arg\" ui-build\n",
     );
     let workflow = Workflow::parse(&workflow, Modules::default()).expect("the workflow parses");
     assert_eq!(CI.drifts(&workflow), []);

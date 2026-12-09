@@ -183,15 +183,12 @@ impl Workflow {
                     match (key.as_str(), value.as_str()) {
                         (Some("run"), Some(script)) => {
                             for command in Command::script(script) {
-                                let words: Vec<&str> =
-                                    command.words().iter().map(|word| word.text).collect();
-                                let called = words
-                                    .iter()
-                                    .enumerate()
-                                    .filter(|(_, word)| **word == "just")
-                                    .filter_map(|(at, _)| modules.path(&words[at + 1..]));
-                                for recipe in called {
-                                    Self::add(recipes, recipe, &condition);
+                                for after in command.after("just") {
+                                    let words: Vec<&str> =
+                                        after.iter().map(|word| word.text).collect();
+                                    if let Some(recipe) = modules.path(&words) {
+                                        Self::add(recipes, recipe, &condition);
+                                    }
                                 }
                             }
                         }

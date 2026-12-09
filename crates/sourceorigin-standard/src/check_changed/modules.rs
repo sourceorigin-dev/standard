@@ -38,10 +38,13 @@ impl Modules {
     /// `just web test --fast`, or `web` for `just web`, which runs the
     /// module's default recipe: after a module comes the module or recipe it
     /// holds, and anything else is an argument. `web::test` is `web test`.
-    /// A recipe named by an expression, `just ${{ … }}`, isn't one.
+    /// A recipe named by an expression, `just ${{ … }}`, or in quotes isn't
+    /// one.
     pub(super) fn path(&self, words: &[&str]) -> Option<String> {
         let mut words = words.iter().flat_map(|word| word.split("::"));
-        let first = words.next().filter(|word| !word.starts_with('$'))?;
+        let first = words
+            .next()
+            .filter(|word| !word.starts_with(['$', '"', '\'']))?;
         let mut path = vec![first];
         let mut module = self.modules.get(first);
         while let Some(current) = module {
