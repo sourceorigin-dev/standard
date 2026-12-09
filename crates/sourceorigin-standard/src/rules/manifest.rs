@@ -30,24 +30,52 @@ pub(super) struct Workspace {
     #[serde(default)]
     pub(super) dependencies: DependencyTable,
     pub(super) package: Option<Spanned<WorkspacePackage>>,
-    /// Each tool's lints, such as `clippy`'s, each with its setting.
+    /// Each tool's table of lints, such as `clippy`'s, each lint with its
+    /// setting.
     #[serde(default)]
-    pub(super) lints: BTreeMap<String, BTreeMap<Spanned<String>, Setting>>,
+    pub(super) lints: BTreeMap<String, Spanned<BTreeMap<Spanned<String>, Setting>>>,
     /// Tools' settings, such as `[workspace.metadata.dylint]`'s libraries.
     #[serde(default)]
-    metadata: toml::Table,
+    pub(super) metadata: WorkspaceMetadata,
+}
+
+/// The root manifest's `[workspace.metadata]`, reduced to Dylint's table.
+#[derive(Default, Deserialize)]
+pub(super) struct WorkspaceMetadata {
+    pub(super) dylint: Option<Spanned<Dylint>>,
+}
+
+/// `[workspace.metadata.dylint]`.
+#[derive(Deserialize)]
+pub(super) struct Dylint {
+    /// The Dylint libraries it loads, each a table such as `{ git = "…",
+    /// rev = "…", pattern = "…" }`.
+    #[serde(default)]
+    pub(super) libraries: Vec<toml::Table>,
+}
+
+impl Setting {
+    /// The cfgs it expects, which only a table, such as `unexpected_cfgs`'s,
+    /// lists in `check-cfg`.
+    pub(super) fn check_cfg(&self) -> &[String] {
+        match self {
+            Self::Level(_) => &[],
+            Self::Table { check_cfg, .. } => check_cfg,
+        }
+    }
 }
 
 impl Workspace {
     /// Whether it loads Dylint libraries, as `[workspace.metadata.dylint]`
     /// does the standard's lints.
     pub(super) fn loads_dylint(&self) -> bool {
-        self.metadata.contains_key("dylint")
+        self.metadata.dylint.is_some()
     }
 }
 
 /// A lint's setting in a manifest: its level, alone or in a table beside
-/// its priority, which is 0 when unset.
+/// its priority, which is 0 when unset, and, for `unexpected_cfgs`, the
+/// cfgs it expects.
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Setting {
@@ -56,6 +84,8 @@ pub(super) enum Setting {
         level: Level,
         #[serde(default)]
         priority: i8,
+        #[serde(default, rename = "check-cfg")]
+        check_cfg: Vec<String>,
     },
 }
 

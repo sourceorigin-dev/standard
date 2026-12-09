@@ -24,6 +24,7 @@ mod deny_config;
 mod docs_images;
 mod docs_summary;
 mod duplicate_items;
+mod dylint_lints;
 mod fix;
 mod generated_lints;
 mod inline_limits;
@@ -154,6 +155,15 @@ rules! {
     /// replaces, and, where `[workspace.metadata.dylint]` loads the Dylint
     /// lints, `map_err_ignore`, which the Dylint lint of that name replaces.
     WorkspaceLints = "workspace-lints" => workspace_lints,
+    /// The root manifest's `[workspace.metadata.dylint]` loads the standard's
+    /// Dylint lints from `https://github.com/sourceorigin-dev/standard` at a
+    /// commit hash (`rev`) or a `tag`, with `pattern = "lints"`, and
+    /// `unexpected_cfgs` in `[workspace.lints.rust]` lists
+    /// `cfg(dylint_lib, values(any()))`, the cfg their exceptions use, in its
+    /// `check-cfg`. A recipe of a justfile (or `*.just` file) runs
+    /// `cargo dylint` as a command, and a step of `.github/workflows/ci.yml`
+    /// names `cargo-dylint` in its `run` or a `with` input, to install it.
+    DylintLints = "dylint-lints" => dylint_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.
     RustSyntax = "rust-syntax" => rust_syntax,

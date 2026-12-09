@@ -11,7 +11,7 @@ a rule gets in the way, stop and ask the user why, and with their approval
 add a deviation, with its reason, to the repository's `standard.toml`, or
 change the rule here, in the same pull request.
 
-A repository adopts the standard in six steps:
+A repository adopts the standard in seven steps:
 
 1. Its `tools/xtask` depends on this crate from crates.io and runs
    [`rules::run`] as `cargo xtask standard`, as
@@ -26,21 +26,29 @@ A repository adopts the standard in six steps:
    no function's length, and those it replaces with a rule or one of its
    [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
    as Clippy's can't be configured to match.
-4. It commits `standard.toml` when it needs settings or deviations, and
+4. It runs those
+   [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints#in-a-repository):
+   its root manifest loads them from this repository's git at a commit or
+   tag and declares the cfg their exceptions use, a recipe such as
+   `just lint` runs them with warnings denied, and a CI job installs
+   `cargo-dylint` and `dylint-link` and runs that recipe. The
+   `dylint-lints` rule checks each.
+5. It commits `standard.toml` when it needs settings or deviations, and
    `budget.toml`, under `CODEOWNERS`, when it has `#[expect]` attributes,
    `// INVARIANT:`, `// wall-clock:` or `// EXTERNAL:` comments.
-5. A workflow of its own calls this repository's pull request checks, as
+6. A workflow of its own calls this repository's pull request checks, as
    [below](#pull-request-checks) shows, on `main` (where GitHub reads it
    from), and its ruleset requires two
    checks: `ci`, for the code, and `standard / pr-checks`, for the pull
    request.
-6. It runs `cargo xtask standard skills` and commits the
+7. It runs `cargo xtask standard skills` and commits the
    [skills](#skills) it writes into `.agents/skills`.
 
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
 - `workspace-lints`: In every Cargo workspace whose root manifest git tracks or would track, each crate's manifest has `[lints] workspace = true`, and `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, Clippy's `all` and `pedantic` groups at a negative priority, so a single lint can override them, each Clippy lint it turns off to `allow`, and every other lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no function's length, `self_named_module_files`, which `parent-mod-rs` replaces, and, where `[workspace.metadata.dylint]` loads the Dylint lints, `map_err_ignore`, which the Dylint lint of that name replaces.
+- `dylint-lints`: The root manifest's `[workspace.metadata.dylint]` loads the standard's Dylint lints from `https://github.com/sourceorigin-dev/standard` at a commit hash (`rev`) or a `tag`, with `pattern = "lints"`, and `unexpected_cfgs` in `[workspace.lints.rust]` lists `cfg(dylint_lib, values(any()))`, the cfg their exceptions use, in its `check-cfg`. A recipe of a justfile (or `*.just` file) runs `cargo dylint` as a command, and a step of `.github/workflows/ci.yml` names `cargo-dylint` in its `run` or a `with` input, to install it.
 - `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, each workspace's cargo-deny configuration and toolchain file, `rustfmt.toml`, `clippy.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.
 - `unsafe-modules`: `#[expect(unsafe_code, …)]` sits only inside the modules `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or `build_script_build` (a target's root module is its crate's name), and every listed module holds one.
