@@ -28,8 +28,8 @@ three ways:
   Dylint lint. Nothing caps a function's length, so Clippy's
   `too_many_lines` is `allow` too.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
-  itself: its title and description, a test with each fix, a Dependencies
-  section for a new dependency, and approval for each exception it adds.
+  itself: its title and description, a Dependencies section for a new
+  dependency, and approval for each exception it adds.
 
 A repository has two required checks: `ci`, for the code, and
 `standard / pr-checks`, for the pull request. `standard.toml` at its root

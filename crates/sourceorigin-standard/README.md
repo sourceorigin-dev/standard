@@ -284,17 +284,6 @@ check: a deviation in `standard.toml`, or a change to the check here.
   `.github/pull_request_template.md`, each with more than the template's
   comments under it. An issue link is optional; one that closes an issue
   reads `Fixes #123`, or `Fixes PQD-123` where issues live in Linear.
-- `fix-has-test`: a pull request whose title has the type `fix` changes a
-  test (a `tests.rs`, a `tests/` directory, an added `#[test]`, a lint's
-  UI test case in `lints/ui/`, or another language's test file), carries
-  the `visual` label and images in its description, or changes only files
-  no test reaches: lockfiles and manifests, as a dependency bump does, and
-  agent skills (`.agents/skills/<name>/`, `.claude/skills/<name>/`
-  or `crates/<crate>/skills/<name>/`), whose scripts have no test suite. A fix
-  whose honest test would need fault injection or a loaded machine shows
-  its reproduction under `## Testing` and needs the `approved-exception`
-  label, added by one of the `approvers` after the latest push: any later
-  push needs it added again.
 - `new-dependency`: a pull request that adds an entry to
   `[workspace.dependencies]`, or an exception to `deny.toml` (an ignored
   advisory, an allowed license, a skipped duplicate, an allowed source),

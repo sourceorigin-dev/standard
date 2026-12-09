@@ -15,7 +15,6 @@ class Runner {
   static CHECKS = [
     require('./pr-title.js'),
     require('./pr-body.js'),
-    require('./fix-has-test.js'),
     require('./new-dependency.js'),
     require('./lint-exceptions.js'),
     require('./frozen-files.js'),

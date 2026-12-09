@@ -12,6 +12,11 @@ const lines = (findings) =>
 const findings = async (changed, files = {}, settings = '') =>
   lines(await lintExceptions.findings(await Fake.pr({}, { changed, files }), Fake.settings(settings)));
 
+test('a pull request whose files GitHub lists only in part fails closed', async () => {
+  const pr = await Fake.pr({ changed_files: 3001 }, { changed: [file('src/lib.rs')] });
+  await assert.rejects(lintExceptions.findings(pr, Fake.settings('')), /GitHub lists 1 of the 3001 files/);
+});
+
 test('any change to a rule file needs approval, unparsed', async () => {
   assert.deepEqual(
     await findings([file('clippy.toml'), file('deny.toml', 'removed'), file('crates/a/.clippy.toml', 'added'), file('src/lib.rs')]),
