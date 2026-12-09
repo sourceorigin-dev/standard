@@ -127,8 +127,9 @@ iterating.
 
 ## Documentation
 
-The crate's README is its documentation (`#![doc = include_str!(...)]`).
-Documentation changes in the same pull request as the code.
+The crate's README is its documentation (`#![doc = include_str!(...)]`):
+`just doc` builds it with warnings denied, and `just doc-test` compiles its
+example. Documentation changes in the same pull request as the code.
 
 Read a dependency's real source, at the version `Cargo.lock` pins, in
 `~/.cargo/registry/src`, rather than trusting what you remember of its API.
