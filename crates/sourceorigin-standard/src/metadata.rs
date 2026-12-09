@@ -14,9 +14,15 @@ pub enum MetadataError {
     /// It failed to run.
     #[error(transparent)]
     Command(#[from] CommandError),
-    /// Its output couldn't be parsed.
-    #[error("parse `cargo metadata`")]
-    Parse(#[source] serde_json::Error),
+    /// Its output for a workspace couldn't be parsed.
+    #[error("parse what `cargo metadata` printed for {}", manifest.display())]
+    Parse {
+        /// The workspace's root manifest, from the repository's root.
+        manifest: PathBuf,
+        /// Why the output doesn't fit.
+        #[source]
+        source: serde_json::Error,
+    },
 }
 
 /// The workspace's crates, as `cargo metadata --no-deps` lists them.
@@ -99,7 +105,7 @@ impl TargetKind {
 impl Metadata {
     /// The workspace's metadata, from cargo.
     pub(crate) fn load(workspace: Workspace<'_>) -> Result<Self, MetadataError> {
-        Self::query(workspace, &[])
+        Self::query(workspace, None)
     }
 
     /// The metadata of another workspace the repository holds, such as one
@@ -110,23 +116,29 @@ impl Metadata {
         workspace: Workspace<'_>,
         manifest: &str,
     ) -> Result<Self, MetadataError> {
-        let other = Self::query(workspace, &["--manifest-path", manifest])?;
+        let other = Self::query(workspace, Some(manifest))?;
         Ok(Self {
             workspace_root: self.workspace_root.clone(),
             ..other
         })
     }
 
-    /// The metadata `cargo metadata` prints from the root with `args`
-    /// added. Cargo's diagnostics come without color, even where
-    /// `CARGO_TERM_COLOR` asks for color; output that isn't the JSON
-    /// expected returns [`MetadataError::Parse`].
-    fn query(workspace: Workspace<'_>, args: &[&str]) -> Result<Self, MetadataError> {
+    /// The metadata `cargo metadata` prints from the root, for the root
+    /// manifest `manifest` names, or the root's own without one. Cargo's
+    /// diagnostics come without color, even where `CARGO_TERM_COLOR` asks
+    /// for color; output that isn't the JSON expected returns
+    /// [`MetadataError::Parse`], naming the manifest.
+    fn query(workspace: Workspace<'_>, manifest: Option<&str>) -> Result<Self, MetadataError> {
         let mut command = vec!["metadata", "--locked", "--no-deps", "--format-version", "1"];
-        command.extend(args);
+        if let Some(manifest) = manifest {
+            command.extend(["--manifest-path", manifest]);
+        }
         command.extend(["--color", "never"]);
         let json = workspace.output("cargo", &command)?;
-        serde_json::from_str(&json).map_err(MetadataError::Parse)
+        serde_json::from_str(&json).map_err(|source| MetadataError::Parse {
+            manifest: manifest.unwrap_or("Cargo.toml").into(),
+            source,
+        })
     }
 
     /// Whether the crate in `dir`, from the workspace's root, sets
