@@ -44,8 +44,7 @@ fn fixing_another_workspace_writes_its_own_root_manifest() {
     fixture
         .add_crate("core", INHERITS)
         .add_workspace("lints", "lints");
-    let manifest = fixture.0.root().join("lints/Cargo.toml");
-    let text = std::fs::read_to_string(&manifest).expect("the manifest is read");
+    let text = fixture.read("lints/Cargo.toml");
     fixture.write(
         "lints/Cargo.toml",
         &text.replace("too_many_lines = \"allow\"\n", ""),

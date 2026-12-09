@@ -1,5 +1,5 @@
 use super::{Fixture, INHERITS};
-use crate::rules::{Rule, fix};
+use crate::rules::Rule;
 
 /// The violation of the childless `crates/core/src/{module}/mod.rs`, with
 /// `withheld` saying why `--fix` leaves it.
@@ -57,12 +57,9 @@ fn a_mod_rs_without_children_moves_to_its_module_name() {
         "[deviations]\nchildless-mod-rs = { reason = \"generated\", paths = \
          [\"crates/core/src/parent/**\"] }\n",
     );
-    fix(fixture.0.root()).expect("the fixes are made");
+    fixture.fix();
     let root = fixture.0.root().join("crates/core/src");
-    assert_eq!(
-        std::fs::read_to_string(root.join("leaf.rs")).expect("the module moved"),
-        "pub fn f() {}\n"
-    );
+    assert_eq!(fixture.read("crates/core/src/leaf.rs"), "pub fn f() {}\n");
     assert!(!root.join("leaf").exists(), "its directory is removed");
     for kept in [
         "parent/nested/mod.rs",
@@ -107,11 +104,7 @@ fn a_mod_rs_a_path_or_manifest_names_is_moved_by_hand() {
             ),
         ]
     );
-    assert!(
-        fix(fixture.0.root())
-            .expect("the fixes are made")
-            .is_empty()
-    );
+    assert_eq!(fixture.fix(), Vec::<String>::new());
 }
 
 #[test]
@@ -124,11 +117,7 @@ fn a_mod_rs_a_cfg_attr_path_names_is_moved_by_hand() {
             "#[cfg_attr(unix, path = \"unix/mod.rs\")]\nmod sys;\n",
         )
         .write("crates/core/src/unix/mod.rs", "pub fn f() {}\n");
-    assert!(
-        fix(fixture.0.root())
-            .expect("the fixes are made")
-            .is_empty()
-    );
+    assert_eq!(fixture.fix(), Vec::<String>::new());
     assert!(
         fixture
             .0
@@ -149,11 +138,7 @@ fn a_mod_rs_whose_cfg_attr_path_names_a_file_is_moved_by_hand() {
             "#[cfg_attr(unix, path = \"../unix.rs\")]\nmod sys;\n",
         )
         .write("crates/core/src/unix.rs", "pub fn f() {}\n");
-    assert!(
-        fix(fixture.0.root())
-            .expect("the fixes are made")
-            .is_empty()
-    );
+    assert_eq!(fixture.fix(), Vec::<String>::new());
     assert!(fixture.0.root().join("crates/core/src/os/mod.rs").exists());
 }
 
@@ -165,10 +150,6 @@ fn a_mod_rs_another_workspaces_path_names_is_moved_by_hand() {
         .add_workspace("lints", "lints")
         .write("lints/src/lib.rs", "#[path = \"imp/mod.rs\"]\nmod sys;\n")
         .write("lints/src/imp/mod.rs", "pub fn f() {}\n");
-    assert!(
-        fix(fixture.0.root())
-            .expect("the fixes are made")
-            .is_empty()
-    );
+    assert_eq!(fixture.fix(), Vec::<String>::new());
     assert!(fixture.0.root().join("lints/src/imp/mod.rs").exists());
 }
