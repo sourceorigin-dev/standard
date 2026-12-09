@@ -48,6 +48,8 @@ mod workspace_lints;
 mod workspace_manifest;
 mod workspaces;
 
+use std::path::PathBuf;
+
 use super::Rule;
 use crate::testing::Repository;
 
@@ -121,13 +123,10 @@ impl Fixture {
         std::fs::read_to_string(self.0.root().join(path)).expect("the file is read")
     }
 
-    /// Makes every fix, and returns what each changed.
+    /// Makes every fix, and returns what each changed. Panics unless the
+    /// fixes satisfy their rules, as [`Fixture::fix_checked`] says.
     fn fix(&self) -> Vec<String> {
-        super::fix(self.0.root())
-            .expect("the fixes are made")
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        self.fix_checked(None)
     }
 
     /// Removes the file at `path`, such as one of [`CONFIG`].
@@ -136,15 +135,69 @@ impl Fixture {
         self
     }
 
-    /// Makes the fixes of `rule` alone.
+    /// Makes the fixes of `rule` alone. Panics unless they satisfy it, as
+    /// [`Fixture::fix_checked`] says.
     fn fix_rule(&self, rule: Rule) -> &Self {
-        let Ok(super::Loaded::Repository(repository)) = super::Repository::load(self.0.root())
-        else {
-            panic!("the repository loads");
-        };
-        super::Fix::apply_all(self.0.root(), &mut rule.check(&repository).fixes)
-            .expect("the fixes are made");
+        self.fix_checked(Some(rule));
         self
+    }
+
+    /// Makes the fixes of `rule`, or of every rule, and returns what each
+    /// changed. Panics unless the rules then have nothing more to fix, and
+    /// no rule reports a violation it didn't before in a file it fixed.
+    fn fix_checked(&self, rule: Option<Rule>) -> Vec<String> {
+        let before = self.reported();
+        let rules = if rule.is_some() {
+            rule.as_slice()
+        } else {
+            Rule::ALL
+        };
+        let resolved: Vec<(Rule, PathBuf)> = self.loaded().map_or_else(Vec::new, |repository| {
+            rules
+                .iter()
+                .flat_map(|&rule| {
+                    let fixes = rule.check(&repository).fixes;
+                    fixes.into_iter().map(move |fix| (rule, fix.resolves))
+                })
+                .collect()
+        });
+        let mut fixes = self.pending(rule);
+        super::Fix::apply_all(self.0.root(), &mut fixes).expect("the fixes are made");
+        let made: Vec<String> = fixes.iter().map(ToString::to_string).collect();
+        let again: Vec<String> = self.pending(rule).iter().map(ToString::to_string).collect();
+        assert_eq!(again, Vec::<String>::new(), "fixes left after {made:?}");
+        let new: Vec<_> = self
+            .reported()
+            .into_iter()
+            .filter(|(rule, path, _)| resolved.contains(&(*rule, path.clone())))
+            .filter(|violation| !before.contains(violation))
+            .collect();
+        assert_eq!(new, Vec::new(), "violations left by {made:?}");
+        made
+    }
+
+    /// The fixes `--fix` would make, or those of `rule` alone when given.
+    fn pending(&self, rule: Option<Rule>) -> Vec<super::Fix> {
+        self.loaded().map_or_else(Vec::new, |repository| {
+            rule.map_or_else(|| repository.fixes(), |rule| rule.check(&repository).fixes)
+        })
+    }
+
+    /// The repository the rules check, unless a file doesn't parse.
+    fn loaded(&self) -> Option<Box<super::Repository>> {
+        match super::Repository::load(self.0.root()).expect("the repository loads") {
+            super::Loaded::Repository(repository) => Some(repository),
+            super::Loaded::Unreadable(_) => None,
+        }
+    }
+
+    /// Every violation, as its rule, file and message, without its line.
+    fn reported(&self) -> Vec<(Rule, PathBuf, String)> {
+        super::check(self.0.root())
+            .expect("the rules run")
+            .into_iter()
+            .map(|violation| (violation.rule, violation.path, violation.message))
+            .collect()
     }
 
     /// The violations of `rule`, each as `path:line: message (rule)`.
