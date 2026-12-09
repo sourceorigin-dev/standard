@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::fix::{Checked, Fix};
-use super::shell::Command;
+use super::shell::{Command, Scan};
 use super::t3;
 use super::workflows::Workflow;
 use super::yaml::{Node, Style};
@@ -33,116 +33,35 @@ struct Unlocked<'a> {
     insert_at: usize,
 }
 
-/// Where the rule reads a line: from which byte, and whether the next line
-/// continues its command, as in a folded YAML block.
-#[derive(Clone, Copy)]
-struct Scan {
-    from: usize,
-    folds: bool,
-}
-
-impl Scan {
-    /// A whole line, ending its command unless it ends in `\`.
-    const LINE: Self = Self {
-        from: 0,
-        folds: false,
-    };
-}
-
 impl Unlocked<'_> {
-    /// Each Cargo command in the lines of `text` that `scanned` takes, from
-    /// 1, that resolves dependencies without `--locked`. A command runs from
-    /// `cargo` to the next `&&`, `||`, `;` or `|`, across lines ending in
-    /// `\` or that fold; `#` lines are comments, a heredoc's body and words
-    /// inside quotes are text, and `cargo` is only a command as the command
-    /// word.
-    fn find(text: &str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Unlocked<'_>> {
-        let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
-        let mut found = Vec::new();
-        let mut heredoc: Option<&str> = None;
-        for (index, line) in text.lines().enumerate() {
-            let scan = scanned(index + 1);
-            let read = scan.and_then(|scan| line.get(scan.from..));
-            if let Some(delimiter) = heredoc {
-                if read.is_some_and(|read| read.trim() == delimiter) {
-                    heredoc = None;
-                }
-                continue;
-            }
-            let (Some(scan), Some(read)) = (scan, read) else {
-                found.extend(Self::commands(&tokens));
-                tokens.clear();
-                continue;
-            };
-            if read.trim_start().starts_with('#') {
-                found.extend(Self::commands(&tokens));
-                tokens.clear();
-                continue;
-            }
-            for (start, token) in Command::words(read) {
-                tokens.push((index + 1, scan.from + start + token.len(), token));
-            }
-            heredoc = Self::heredoc(read);
-            if !scan.folds && !read.trim_end().ends_with('\\') || heredoc.is_some() {
-                found.extend(Self::commands(&tokens));
-                tokens.clear();
-            }
-        }
-        found.extend(Self::commands(&tokens));
-        found
-    }
-
-    /// The delimiter of the heredoc `line` opens, such as `EOF` for
-    /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
-    /// starts with a letter, `_` or a quote, and sits outside an open
-    /// `$((`, unlike the shifts in `$((1 << 2))` and `$((1 << n))`.
-    fn heredoc(line: &str) -> Option<&str> {
-        let at = line.match_indices("<<").map(|(at, _)| at).find(|&at| {
-            let before = &line[..at];
-            !line[at + 2..].starts_with('<')
-                && !before.ends_with('<')
-                && before.matches("((").count() <= before.matches("))").count()
-        })?;
-        let rest = line[at + 2..].trim_start_matches('-').trim_start();
-        if !rest.starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '_' | '\'' | '"')) {
-            return None;
-        }
-        let rest = rest.trim_start_matches(['\'', '"']);
-        let end = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .unwrap_or(rest.len());
-        Some(&rest[..end]).filter(|delimiter| !delimiter.is_empty())
-    }
-
-    /// The commands of `tokens` that run a subcommand without `--locked`.
-    fn commands<'a>(tokens: &[(usize, usize, &'a str)]) -> Vec<Unlocked<'a>> {
-        tokens
-            .split(|&(_, _, token)| token == ";")
+    /// Each Cargo command of `script`, as [`Command::read`] reads the lines
+    /// `scanned` takes, that resolves dependencies without `--locked`.
+    fn find(script: &str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Unlocked<'_>> {
+        Command::read(script, scanned)
+            .into_iter()
             .filter_map(|command| {
-                let cargo = command
+                let mut rest = command
+                    .runs("cargo")?
                     .iter()
-                    .map(|&(_, _, word)| word)
-                    .collect::<Command<'_>>()
-                    .runs("cargo")?;
-                let mut rest = command[cargo + 1..]
-                    .iter()
-                    .skip_while(|(_, _, token)| token.starts_with('+'));
-                let &(line, end, subcommand) = rest.next()?;
-                if !SUBCOMMANDS.contains(&subcommand)
-                    || command.iter().any(|(_, _, token)| LOCKED.contains(token))
+                    .skip(1)
+                    .skip_while(|word| word.text.starts_with('+'));
+                let subcommand = *rest.next()?;
+                if !SUBCOMMANDS.iter().any(|name| subcommand.is(name))
+                    || command
+                        .words()
+                        .iter()
+                        .any(|word| LOCKED.iter().any(|flag| word.is(flag)))
                 {
                     return None;
                 }
-                let (line, insert_at) = match rest.next() {
-                    Some(&(run_line, run_end, "run")) if subcommand == "nextest" => {
-                        (run_line, run_end)
-                    }
-                    _ => (line, end),
+                let at = match rest.next() {
+                    Some(&run) if subcommand.text == "nextest" && run.text == "run" => run,
+                    _ => subcommand,
                 };
                 Some(Unlocked {
-                    subcommand,
-                    line,
-                    insert_at,
+                    subcommand: subcommand.text,
+                    line: at.line,
+                    insert_at: at.end,
                 })
             })
             .collect()

@@ -1,6 +1,8 @@
 //! `recipes-only`: T3 Code and CI run the justfile's recipes rather than
 //! repeating their commands.
 
+use std::collections::BTreeSet;
+
 use super::shell::Command;
 use super::t3;
 use super::{Finding, Repository};
@@ -18,7 +20,7 @@ impl Repository {
                 t3.scripts
                     .iter()
                     .filter(|script| {
-                        Command::split(&script.command)
+                        Command::script(&script.command)
                             .first()
                             .is_none_or(|command| command.runs("just").is_none())
                     })
@@ -35,26 +37,26 @@ impl Repository {
         let allowed = &self.config.cargo_in_ci;
         let mut used = vec![false; allowed.len()];
         for workflow in &self.workflows {
-            let runs = workflow.steps().filter_map(|step| step.get("run"));
-            for (line, command) in runs.flat_map(|run| run.lines()) {
-                let command = command.trim();
-                if Command::split(command)
+            for run in workflow.steps().filter_map(|step| step.get("run")) {
+                let lines = run.lines();
+                let cargo: BTreeSet<usize> = Command::script(run.as_str().unwrap_or_default())
                     .iter()
-                    .all(|command| command.runs("cargo").is_none())
-                {
-                    continue;
-                }
-                match allowed.iter().position(|listed| listed.value == command) {
-                    Some(index) => used[index] = true,
-                    None => findings.push(Finding {
-                        path: workflow.path.clone(),
-                        line,
-                        message: format!(
-                            "`{command}` runs Cargo rather than a recipe: run a recipe of the \
+                    .filter_map(|command| Some(command.runs("cargo")?.first()?.line))
+                    .collect();
+                for &(line, command) in cargo.iter().filter_map(|line| lines.get(line - 1)) {
+                    let command = command.trim();
+                    match allowed.iter().position(|listed| listed.value == command) {
+                        Some(index) => used[index] = true,
+                        None => findings.push(Finding {
+                            path: workflow.path.clone(),
+                            line,
+                            message: format!(
+                                "`{command}` runs Cargo rather than a recipe: run a recipe of the \
                              justfile, or list the line in {}'s `cargo-in-ci` if no recipe fits",
-                            config::PATH
-                        ),
-                    }),
+                                config::PATH
+                            ),
+                        }),
+                    }
                 }
             }
         }

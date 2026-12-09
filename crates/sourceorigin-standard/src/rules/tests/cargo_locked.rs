@@ -161,19 +161,49 @@ fn unlocked_in_ci(line: usize, subcommand: &str) -> String {
 }
 
 #[test]
-fn a_command_after_a_shell_keyword_is_one() {
+fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         ".github/workflows/ci.yml",
         "jobs:\n  rust:\n    steps:\n      - run: |\n          if cargo build; then\n            \
-         echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n",
+         echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n          \
+         env -C \"$DIR\" timeout --signal KILL 10m cargo doc\n          cargo clippy \\  # note\n          \
+         --locked\n          sudo -Eu ci \"RUSTFLAGS=-D warnings\" cargo test\n          \
+         /usr/bin/time -o log cargo build\n          env -iC \"$DIR\" -- \"A=1\" cargo check\n          \
+         \"$CARGO_HOME\"/bin/cargo doc\n          sudo -T 10 cargo run\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
         [
             unlocked_in_ci(5, "build"),
             unlocked_in_ci(8, "test"),
-            unlocked_in_ci(9, "check")
+            unlocked_in_ci(9, "check"),
+            unlocked_in_ci(10, "doc"),
+            unlocked_in_ci(11, "clippy"),
+            unlocked_in_ci(13, "test"),
+            unlocked_in_ci(14, "build"),
+            unlocked_in_ci(15, "check"),
+            unlocked_in_ci(16, "doc"),
+            unlocked_in_ci(17, "run")
+        ]
+    );
+}
+
+#[test]
+fn a_substitution_holds_commands_of_its_own() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        ".github/workflows/ci.yml",
+        "jobs:\n  rust:\n    steps:\n      - run: |\n          cargo build --jobs $(nproc) \
+         --locked\n          cargo test --target `rustc -vV` --locked\n          \
+         echo $(cargo doc) `cargo check` --locked\n          (cd x && cargo run) --locked\n",
+    );
+    assert_eq!(
+        fixture.violations(Rule::CargoLocked),
+        [
+            unlocked_in_ci(7, "doc"),
+            unlocked_in_ci(7, "check"),
+            unlocked_in_ci(8, "run")
         ]
     );
 }

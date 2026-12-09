@@ -219,9 +219,12 @@ rules! {
     /// `nextest`, `publish`, `run` and `test` run by a justfile's recipe
     /// (and a `*.just` file's), a workflow's or composite action's `run:`,
     /// or a `t3.json` command passes `--locked` (or `--frozen`). Cargo runs
-    /// only as a command word, after any `NAME=value`, `env`, `exec`, `time`
-    /// or `nice -n N`; quoted text and a heredoc's body are no command, and
-    /// a folded `run: >` block is one.
+    /// only as a command word, after any `NAME=value`, a keyword such as
+    /// `if`, `!` or `{`, `nix develop --command`, and `env`, `exec`,
+    /// `time`, `nice`, `sudo` or `timeout`, by name or path, with their
+    /// options, including in a `$(…)`, backticks or a
+    /// subshell; quoted text, a comment and a heredoc's body are no command,
+    /// and a folded `run: >` block is one.
     CargoLocked = "cargo-locked" => cargo_locked,
     /// `AGENTS.md` sits at the root, and no `CLAUDE.md` exists. Each skill
     /// is `.agents/skills/<name>/SKILL.md`, its frontmatter's `name` is
@@ -283,12 +286,15 @@ rules! {
     Recipes = "recipes" => recipes,
     /// Every script of `t3.json` runs `just` first. No line of a workflow's
     /// or composite action's `run:` runs `cargo` in any of its commands,
-    /// even after an assignment, `env`, `nice` or a keyword such as `if` or
-    /// `!`, unless `standard.toml`'s `cargo-in-ci` lists the whole line.
+    /// including in a `$(…)`, backticks or a subshell, read as
+    /// `cargo-locked` reads them, unless `standard.toml`'s `cargo-in-ci`
+    /// lists the whole line that holds `cargo`.
     /// Each listed line is one a `run:` holds.
     RecipesOnly = "recipes-only" => recipes_only,
     /// A recipe `t3.json` runs on worktree creation that runs Cargo, itself
-    /// or through the recipes it runs, sets `CARGO_BUILD_JOBS` to a
+    /// or through the recipes it runs with `just` as a command word, read
+    /// as `cargo-locked` reads them (as in `just build` or `nix develop
+    /// --command just build`), sets `CARGO_BUILD_JOBS` to a
     /// default, half the cores, that a set one overrides (or exports it only
     /// when `cargo config get build.jobs` finds no setting), and runs the
     /// build with `nice -n 10`, both in its own body.

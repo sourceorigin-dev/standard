@@ -21,7 +21,8 @@ const HALF: &str = "/ 2";
 
 impl Justfile {
     /// Whether `recipe` runs Cargo, in its body, a dependency, or a recipe
-    /// its body runs with `just`.
+    /// its body runs with `just`, even behind another command, as in
+    /// `nix develop --command just build`.
     fn builds<'a>(&'a self, recipe: &'a str, seen: &mut BTreeSet<&'a str>) -> bool {
         if !seen.insert(recipe) {
             return false;
@@ -29,19 +30,17 @@ impl Justfile {
         let Some(found) = self.recipes.get(recipe) else {
             return false;
         };
-        let lines: Vec<String> = found.lines().collect();
-        let words: Vec<&str> = lines
+        let body = found.script();
+        let commands = Command::script(&body);
+        let called: Vec<&'a str> = commands
             .iter()
-            .flat_map(|line| Command::words(line))
-            .map(|(_, word)| word)
-            .collect();
-        let called: Vec<&'a str> = words
-            .windows(2)
-            .filter(|pair| pair[0] == "just")
-            .filter_map(|pair| self.recipes.get_key_value(pair[1]))
+            .filter_map(|command| command.runs("just")?.get(1).filter(|recipe| !recipe.quoted))
+            .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
             .map(|(name, _)| name.as_str())
             .collect();
-        words.contains(&"cargo")
+        commands
+            .iter()
+            .any(|command| command.runs("cargo").is_some())
             || self
                 .dependencies(recipe)
                 .into_iter()
@@ -61,20 +60,21 @@ impl Repository {
             .iter()
             .filter(|script| script.run_on_worktree_create)
             .filter_map(|script| {
-                let words: Vec<&str> = script.command.split_whitespace().collect();
-                let recipe = match words.as_slice() {
-                    ["just", recipe, ..] => *recipe,
-                    _ => return None,
-                };
+                let recipe = Command::script(&script.command)
+                    .first()?
+                    .runs("just")?
+                    .get(1)
+                    .filter(|recipe| !recipe.quoted)?
+                    .text;
                 if !justfile.builds(recipe, &mut BTreeSet::new()) {
                     return None;
                 }
-                let body: Vec<String> = justfile.recipes.get(recipe)?.lines().collect();
-                let holds = |needle: &str| body.iter().any(|line| line.contains(needle));
+                let body = justfile.recipes.get(recipe)?.script();
+                let holds = |needle: &str| body.lines().any(|line| line.contains(needle));
                 let jobs = holds(JOBS)
                     || (holds(CONFIGURED)
                         && body
-                            .iter()
+                            .lines()
                             .any(|line| line.contains(EXPORT) && line.contains(HALF)));
                 let limited = jobs && holds(NICE);
                 (!limited).then(|| Finding {

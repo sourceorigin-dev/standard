@@ -78,4 +78,10 @@ impl Recipe {
                 .collect()
         })
     }
+
+    /// Its body, as a script: its lines joined, as [`Recipe::lines`] writes
+    /// them.
+    pub(super) fn script(&self) -> String {
+        self.lines().collect::<Vec<_>>().join("\n")
+    }
 }
