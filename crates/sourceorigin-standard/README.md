@@ -443,7 +443,13 @@ agent can hand work back without running the whole suite or guessing.
 - It reads each job of `.github/workflows/ci.yml` in order: the filters
   that start it, through the `changes` outputs its `if:` reads (every
   change when it reads none), and the `just` recipes its steps' `run:`
-  scripts call, in the order they appear. A matrix job whose step runs
+  scripts call, in the order they appear. It reads each script as the
+  shell does: only a `just` that is a command word calls a recipe, as in
+  `(just lint)` or `nix develop --command just docs`, not one in quotes, a
+  comment, a heredoc or another command's arguments, as in
+  `echo just lint`, and `just --version`, given only options, calls none.
+  Each `${{ … }}` is one word, which GitHub fills in before the shell runs.
+  A matrix job whose step runs
   `${{ matrix.<key> }}`, and whose `strategy.matrix` is only a non-empty
   `include`, is one job per entry, as CI runs its legs in parallel: each
   runs its entry's `<key>` script at that step, and is named after the
@@ -488,13 +494,14 @@ fails when `check-changed` can't follow the workflow:
   `.github/filters.yml` doesn't have;
 - a `just` it can't read as a recipe: one followed by an expression, such
   as `just ${{ matrix.recipe }}` or `just web ${{ matrix.recipe }}`, by a
-  flag or assignment, such as `just --quiet lint`, by a word that is
-  neither a recipe nor a module of the justfile, or by nothing, which runs
-  the default recipe;
+  flag or assignment, such as `just --quiet lint`, by a quoted word, by a
+  word that is neither a recipe nor a module of the justfile, or by
+  nothing but redirects, which runs the default recipe;
 - a `just`, or a command that is an expression, in a `working-directory`
   other than `.`, from the step, the job's `defaults.run` or the
   workflow's, where `just` reads another justfile;
-- a command that is an expression, but for a whole `run:` script
+- a command that is an expression, even after `&&` or an assignment, as in
+  `make && ${{ matrix.run }}`, but for a whole `run:` script
   `${{ matrix.<key> }}` whose matrix is only a non-empty `include` whose
   entries each hold `<key>`;
 - a recipe CI passes arguments that the table doesn't give;

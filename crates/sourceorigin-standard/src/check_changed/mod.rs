@@ -217,11 +217,12 @@ pub enum Drift {
         recipe: String,
     },
     /// A job's `run:` script runs `just` with no recipe `check-changed` can
-    /// read (an expression such as `${{ matrix.recipe }}`, a flag, or a word
-    /// that is neither a recipe nor a module of the justfile), runs `just` in
-    /// a `working-directory` other than `.`, or runs a command that is an
-    /// expression, such as `${{ matrix.run }}` with no matrix entry holding
-    /// `run`, or whose matrix holds more than a non-empty `include`.
+    /// read (an expression such as `${{ matrix.recipe }}`, a flag, a quoted
+    /// word, a word that is neither a recipe nor a module of the justfile, or
+    /// none), runs `just` in a `working-directory` other than `.`, or runs a
+    /// command that is an expression, such as `${{ matrix.run }}` with no
+    /// matrix entry holding `run`, or whose matrix holds more than a
+    /// non-empty `include`, or after `&&` or an assignment.
     #[error("job `{job}` runs `{script}`, which calls no recipe check-changed can read")]
     Unreadable {
         /// The job's key, and its matrix leg's name, such as `rust (lint)`.
@@ -530,7 +531,7 @@ impl Recipe {
         match self.command {
             ["just", words @ ..] => match modules.call(words) {
                 Called::Recipe { path, .. } => Some(path),
-                Called::Unreadable => None,
+                Called::Nothing | Called::Unreadable => None,
             },
             _ => None,
         }

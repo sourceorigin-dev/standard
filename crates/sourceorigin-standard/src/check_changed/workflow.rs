@@ -10,6 +10,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::filters::{self, Filters, Quantifier};
 use super::modules::{Called, Modules};
 use super::{Error, Names};
+use crate::shell::Command;
 
 /// Where the workflow lives, from the repository's root.
 pub(super) const PATH: &str = ".github/workflows/ci.yml";
@@ -22,6 +23,9 @@ const PATHS_FILTER: &str = "dorny/paths-filter@";
 
 /// What precedes an output's name where an `if:` reads the `changes` job.
 const NEEDS: &str = "needs.changes.outputs.";
+
+/// The word a `run:` script's `${{ … }}` expression reads as.
+const EXPRESSION: &str = "${{}}";
 
 /// The workflow's jobs, and what they read of the `changes` job.
 #[derive(Debug)]
@@ -273,6 +277,26 @@ impl Workflow {
         .then_some(key)
     }
 
+    /// `script` as the shell reads it once GitHub substitutes its
+    /// expressions: each `${{ … }}` within a line as the one word
+    /// [`EXPRESSION`], whatever spaces, quotes or operators it holds.
+    fn substituted(script: &str) -> String {
+        let mut substituted = String::with_capacity(script.len());
+        for line in script.lines() {
+            let mut rest = line;
+            while let Some(start) = rest.find("${{")
+                && let Some(end) = rest[start..].find("}}")
+            {
+                substituted.push_str(&rest[..start]);
+                substituted.push_str(EXPRESSION);
+                rest = &rest[start + end + 2..];
+            }
+            substituted.push_str(rest);
+            substituted.push('\n');
+        }
+        substituted
+    }
+
     /// The names an expression reads after `prefix`, such as `rust` in
     /// `needs.changes.outputs.rust == 'true'`.
     fn references(expression: &Yaml, prefix: &str) -> BTreeSet<String> {
@@ -332,28 +356,40 @@ impl WorkflowJob {
     }
 
     /// Adds the `just` recipes `script` calls through `modules`, such as
-    /// `lint` in `just lint`, `docs` in `nix develop --command just docs` or
-    /// `web test` in `just web test`, each run when the outputs `gate` reads
-    /// hold, and the lines whose `just` calls none it can read, whose
-    /// command is an expression, or that call `just` `elsewhere` than the
-    /// repository's root, where another justfile runs.
+    /// `lint` in `just lint` or `(just lint)`, `docs` in
+    /// `nix develop --command just docs` or `web test` in `just web test`,
+    /// each run when the outputs `gate` reads hold, and the lines whose
+    /// `just` calls none it can read, whose command is an expression, as in
+    /// `${{ matrix.run }}` or `make && ${{ matrix.run }}`, or that call
+    /// `just` `elsewhere` than the repository's root, where another justfile
+    /// runs. Only a `just` that is a command word, as [`Command::runs`] finds
+    /// it, calls a recipe: one in quotes, a comment, a heredoc's body or
+    /// another command's arguments calls nothing.
     fn read(&mut self, script: &str, gate: &BTreeSet<String>, elsewhere: bool, modules: &Modules) {
-        for line in script.lines() {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            let called = words
-                .iter()
-                .enumerate()
-                .filter(|(_, word)| **word == "just")
-                .map(|(at, _)| modules.call(&words[at + 1..]));
-            let expression = words.first().is_some_and(|word| word.starts_with("${{"));
-            for call in called.chain(expression.then_some(Called::Unreadable)) {
-                match call {
-                    Called::Recipe { path, arguments } if !elsewhere => {
-                        self.add(path, arguments, gate);
-                    }
-                    Called::Recipe { .. } | Called::Unreadable => {
-                        self.unreadable.push(line.trim().to_owned());
-                    }
+        let shell = Workflow::substituted(script);
+        for command in Command::script(&shell) {
+            let called = match command.runs("just") {
+                Some(just) => {
+                    let words: Vec<&str> = just[1..].iter().map(|word| word.text).collect();
+                    modules.call(&words)
+                }
+                None if command
+                    .invocation()
+                    .is_some_and(|words| words[0].text.starts_with(EXPRESSION)) =>
+                {
+                    Called::Unreadable
+                }
+                None => continue,
+            };
+            match called {
+                Called::Recipe { path, arguments } if !elsewhere => {
+                    self.add(path, arguments, gate);
+                }
+                Called::Nothing => {}
+                Called::Recipe { .. } | Called::Unreadable => {
+                    let line = script.lines().nth(command.words()[0].line - 1);
+                    self.unreadable
+                        .push(line.unwrap_or_default().trim().to_owned());
                 }
             }
         }

@@ -12,9 +12,6 @@ use crate::workspace::Workspace;
 /// Where the justfile lives, from the repository's root.
 const PATH: &str = "justfile";
 
-/// The shell operators that end the command a `just` runs.
-const OPERATORS: [&str; 5] = ["&&", "||", "|", ";", "&"];
-
 /// A justfile, or one of its modules: the modules and recipes it holds.
 /// With no justfile it holds nothing.
 #[derive(Debug, Default, Deserialize)]
@@ -38,26 +35,37 @@ impl Modules {
         serde_json::from_str(&json).map_err(|source| Error::JustDump { source })
     }
 
-    /// What the words after `just` call, up to a shell operator or comment.
-    /// After a module comes the module or recipe it holds, and anything else
+    /// What the words after `just` call, redirects such as `2>&1` aside:
+    /// after a module comes the module or recipe it holds, and anything else
     /// is an argument, so `just web test --fast` calls `web test` with
-    /// arguments, and `just web` the module's default recipe. `web::test` is
-    /// `web test`. No word at all (the default recipe) is
-    /// [`Called::Unreadable`], and so is a first word that isn't a recipe or
-    /// module of the justfile, such as a flag or assignment before the recipe
-    /// (`just --quiet lint`), unless there is no justfile, and an expression
-    /// where a recipe or module is expected (`just web ${{ matrix.recipe }}`).
+    /// arguments, and `just web` the module's default recipe (`web::test` is
+    /// `web test`). Only options, as in `just --version`, are
+    /// [`Called::Nothing`]. [`Called::Unreadable`] is no word (the default
+    /// recipe), an expression where a recipe or module is expected, or a
+    /// first word that is quoted, a flag, as in `just --quiet lint`, or,
+    /// unless there is no justfile, neither a recipe nor a module.
     pub(super) fn call(&self, words: &[&str]) -> Called {
-        let mut words = words
+        let mut target = false;
+        let words: Vec<&str> = words
             .iter()
-            .take_while(|word| !OPERATORS.contains(word) && !word.starts_with('#'))
-            .flat_map(|word| word.split("::"))
-            .peekable();
+            .copied()
+            .filter(|word| {
+                let redirect = word
+                    .trim_start_matches(|c: char| c.is_ascii_digit() || c == '&')
+                    .starts_with(['<', '>']);
+                let skip =
+                    std::mem::replace(&mut target, redirect && word.ends_with(['<', '>', '&']));
+                !skip && !redirect
+            })
+            .collect();
+        if !words.is_empty() && words.iter().all(|word| word.starts_with('-')) {
+            return Called::Nothing;
+        }
+        let mut words = words.iter().flat_map(|word| word.split("::")).peekable();
         let unlisted = self.modules.is_empty() && self.recipes.is_empty();
-        let Some(first) = words
-            .next()
-            .filter(|first| !first.starts_with('$') && (unlisted || self.holds(first)))
-        else {
+        let Some(first) = words.next().filter(|first| {
+            !first.starts_with(['$', '"', '\'', '-']) && (unlisted || self.holds(first))
+        }) else {
             return Called::Unreadable;
         };
         let mut path = vec![first];
@@ -93,8 +101,10 @@ pub(super) enum Called {
         /// Whether arguments follow it.
         arguments: bool,
     },
+    /// No recipe: only options, such as `--version` or `--list`.
+    Nothing,
     /// No recipe `check-changed` can read: an expression such as
-    /// `${{ matrix.recipe }}`, a word that is neither a recipe nor a module
-    /// of the justfile, or none.
+    /// `${{ matrix.recipe }}`, a quoted word, a word that is neither a recipe
+    /// nor a module of the justfile, or none.
     Unreadable,
 }

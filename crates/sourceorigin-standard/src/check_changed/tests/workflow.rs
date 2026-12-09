@@ -130,7 +130,8 @@ fn jobs_are_read_from_the_workflow() {
 /// the filters file lacks, arguments the table doesn't state the local
 /// command for, a `just` named by an expression or run in another
 /// `working-directory`, and a command that is an expression no matrix entry
-/// gives, as in a matrix holding more than `include`.
+/// gives, as in a matrix holding more than `include`, or after `&&` or an
+/// assignment.
 #[test]
 fn drifts_are_named() {
     let cases = [
@@ -191,17 +192,19 @@ fn drifts_are_named() {
         ),
         (
             "      - run: just ui-check\n",
-            "      - run: ${{ matrix.run }}\n      - run: ${{ inputs.check }} --fast\n",
-            vec![
-                Drift::Unreadable {
-                    job: "ui".to_owned(),
-                    script: "${{ matrix.run }}".to_owned(),
-                },
-                Drift::Unreadable {
-                    job: "ui".to_owned(),
-                    script: "${{ inputs.check }} --fast".to_owned(),
-                },
-            ],
+            "      - run: ${{ matrix.run }}\n      - run: ${{ inputs.check }} --fast\n      \
+             - run: make && ${{ matrix.run }}\n      - run: CI=1 ${{ inputs.check }}\n",
+            [
+                "${{ matrix.run }}",
+                "${{ inputs.check }} --fast",
+                "make && ${{ matrix.run }}",
+                "CI=1 ${{ inputs.check }}",
+            ]
+            .map(|script| Drift::Unreadable {
+                job: "ui".to_owned(),
+                script: script.to_owned(),
+            })
+            .into(),
         ),
         (
             "      - run: ${{ matrix.run }}\n",
@@ -290,6 +293,28 @@ fn a_step_runs_when_its_own_if_holds() {
     }
 }
 
+/// A `just` in quotes, a comment, a heredoc's body or another command's
+/// arguments, or given only an option, calls no recipe; a quoted word after
+/// `just` names none `check-changed` can read.
+#[test]
+fn a_quoted_or_commented_just_calls_no_recipe() {
+    let workflow = WORKFLOW.replace(
+        "      - run: just ui-check\n",
+        "      - run: just ui-check\n      - run: echo \"then just ui-build\"\n      - run: |\n          \
+         true # just ui-build\n          cat <<EOF\n          just ui-build\n          EOF\n      \
+         - run: just \"arg\" ui-build\n      - run: |\n          command -v just >/dev/null\n          \
+         echo just ui-build\n          cargo install just --locked\n          just --version\n",
+    );
+    let workflow = Workflow::parse(&workflow, Modules::default()).expect("the workflow parses");
+    assert_eq!(
+        CI.drifts(&workflow, &filters()),
+        [Drift::Unreadable {
+            job: "ui".to_owned(),
+            script: "just \"arg\" ui-build".to_owned(),
+        }]
+    );
+}
+
 /// A table giving a module's recipe, `just web test`, its own [`Run`].
 const MODULE_CI: Ci = Ci {
     recipes: &[Recipe {
@@ -302,9 +327,11 @@ const MODULE_CI: Ci = Ci {
 /// (the module's default recipe) or `just web lint` isn't `just web test`,
 /// while its arguments may differ. A recipe the table doesn't give runs as
 /// `just <path>` on the whole workspace, but only when CI passes it no
-/// arguments; a first word that is neither a module nor a recipe, such as a
-/// flag, an expression after a module, or no word, calls nothing
-/// `check-changed` can read.
+/// arguments, and a redirect is none. A `just` in a subshell calls its
+/// recipe, and one that isn't the command word calls none; only options call
+/// none either. A first word that is neither a module nor a recipe, such as a
+/// flag, an expression after a module, or no word, a redirect aside, calls
+/// nothing `check-changed` can read.
 #[test]
 fn a_module_recipe_matches_the_table_by_its_path() {
     let modules = || {
@@ -358,12 +385,20 @@ fn a_module_recipe_matches_the_table_by_its_path() {
                 recipe: "web lint".to_owned(),
             }],
         ),
+        ("echo just checking && just web test", vec![]),
+        ("(just web test)", vec![]),
+        ("just web test 2>&1 | tee log", vec![]),
+        ("just web test > log", vec![]),
+        ("just --list", vec![unused.clone()]),
         (
-            "echo just checking && just web test",
-            vec![Drift::Unreadable {
-                job: "web".to_owned(),
-                script: "echo just checking && just web test".to_owned(),
-            }],
+            "just >log",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just >log".to_owned(),
+                },
+                unused.clone(),
+            ],
         ),
     ] {
         let yaml = format!(
