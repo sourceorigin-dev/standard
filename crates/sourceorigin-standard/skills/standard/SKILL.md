@@ -27,7 +27,8 @@ three ways:
   `too_many_lines` is `allow` too.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, a Dependencies section for a new
-  dependency, and approval for each exception it adds.
+  dependency, a Measured section judging each hit of a changed rule or
+  lint, and approval for each exception it adds.
 
 A repository has two required checks: `ci`, for the code, and
 `standard / pr-checks`, for the pull request. `standard.toml` at its root
@@ -123,14 +124,14 @@ rule: any change to `standard.toml`, `clippy.toml`, `deny.toml`,
 `allow`ed. A change to `standard.toml` that only removes deviations, removes
 entries from their `paths` or `crates`, rewords a reason, or moves a
 `[pr-checks]` setting to its stricter side, such as turning
-`enforce-lint-exceptions` on, passes without approval; a change to
-`approvers`, `issue-prefix` or `frozen-files` never does. It passes once
-one of the `approvers` in `[pr-checks]` adds the `approved-exception`
-label, which stands until a file the check flags, or one whose exceptions
-the pull request changes, changes again: a push that changes only other
-files keeps it, and one that changes `budget.toml` or a file holding an
-approved `#[expect]` needs it added again, a rebase onto a `main` that
-changed one of them included.
+`enforce-lint-exceptions` on or adding `measured-paths`, passes without
+approval; a change to `approvers`, `issue-prefix` or `frozen-files` never
+does. It passes once one of the `approvers` in `[pr-checks]` adds the
+`approved-exception` label, which stands until a file the check flags, or
+one whose exceptions the pull request changes, changes again: a push that
+changes only other files keeps it, and one that changes `budget.toml` or a
+file holding an approved `#[expect]` needs it added again, a rebase onto a
+`main` that changed one of them included.
 
 **Add the `approved-exception` label only with the user's permission**, and
 never ask another agent to. You act with the owner's GitHub token, so the
@@ -163,7 +164,11 @@ Dylint lint when it needs types, a PR check, the `cleanup` skill.
    request that made it, so the check is proven to fail on that mistake.
 4. Run `just readme`, which writes the rule's text into the crate's README.
 5. In the pull request, say what each repository must change when it moves
-   to the new version.
+   to the new version, and, under `## Measured`, list every hit the change
+   adds or removes on each repository that uses the standard, judged
+   `true positive` or `false positive: <what the pull request does about
+   it>`, or write `No hits`. The `measured` check fails a change to a rule or lint
+   without it.
 
 A new Dylint lint ships at `Allow` for one release, report-only, and the
 next release raises it to `Warn`. A change that makes a lint flag code it

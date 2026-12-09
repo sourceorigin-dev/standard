@@ -71,13 +71,16 @@ change a test just to make it pass.
   `main`.
 - Open each PR as a **draft** with `file-pr`, titled
   `refactor(<scope>): <what got simpler>` (or `refactor: …` without a
-  scope). Its description fills every heading of the repository's
-  `.github/pull_request_template.md`, which the `pr-body` check requires,
-  and puts these under them:
+  scope). Its description fills the headings of the repository's
+  `.github/pull_request_template.md`, which the `pr-body` check reads, and
+  puts these under them:
   - under `## What and why`: `Part of <n>`, what was hard to read and how
     you fixed it, and files edited outside your area, and why
   - under `## Testing`: what you compared to prove the rest unchanged, and
     every test you merged or removed
+  - under `## Measured`, for a change to a file of `measured-paths` in
+    `[pr-checks]`, such as a rule's or a lint's source: `No hits`, as a
+    refactor changes none
   - under any other heading, such as a checklist: its refactor item
     ticked, or, where it has none, each item answered for a refactor, such
     as "no behaviour changes, so no surface or doc changes"

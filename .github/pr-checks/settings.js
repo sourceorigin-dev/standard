@@ -20,6 +20,7 @@ class Settings {
   static ORDER = {
     same: (was, now) => JSON.stringify(was) === JSON.stringify(now),
     fewer: (was, now) => now.every((item) => was.includes(item)),
+    more: (was, now) => was.every((item) => now.includes(item)),
     on: (was, now) => now || !was,
   };
 
@@ -40,6 +41,7 @@ class Settings {
     approvers: { read: 'strings', default: [], stricter: Settings.ORDER.same },
     'enforce-lint-exceptions': { read: 'boolean', default: true, stricter: Settings.ORDER.on },
     'frozen-files': { read: 'globs', default: [], stricter: Settings.ORDER.same },
+    'measured-paths': { read: 'globs', default: [], stricter: Settings.ORDER.more },
   };
 
   /** Reads `text`, a standard.toml or `null` for none; `known` are the
@@ -87,8 +89,9 @@ class Settings {
   }
 
   /** Whether `next`, these settings after a change, keeps or tightens each
-   * key, defaults counting: fewer `scopes`, `enforce-lint-exceptions`
-   * turned on; `approvers`, `issue-prefix` and `frozen-files` unchanged.
+   * key, defaults counting: fewer `scopes`, more `measured-paths`,
+   * `enforce-lint-exceptions` turned on; `approvers`, `issue-prefix` and
+   * `frozen-files` unchanged.
    * Deviations don't count. */
   tightenedBy(next) {
     return Object.entries(Settings.KEYS).every(([key, { stricter }]) => {
