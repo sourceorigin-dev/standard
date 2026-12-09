@@ -31,9 +31,10 @@ pub(crate) struct Word<'a> {
 }
 
 /// A shell command's words, from the start of a line or the `;`, `|` or
-/// `&` before it, to the next, or to the end of a line that doesn't continue
-/// it. A `$(…)`, backticks or a subshell's `( … )` holds commands of its own,
-/// and the command around it goes on after it.
+/// `&` (not a redirect's `&`) before it, to the next, or to the end of a
+/// line that doesn't continue it. A `$(…)`, backticks or a subshell's
+/// `( … )` holds commands of its own, and the command around it goes on
+/// after it.
 pub(crate) struct Command<'a>(Vec<Word<'a>>);
 
 /// A line of a script, as the reader reads it.
@@ -65,7 +66,7 @@ struct Reader<'a> {
 }
 
 /// A line's code: its text before any comment, and the byte of each `<<`
-/// in it outside quotes.
+/// in it outside quotes, or in a double quote after a `$(` opened in it.
 struct Code<'a> {
     text: &'a str,
     shifts: Vec<usize>,
@@ -323,19 +324,31 @@ impl<'a> Reader<'a> {
     /// but not the `&` of a redirect such as `2>&1` or `&>`. A `$(`, a
     /// backtick or a `(` that starts a word opens a nested one, and the `)`
     /// or backtick that matches it closes it. Any other `)` ends a command
-    /// too. Every word ends with the line.
+    /// too. Outside single quotes, a `\` escapes the character after it.
+    /// Every word ends with the line.
     fn line(&mut self, line: &Line<'a>) -> Code<'a> {
         let mut code = line.text;
         let mut shifts = Vec::new();
         let mut quote: Option<char> = None;
+        let mut substituted = false;
+        let mut escaping = false;
         let mut previous = None;
         for (at, c) in line.text.char_indices() {
+            if std::mem::take(&mut escaping) {
+                continue;
+            }
             let open = self.innermost();
             let rest = &line.text[at + c.len_utf8()..];
             let redirect = matches!(previous, Some('>' | '<')) || rest.starts_with('>');
+            if c == '<' && rest.starts_with('<') && (quote.is_none() || substituted) {
+                shifts.push(at);
+            }
             if let Some(closing) = quote {
                 if c == closing {
                     quote = None;
+                    substituted = false;
+                } else if closing == '"' && c == '(' && previous == Some('$') {
+                    substituted = true;
                 }
             } else if c == '#' && open.start.is_none() {
                 code = &line.text[..at];
@@ -362,10 +375,8 @@ impl<'a> Reader<'a> {
                 if matches!(c, '"' | '\'') {
                     quote = Some(c);
                 }
-                if c == '<' && rest.starts_with('<') {
-                    shifts.push(at);
-                }
             }
+            escaping = c == '\\' && quote != Some('\'');
             previous = Some(c);
         }
         let end = code.len();
@@ -403,8 +414,9 @@ impl<'a> Code<'a> {
     /// The delimiter of the heredoc the code opens, such as `EOF` for
     /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
     /// starts with a letter, `_` or a quote, and its `<<` sits outside
-    /// quotes and an open `$((`, unlike the shifts in `$((1 << 2))` and
-    /// `$((1 << n))` and the text of `echo "a <<EOF"`.
+    /// quotes, or in a `$(` in double quotes, and outside an open `$((`,
+    /// unlike the shifts in `$((1 << 2))` and `$((1 << n))` and the text of
+    /// `echo "a <<EOF"`.
     fn heredoc(&self) -> Option<&'a str> {
         let line = self.text;
         let at = self.shifts.iter().copied().find(|&at| {

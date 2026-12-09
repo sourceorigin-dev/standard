@@ -223,6 +223,17 @@ fn a_redirect_ends_no_command_and_a_quoted_heredoc_opens_none() {
 }
 
 #[test]
+fn a_heredoc_in_a_quoted_substitution_opens() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        ".github/workflows/ci.yml",
+        "jobs:\n  rust:\n    steps:\n      - run: |\n          x=\"$(cat <<EOF\n          cargo build\n          \
+         EOF\n          )\"\n",
+    );
+    assert_eq!(fixture.violations(Rule::CargoLocked), Vec::<String>::new());
+}
+
+#[test]
 fn a_shift_opens_no_heredoc() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
