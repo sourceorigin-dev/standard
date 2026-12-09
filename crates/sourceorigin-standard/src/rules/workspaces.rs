@@ -31,9 +31,9 @@ pub(super) struct CargoWorkspace {
     pub(super) manifests: Vec<TomlFile<Manifest>>,
     /// The lints its `[workspace.lints]` sets.
     pub(super) lint_levels: Vec<LintLevel>,
-    /// Its `deny.toml`.
+    /// Its cargo-deny configuration, such as `deny.toml`.
     pub(super) deny: Option<TomlFile<DenyConfig>>,
-    /// Its `rust-toolchain.toml`.
+    /// Its toolchain file, such as `rust-toolchain.toml`.
     pub(super) toolchain: Option<TomlFile<ToolchainFile>>,
 }
 
@@ -53,8 +53,8 @@ impl CargoWorkspace {
             manifests: TomlFile::load_all(&metadata, unreadable)?,
             lint_levels: root_manifest.as_ref().map_or_else(Vec::new, LintLevel::all),
             modules: Modules::of(&metadata, sources),
-            deny: TomlFile::load(root, dir.join(deny_config::PATH), unreadable)?,
-            toolchain: TomlFile::load(root, dir.join(toolchain::PATH), unreadable)?,
+            deny: TomlFile::load_first(root, &dir, &deny_config::PATHS, unreadable)?,
+            toolchain: TomlFile::load_first(root, &dir, &toolchain::PATHS, unreadable)?,
             root_manifest,
             metadata,
             dir,
@@ -71,10 +71,10 @@ impl CargoWorkspace {
         Self::load(root, PathBuf::new(), metadata, sources, unreadable)
     }
 
-    /// Every other workspace under `root`: each manifest git tracks,
-    /// outside the crates of the root's `metadata`, with a `[workspace]`
-    /// table. One `cargo metadata` can't read is a violation of
-    /// `config-syntax`.
+    /// Every other workspace under `root`: each manifest git tracks or
+    /// would track, outside the crates of the root's `metadata` and of each
+    /// other workspace, with a `[workspace]` table. One `cargo metadata`
+    /// can't read is a violation of `config-syntax`.
     pub(super) fn others(
         root: &Path,
         metadata: &Metadata,
@@ -82,9 +82,17 @@ impl CargoWorkspace {
         unreadable: &mut Unreadable,
     ) -> Result<Vec<Self>, Error> {
         let workspace = Workspace::new(root);
-        let mut others = Vec::new();
-        for path in workspace.files(&[":(glob)**/Cargo.toml"])? {
-            if path == manifest::ROOT || metadata.package_of(&path).is_some() {
+        let mut paths: Vec<String> = workspace
+            .files(&[":(glob)**/Cargo.toml"])?
+            .into_iter()
+            .collect();
+        paths.sort_by_key(|path| Path::new(path).components().count());
+        let mut others: Vec<Self> = Vec::new();
+        for path in paths {
+            let in_crate = std::iter::once(metadata)
+                .chain(others.iter().map(|other| &other.metadata))
+                .any(|metadata| metadata.package_of(&path).is_some());
+            if path == manifest::ROOT || in_crate {
                 continue;
             }
             let Some(manifest) = TomlFile::<toml::Table>::load(root, &path, unreadable)? else {
@@ -119,6 +127,13 @@ impl CargoWorkspace {
     /// Its file `name`, such as `deny.toml`, from the repository's root.
     pub(super) fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
+    }
+
+    /// Whether any of its files `names` doesn't parse.
+    pub(super) fn unreadable(&self, names: &[&str], unreadable: &Unreadable) -> bool {
+        names
+            .iter()
+            .any(|name| unreadable.contains(self.path(name)))
     }
 }
 

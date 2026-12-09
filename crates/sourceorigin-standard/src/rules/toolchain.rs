@@ -9,8 +9,12 @@ use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::workspaces::CargoWorkspace;
 
-/// The toolchain file, from a workspace's root.
-pub(super) const PATH: &str = "rust-toolchain.toml";
+/// The toolchain files, from a workspace's root, in the order rustup looks
+/// for them: the legacy name first.
+pub(super) const PATHS: [&str; 2] = ["rust-toolchain", "rust-toolchain.toml"];
+
+/// The one the standard names, which the fix writes.
+const PATH: &str = PATHS[1];
 
 /// The channel it pins.
 const CHANNEL: &str = "stable";
@@ -37,14 +41,14 @@ impl CargoWorkspace {
     /// and each required component it doesn't install. Without a toolchain
     /// file of its own, another workspace builds with the root's.
     pub(super) fn toolchain(&self, unreadable: &Unreadable) -> Checked {
-        let path = self.path(PATH);
-        if unreadable.contains(&path) {
+        if self.unreadable(&PATHS, unreadable) {
             return Checked::default();
         }
         let Some(file) = &self.toolchain else {
             if !self.is_root() {
                 return Checked::default();
             }
+            let path = self.path(PATH);
             return Checked {
                 findings: vec![Finding {
                     path: path.clone(),
@@ -62,7 +66,7 @@ impl CargoWorkspace {
             };
         };
         let finding = |line, message| Finding {
-            path: path.clone(),
+            path: file.path.clone(),
             line,
             message,
         };

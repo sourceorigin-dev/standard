@@ -6,4 +6,4 @@ approvers = ["PiquelChips"]
 
 [deviations]
 unsafe-modules = { reason = "Dylint loads register_lints by its unmangled name", paths = ["lints/src/lib.rs"] }
-toolchain = { reason = "Dylint builds the lints against the nightly clippy_utils pins", paths = ["lints/rust-toolchain.toml"] }
+toolchain = { reason = "a Dylint library links rustc's private crates, so it builds on the exact nightly clippy_utils pins", paths = ["lints/rust-toolchain.toml"] }

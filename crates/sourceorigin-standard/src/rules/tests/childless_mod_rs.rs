@@ -162,18 +162,13 @@ fn a_mod_rs_another_workspaces_path_names_is_moved_by_hand() {
     let fixture = Fixture::new();
     fixture
         .add_crate("core", INHERITS)
-        .write(
-            "lints/Cargo.toml",
-            "[package]\nname = \"lints\"\nedition = \"2024\"\n\n[workspace]\n",
-        )
+        .add_workspace("lints", "lints")
         .write("lints/src/lib.rs", "#[path = \"imp/mod.rs\"]\nmod sys;\n")
-        .write("lints/src/imp/mod.rs", "pub fn f() {}\n")
-        .lock("lints/Cargo.toml");
+        .write("lints/src/imp/mod.rs", "pub fn f() {}\n");
     assert!(
         fix(fixture.0.root())
             .expect("the fixes are made")
-            .iter()
-            .all(|fix| !fix.path.starts_with("lints/src"))
+            .is_empty()
     );
     assert!(fixture.0.root().join("lints/src/imp/mod.rs").exists());
 }

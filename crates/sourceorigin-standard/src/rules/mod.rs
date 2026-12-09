@@ -143,13 +143,13 @@ macro_rules! rules {
 }
 
 rules! {
-    /// In every Cargo workspace whose root manifest git tracks, each crate's
-    /// manifest has `[lints] workspace = true`, and `[workspace.lints]` sets
-    /// each lint the standard requires (the `rust` and `clippy` lints of its
-    /// lint block) to `warn`, Clippy's `all` and `pedantic` groups at a
-    /// negative priority, such as `priority = -1`, so a single lint can
-    /// override them, each Clippy lint it turns off to `allow`, and every other
-    /// lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no
+    /// In every Cargo workspace whose root manifest git tracks or would track,
+    /// each crate's manifest has `[lints] workspace = true`, and
+    /// `[workspace.lints]` sets each lint the standard requires (the `rust` and
+    /// `clippy` lints of its lint block) to `warn`, Clippy's `all` and
+    /// `pedantic` groups at a negative priority, so a single lint can override
+    /// them, each Clippy lint it turns off to `allow`, and every other lint to
+    /// `warn` or `allow`. It turns off `too_many_lines`, as it caps no
     /// function's length, `self_named_module_files`, which `parent-mod-rs`
     /// replaces, and, where `[workspace.metadata.dylint]` loads the Dylint
     /// lints, `map_err_ignore`, which the Dylint lint of that name replaces.
@@ -157,8 +157,8 @@ rules! {
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.
     RustSyntax = "rust-syntax" => rust_syntax,
-    /// The crates' manifests, `budget.toml`, each workspace's `deny.toml` and
-    /// `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`,
+    /// The crates' manifests, `budget.toml`, each workspace's cargo-deny
+    /// configuration and toolchain file, `rustfmt.toml`, `clippy.toml`,
     /// `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file
     /// and `t3.json` parse, and `just --dump` reads the justfile. Each file a
     /// rule reads is UTF-8 text; one that isn't is one violation, and the rules
@@ -229,9 +229,10 @@ rules! {
     /// AGENTS.md names every workspace crate, by its name in backticks or
     /// its directory, and holds at most 150 lines.
     AgentsMd = "agents-md" => agents_md,
-    /// `rust-toolchain.toml`, and each other workspace's own, if it has one
-    /// rather than the root's, pins `channel = "stable"` and installs at
-    /// least the `rustfmt` and `clippy` components.
+    /// `rust-toolchain.toml` (or the legacy `rust-toolchain`, which rustup
+    /// reads first), and each other workspace's own, if it has one rather
+    /// than the root's, pins `channel = "stable"` and installs at least the
+    /// `rustfmt` and `clippy` components.
     Toolchain = "toolchain" => toolchain,
     /// `rustfmt.toml` sets `edition = "2024"`, `newline_style = "Unix"` and
     /// `use_field_init_shorthand = true`.
@@ -252,8 +253,9 @@ rules! {
     /// dependency on itself, as its tests take to turn on a feature, stays
     /// in its own manifest.
     WorkspaceDependencies = "workspace-dependencies" => workspace_dependencies,
-    /// `deny.toml`, and each other workspace's own, if it has one rather
-    /// than the root's, sets `unknown-registry` and `unknown-git` under
+    /// `deny.toml` (or the first of `.deny.toml`, `.cargo/deny.toml` and
+    /// `.config/deny.toml` cargo-deny finds), and each other workspace's
+    /// own, if it has one rather than the root's, sets `unknown-registry` and `unknown-git` under
     /// `[sources]`, and `wildcards` under `[bans]`, to `"deny"`, allows at
     /// least one license, and gives every ignored advisory a `reason`:
     /// `{ id = "…", reason = "…" }`.
