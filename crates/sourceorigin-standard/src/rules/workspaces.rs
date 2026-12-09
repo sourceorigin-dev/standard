@@ -33,8 +33,10 @@ pub(super) struct CargoWorkspace {
     pub(super) lint_levels: Vec<LintLevel>,
     /// Its cargo-deny configuration, such as `deny.toml`.
     pub(super) deny: Option<TomlFile<DenyConfig>>,
-    /// Its toolchain file, such as `rust-toolchain.toml`.
+    /// Its `rust-toolchain.toml`.
     pub(super) toolchain: Option<TomlFile<ToolchainFile>>,
+    /// Whether it has a toolchain file under the legacy name.
+    pub(super) legacy_toolchain: bool,
 }
 
 impl CargoWorkspace {
@@ -54,7 +56,8 @@ impl CargoWorkspace {
             lint_levels: root_manifest.as_ref().map_or_else(Vec::new, LintLevel::all),
             modules: Modules::of(&metadata, sources),
             deny: TomlFile::load_first(root, &dir, &deny_config::PATHS, unreadable)?,
-            toolchain: TomlFile::load_first(root, &dir, &toolchain::PATHS, unreadable)?,
+            toolchain: TomlFile::load(root, dir.join(toolchain::PATH), unreadable)?,
+            legacy_toolchain: root.join(&dir).join(toolchain::LEGACY).exists(),
             root_manifest,
             metadata,
             dir,

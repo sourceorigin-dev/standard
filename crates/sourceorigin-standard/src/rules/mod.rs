@@ -229,10 +229,10 @@ rules! {
     /// AGENTS.md names every workspace crate, by its name in backticks or
     /// its directory, and holds at most 150 lines.
     AgentsMd = "agents-md" => agents_md,
-    /// `rust-toolchain.toml` (or the legacy `rust-toolchain`, which rustup
-    /// reads first), and each other workspace's own, if it has one rather
-    /// than the root's, pins `channel = "stable"` and installs at least the
-    /// `rustfmt` and `clippy` components.
+    /// `rust-toolchain.toml`, and each other workspace's own, if it has one
+    /// rather than the root's, pins `channel = "stable"` and installs at
+    /// least the `rustfmt` and `clippy` components. No workspace has a
+    /// toolchain file under the legacy name `rust-toolchain`.
     Toolchain = "toolchain" => toolchain,
     /// `rustfmt.toml` sets `edition = "2024"`, `newline_style = "Unix"` and
     /// `use_field_init_shorthand = true`.

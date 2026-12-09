@@ -35,4 +35,12 @@ fn fix_writes_a_missing_toolchain_file() {
     );
     fixture.fix_rule(Rule::Toolchain);
     assert_eq!(fixture.violations(Rule::Toolchain), Vec::<String>::new());
+    fixture.write("rust-toolchain", "stable\n");
+    assert_eq!(
+        fixture.violations(Rule::Toolchain),
+        [
+            "rust-toolchain:1: `rust-toolchain` is the toolchain file's legacy name, which rustup \
+             reads before `rust-toolchain.toml`: move its pin to `rust-toolchain.toml` (toolchain)"
+        ]
+    );
 }

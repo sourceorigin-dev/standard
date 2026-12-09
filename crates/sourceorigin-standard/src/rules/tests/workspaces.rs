@@ -19,7 +19,7 @@ fn another_workspace_answers_for_its_own_deny_and_toolchain_files() {
              unknown-git = \"deny\"\n",
         )
         .write(
-            "lints/rust-toolchain",
+            "lints/rust-toolchain.toml",
             "[toolchain]\nchannel = \"nightly-2026-08-20\"\ncomponents = [\"rustfmt\", \"clippy\"]\n",
         )
         .add_workspace("tools/own", "own");
@@ -32,7 +32,7 @@ fn another_workspace_answers_for_its_own_deny_and_toolchain_files() {
             "lints/.config/deny.toml:2: the ignored advisory `RUSTSEC-2024-0436` gives no reason: \
              write it as `{ id = \"RUSTSEC-2024-0436\", reason = \"<why it doesn't apply, and what \
              ends the ignore>\" }` (deny-config)",
-            "lints/rust-toolchain:2: the toolchain isn't the `stable` channel: set `channel = \
+            "lints/rust-toolchain.toml:2: the toolchain isn't the `stable` channel: set `channel = \
              \"stable\"`, which rustup keeps current (toolchain)",
         ]
     );

@@ -9,12 +9,12 @@ use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::workspaces::CargoWorkspace;
 
-/// The toolchain files, from a workspace's root, in the order rustup looks
-/// for them: the legacy name first.
-pub(super) const PATHS: [&str; 2] = ["rust-toolchain", "rust-toolchain.toml"];
+/// The toolchain file, from a workspace's root, which the fix writes.
+pub(super) const PATH: &str = "rust-toolchain.toml";
 
-/// The one the standard names, which the fix writes.
-const PATH: &str = PATHS[1];
+/// The legacy name of the toolchain file, which rustup reads before
+/// [`PATH`], in TOML or as a bare channel name.
+pub(super) const LEGACY: &str = "rust-toolchain";
 
 /// The channel it pins.
 const CHANNEL: &str = "stable";
@@ -36,12 +36,24 @@ struct Toolchain {
 }
 
 impl CargoWorkspace {
-    /// The root's missing toolchain file, which the fix writes (an
-    /// unparsable one is `config-syntax`'s), a channel other than stable,
-    /// and each required component it doesn't install. Without a toolchain
-    /// file of its own, another workspace builds with the root's.
+    /// A toolchain file under the legacy name, alone; else the root's
+    /// missing toolchain file, which the fix writes (an unparsable one is
+    /// `config-syntax`'s), a channel other than stable, and each required
+    /// component it doesn't install. Without a toolchain file of its own,
+    /// another workspace builds with the root's.
     pub(super) fn toolchain(&self, unreadable: &Unreadable) -> Checked {
-        if self.unreadable(&PATHS, unreadable) {
+        if self.legacy_toolchain {
+            return vec![Finding {
+                path: self.path(LEGACY),
+                line: 1,
+                message: format!(
+                    "`{LEGACY}` is the toolchain file's legacy name, which rustup reads before \
+                     `{PATH}`: move its pin to `{PATH}`"
+                ),
+            }]
+            .into();
+        }
+        if self.unreadable(&[PATH], unreadable) {
             return Checked::default();
         }
         let Some(file) = &self.toolchain else {
