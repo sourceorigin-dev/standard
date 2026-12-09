@@ -3,7 +3,7 @@
 //! [`check`] runs every [`Rule`] and returns its [`Violation`]s, skipping the
 //! rules `standard.toml` deviates from. [`describe`] lists the rules with
 //! their docs, and [`sync_skills`] writes the crate's agent skills into a
-//! repository.
+//! repository. [`run`] is `cargo xtask standard`'s whole command line.
 
 mod actions_pinned;
 mod agent_files;
@@ -15,6 +15,7 @@ mod cargo_locked;
 mod childless_mod_rs;
 mod ci_shape;
 mod clippy_config;
+mod command;
 mod comments;
 mod config_comments;
 mod config_syntax;
@@ -77,6 +78,7 @@ use crate::metadata::{Metadata, MetadataError};
 use crate::workspace::{CommandError, Workspace};
 use agent_files::AgentFiles;
 use budget::{Budget, OtherWorkspace};
+pub use command::{RunError, run};
 use config_comments::Commented;
 use config_syntax::Unreadable;
 use deny_config::DenyConfig;
