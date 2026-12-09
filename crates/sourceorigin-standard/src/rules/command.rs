@@ -14,7 +14,7 @@ pub enum RunError {
     /// The arguments aren't one of the forms [`run`] takes.
     #[error("unexpected argument `{0}`; {USAGE}")]
     Usage(String),
-    /// A rule couldn't check, fix or report on the repository.
+    /// Checking, fixing, reporting or syncing the skills failed.
     #[error("{task}")]
     Rules {
         /// What it was doing, such as "check the repository".
@@ -108,8 +108,9 @@ impl Command {
 /// arguments after `standard`: none checks the rules and prints each
 /// violation, `--fix` first makes their mechanical fixes, `report` prints
 /// the report as JSON, `rules` lists the rules, `skills` syncs the skills,
-/// and `--help` prints the usage. Returns [`ExitCode::FAILURE`] when a rule
-/// is violated. An xtask passes it its arguments as they come.
+/// and `--help`, `-h` or `help` prints the usage. Returns
+/// [`ExitCode::FAILURE`] when a rule is violated. An xtask passes it its
+/// arguments as they come.
 ///
 /// # Errors
 ///
@@ -126,10 +127,18 @@ mod tests {
     #[test]
     fn parses_each_form_and_rejects_the_rest() {
         let parse = |args: &[&str]| Command::parse(args);
-        assert_eq!(parse(&[]).ok(), Some(Command::Check { fix: false }));
-        assert_eq!(parse(&["--fix"]).ok(), Some(Command::Check { fix: true }));
-        assert_eq!(parse(&["report"]).ok(), Some(Command::Report));
-        assert_eq!(parse(&["--help"]).ok(), Some(Command::Help));
+        for (args, command) in [
+            (&[][..], Command::Check { fix: false }),
+            (&["--fix"], Command::Check { fix: true }),
+            (&["report"], Command::Report),
+            (&["rules"], Command::Rules),
+            (&["skills"], Command::Skills),
+            (&["--help"], Command::Help),
+            (&["-h"], Command::Help),
+            (&["help"], Command::Help),
+        ] {
+            assert_eq!(parse(args).ok(), Some(command), "{args:?}");
+        }
         for args in [&["--fixx"][..], &["rules", "--fix"], &["skills", "extra"]] {
             assert!(
                 matches!(parse(args), Err(RunError::Usage(_))),
