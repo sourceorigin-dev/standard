@@ -173,8 +173,10 @@ impl Workflow {
     /// Adds the `just` recipes the `run:` scripts anywhere in `node` call,
     /// through `modules`, such as `lint` in `just lint`, `docs` in
     /// `nix develop --command just docs` or `web test` in `just web test`,
-    /// each with the `changes` outputs the `if:` beside its `run:` reads. A
-    /// `just` in quotes, a comment or a heredoc's body calls nothing.
+    /// each with the `changes` outputs the `if:` beside its `run:` reads. Only
+    /// a `just` that is a command word, as [`Command::runs`] finds it, calls
+    /// a recipe: one in quotes, a comment, a heredoc's body or another
+    /// command's arguments calls nothing.
     fn recipes(node: &Yaml, modules: &Modules, recipes: &mut BTreeMap<String, BTreeSet<String>>) {
         match node {
             Yaml::Hash(entries) => {
@@ -183,12 +185,13 @@ impl Workflow {
                     match (key.as_str(), value.as_str()) {
                         (Some("run"), Some(script)) => {
                             for command in Command::script(script) {
-                                for after in command.after("just") {
-                                    let words: Vec<&str> =
-                                        after.iter().map(|word| word.text).collect();
-                                    if let Some(recipe) = modules.path(&words) {
-                                        Self::add(recipes, recipe, &condition);
-                                    }
+                                let Some(just) = command.runs("just") else {
+                                    continue;
+                                };
+                                let words: Vec<&str> =
+                                    just[1..].iter().map(|word| word.text).collect();
+                                if let Some(recipe) = modules.path(&words) {
+                                    Self::add(recipes, recipe, &condition);
                                 }
                             }
                         }

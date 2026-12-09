@@ -39,12 +39,13 @@ impl Modules {
     /// module's default recipe: after a module comes the module or recipe it
     /// holds, and anything else is an argument. `web::test` is `web test`.
     /// A recipe named by an expression, `just ${{ … }}`, or in quotes isn't
-    /// one.
+    /// one, and an option or a redirect, as in `just --version` or
+    /// `just >log`, names none.
     pub(super) fn path(&self, words: &[&str]) -> Option<String> {
         let mut words = words.iter().flat_map(|word| word.split("::"));
         let first = words
             .next()
-            .filter(|word| !word.starts_with(['$', '"', '\'']))?;
+            .filter(|word| !word.starts_with(['$', '"', '\'', '-', '<', '>']))?;
         let mut path = vec![first];
         let mut module = self.modules.get(first);
         while let Some(current) = module {
