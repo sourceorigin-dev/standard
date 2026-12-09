@@ -48,9 +48,10 @@ mod workspace_lints;
 mod workspace_manifest;
 mod workspaces;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use super::Rule;
+use super::{Fix, Loaded, Rule};
 use crate::testing::Repository;
 
 /// A Cargo workspace whose members are `crates/*`, with the crate's skills
@@ -142,62 +143,63 @@ impl Fixture {
         self
     }
 
-    /// Makes the fixes of `rule`, or of every rule, and returns what each
-    /// changed. Panics unless the rules then have nothing more to fix, and
-    /// no rule reports a violation it didn't before in a file it fixed.
+    /// Makes the fixes of `rule`, or every fix through [`super::fix`], and
+    /// returns what each changed. Panics unless every file still parses, no
+    /// fix it made is left to make, and [`Reported::broken`] finds nothing.
+    /// A fix may reveal a violation in a file it didn't touch, or another
+    /// fix for a second pass, such as a deviation it leaves stale.
     fn fix_checked(&self, rule: Option<Rule>) -> Vec<String> {
-        let before = self.reported();
+        let root = self.0.root();
+        let before = super::Repository::load(root).expect("the repository loads");
         let rules = if rule.is_some() {
             rule.as_slice()
         } else {
             Rule::ALL
         };
-        let resolved: Vec<(Rule, PathBuf)> = self.loaded().map_or_else(Vec::new, |repository| {
-            rules
+        let fixes: Vec<(Rule, Fix)> = match &before {
+            Loaded::Repository(repository) => rules
                 .iter()
                 .flat_map(|&rule| {
-                    let fixes = rule.check(&repository).fixes;
-                    fixes.into_iter().map(move |fix| (rule, fix.resolves))
+                    repository
+                        .fixes_of(rule)
+                        .into_iter()
+                        .map(move |fix| (rule, fix))
                 })
-                .collect()
-        });
-        let mut fixes = self.pending(rule);
-        super::Fix::apply_all(self.0.root(), &mut fixes).expect("the fixes are made");
-        let made: Vec<String> = fixes.iter().map(ToString::to_string).collect();
-        let again: Vec<String> = self.pending(rule).iter().map(ToString::to_string).collect();
-        assert_eq!(again, Vec::<String>::new(), "fixes left after {made:?}");
-        let new: Vec<_> = self
-            .reported()
-            .into_iter()
-            .filter(|(rule, path, _)| resolved.contains(&(*rule, path.clone())))
-            .filter(|violation| !before.contains(violation))
+                .collect(),
+            Loaded::Unreadable(_) => {
+                assert_eq!(rule, None, "the repository loads");
+                Vec::new()
+            }
+        };
+        let resolved: BTreeSet<(Rule, PathBuf)> = fixes
+            .iter()
+            .flat_map(|(rule, fix)| fix.touched().map(|path| (*rule, path.to_owned())))
             .collect();
-        assert_eq!(new, Vec::new(), "violations left by {made:?}");
+        let made = if rule.is_some() {
+            let mut fixes: Vec<Fix> = fixes.into_iter().map(|(_, fix)| fix).collect();
+            Fix::apply_all(root, &mut fixes).expect("the fixes are made");
+            fixes
+        } else {
+            super::fix(root).expect("the fixes are made")
+        };
+        let made: Vec<String> = made.iter().map(ToString::to_string).collect();
+        let after = super::Repository::load(root).expect("the repository loads");
+        let again: Vec<String> = match (&before, &after) {
+            (Loaded::Repository(_), Loaded::Unreadable(_)) => {
+                panic!("{made:?} broke a file: {:?}", after.violations())
+            }
+            (_, Loaded::Repository(repository)) => rules
+                .iter()
+                .flat_map(|&rule| repository.fixes_of(rule))
+                .map(|fix| fix.to_string())
+                .filter(|fix| made.contains(fix))
+                .collect(),
+            (Loaded::Unreadable(_), Loaded::Unreadable(_)) => Vec::new(),
+        };
+        assert_eq!(again, Vec::<String>::new(), "fixes left after {made:?}");
+        let broken = Reported::of(&before).broken(&Reported::of(&after), &resolved);
+        assert_eq!(broken, Vec::<String>::new(), "violations left by {made:?}");
         made
-    }
-
-    /// The fixes `--fix` would make, or those of `rule` alone when given.
-    fn pending(&self, rule: Option<Rule>) -> Vec<super::Fix> {
-        self.loaded().map_or_else(Vec::new, |repository| {
-            rule.map_or_else(|| repository.fixes(), |rule| rule.check(&repository).fixes)
-        })
-    }
-
-    /// The repository the rules check, unless a file doesn't parse.
-    fn loaded(&self) -> Option<Box<super::Repository>> {
-        match super::Repository::load(self.0.root()).expect("the repository loads") {
-            super::Loaded::Repository(repository) => Some(repository),
-            super::Loaded::Unreadable(_) => None,
-        }
-    }
-
-    /// Every violation, as its rule, file and message, without its line.
-    fn reported(&self) -> Vec<(Rule, PathBuf, String)> {
-        super::check(self.0.root())
-            .expect("the rules run")
-            .into_iter()
-            .map(|violation| (violation.rule, violation.path, violation.message))
-            .collect()
     }
 
     /// The violations of `rule`, each as `path:line: message (rule)`.
@@ -216,6 +218,63 @@ impl Fixture {
                 )
             })
             .collect()
+    }
+}
+
+/// Each rule's violations in each file, as how often it reports each
+/// message there. Lines are left out, as a fix moves them.
+#[derive(Default)]
+struct Reported(BTreeMap<(Rule, PathBuf), BTreeMap<String, usize>>);
+
+impl Reported {
+    fn of(loaded: &Loaded) -> Self {
+        let mut reported = Self::default();
+        for violation in loaded.violations() {
+            *reported
+                .0
+                .entry((violation.rule, violation.path))
+                .or_default()
+                .entry(violation.message)
+                .or_default() += 1;
+        }
+        reported
+    }
+
+    /// What fixing `resolved`, each rule and a file one of its fixes
+    /// touched, broke, from these violations before to those `after`: a
+    /// message of such a rule in such a file, or of `config-syntax` or
+    /// `rust-syntax` anywhere, reported more often than before, and such a
+    /// rule and file whose violations didn't drop.
+    fn broken(&self, after: &Self, resolved: &BTreeSet<(Rule, PathBuf)>) -> Vec<String> {
+        let none = BTreeMap::new();
+        let syntax = after
+            .0
+            .keys()
+            .filter(|(rule, _)| matches!(rule, Rule::ConfigSyntax | Rule::RustSyntax));
+        let checked: BTreeSet<&(Rule, PathBuf)> = resolved.iter().chain(syntax).collect();
+        let mut broken = Vec::new();
+        for pair in checked {
+            let (rule, path) = pair;
+            let was = self.0.get(pair).unwrap_or(&none);
+            let now = after.0.get(pair).unwrap_or(&none);
+            broken.extend(
+                now.iter()
+                    .filter(|&(message, count)| count > was.get(message).unwrap_or(&0))
+                    .map(|(message, _)| {
+                        format!("{}: [{}] new: {message}", path.display(), rule.name())
+                    }),
+            );
+            let total = |messages: &BTreeMap<String, usize>| messages.values().sum::<usize>();
+            if resolved.contains(pair) && total(was) > 0 && total(now) >= total(was) {
+                broken.push(format!(
+                    "{}: [{}] not resolved: {:?}",
+                    path.display(),
+                    rule.name(),
+                    now.keys().collect::<Vec<_>>()
+                ));
+            }
+        }
+        broken
     }
 }
 

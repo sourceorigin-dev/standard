@@ -381,6 +381,19 @@ impl Fix {
     pub(super) fn resolving(self, resolves: PathBuf) -> Self {
         Self { resolves, ..self }
     }
+
+    /// The files it changes or resolves a violation in: its own, the one it
+    /// resolves, and the one it moves its file to.
+    #[cfg(test)]
+    pub(super) fn touched(&self) -> impl Iterator<Item = &Path> {
+        let to = match &self.edit {
+            Edit::Move(to) => Some(to.as_path()),
+            Edit::Toml(_) | Edit::Lines(..) | Edit::Write(_) | Edit::Delete => None,
+        };
+        [self.path.as_path(), self.resolves.as_path()]
+            .into_iter()
+            .chain(to)
+    }
 }
 
 impl fmt::Debug for Fix {
