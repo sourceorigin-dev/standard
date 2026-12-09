@@ -13,9 +13,9 @@ Keep the pull request to one change; stack dependent ones. -->
 ## Measured
 
 <!-- For a pull request that adds or changes a rule or lint: run it on each
-repository that uses the standard and list every hit, each judged as `true
-positive` or `false positive: <what this pull request does about it>`. Write
-"No hits" when it makes none.
+repository that uses the standard and list every hit the change adds or
+removes, each judged as `true positive` or `false positive: <what this
+pull request does about it>`. Write "No hits" when it makes none.
 
 | Repository | Hit (file:line) | Verdict |
 | --- | --- | --- |

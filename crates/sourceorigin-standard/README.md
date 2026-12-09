@@ -298,9 +298,8 @@ check: a deviation in `standard.toml`, or a change to the check here.
   deviations, removes entries from a deviation's `paths` or `crates`,
   rewords a reason, or moves a `[pr-checks]` setting to its stricter side
   (fewer `scopes`, more `measured-paths`, `enforce-lint-exceptions`
-  turned on), and changes
-  nothing else; a change to `approvers`, `issue-prefix` or `frozen-files`
-  always needs approval. As each budget equals its count, every new
+  turned on), and changes nothing else; a change to `approvers`,
+  `issue-prefix` or `frozen-files` always needs approval. As each budget equals its count, every new
   `#[expect]`, `// INVARIANT:`, `// wall-clock:`,
   `// EXTERNAL:` or lint a manifest sets to `allow` shows as one. Approval is the
   `approved-exception` label, added by one of the `approvers`. It stands
@@ -327,13 +326,14 @@ check: a deviation in `standard.toml`, or a change to the check here.
   pull request can check this: on `main` there is nothing to compare with.
 - `measured`: a pull request that changes a file matching a glob of
   `measured-paths`, such as a rule's or a lint's source, or renames one
-  from such a path, lists every hit the change makes on the repositories
-  it runs on under a `## Measured` heading of its description, so its
-  author sees each false positive before it ships. Each hit is a row of a
-  `| Repository | Hit (file:line) | Verdict |` table, whose verdict is
-  `true positive` or `false positive: <what this pull request does about
-  it>`; a change that makes none says `No hits`. With no `measured-paths`,
-  the default, it checks nothing.
+  from such a path, lists every hit the change adds or removes on the
+  repositories it runs on under a `## Measured` heading of its
+  description, so its author sees each false positive before it ships.
+  Each hit is a row of a `| Repository | Hit (file:line) | Verdict |`
+  table, whose verdict is `true positive` or `false positive: <what this
+  pull request does about it>`; a change that makes none says `No hits`.
+  Deleting such a file makes no hit, so needs neither. With no
+  `measured-paths`, the default, it checks nothing.
 
 A repository calls it from `.github/workflows/pr.yml`, pinned to a commit of
 this repository's `main`, with the crate's version in the comment. It runs
@@ -388,7 +388,8 @@ enforce-lint-exceptions = true
 # The files that never change once on the base branch.
 frozen-files = ["crates/*/migrations/*.sql"]
 # The files, such as a rule's or a lint's source, whose change lists and
-# judges each hit under `## Measured`.
+# judges each hit under `## Measured`: here, as an example, the standard's
+# own rule and lint sources.
 measured-paths = ["crates/sourceorigin-standard/src/rules/*.rs", "lints/src/*.rs"]
 
 # The checks the repository departs from, each with its reason: their
