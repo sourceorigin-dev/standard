@@ -458,7 +458,7 @@ pub enum Error {
         path: PathBuf,
         /// Where and why it doesn't parse.
         #[source]
-        source: toml_edit::TomlError,
+        source: Box<toml_edit::TomlError>,
     },
 }
 

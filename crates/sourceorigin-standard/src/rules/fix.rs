@@ -242,7 +242,7 @@ impl Fix {
         if !toml.is_empty() {
             let mut document: DocumentMut = text.parse().map_err(|source| Error::Toml {
                 path: path.to_owned(),
-                source,
+                source: Box::new(source),
             })?;
             for edit in toml {
                 edit(&mut document);
