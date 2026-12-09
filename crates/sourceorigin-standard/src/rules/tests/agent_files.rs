@@ -67,13 +67,15 @@ fn fix_moves_skills_into_agents_and_deletes_a_bare_import() {
 #[test]
 fn a_synced_claude_skill_that_isnt_utf8_is_reported_rather_than_taken_for_the_repositorys_own() {
     let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS);
-    std::fs::remove_file(fixture.0.root().join(".claude/skills")).ok();
-    let path = ".claude/skills/standard/SKILL.md";
-    fixture.write(path, "");
+    let skill = ".claude/skills/standard";
+    let path = format!("{skill}/SKILL.md");
+    fixture
+        .add_crate("core", INHERITS)
+        .write(&path, "")
+        .write(&format!("{skill}/references/rules.md"), "# Rules\n");
     let synced = format!("---\nname: standard\n---\n\n{MARKER}\n");
     std::fs::write(
-        fixture.0.root().join(path),
+        fixture.0.root().join(&path),
         [synced.as_bytes(), b"caf\xe9\n"].concat(),
     )
     .expect("the file is written");
@@ -81,7 +83,7 @@ fn a_synced_claude_skill_that_isnt_utf8_is_reported_rather_than_taken_for_the_re
         fixture
             .violations(rule)
             .into_iter()
-            .filter(|violation| violation.starts_with(path))
+            .filter(|violation| violation.starts_with(skill))
             .collect()
     };
     assert_eq!(
