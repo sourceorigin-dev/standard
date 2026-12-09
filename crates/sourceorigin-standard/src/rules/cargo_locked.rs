@@ -46,11 +46,11 @@ impl Unlocked<'_> {
                     .skip(1)
                     .skip_while(|word| word.text.starts_with('+'));
                 let subcommand = *rest.next()?;
-                if !SUBCOMMANDS.contains(&subcommand.text)
+                if !SUBCOMMANDS.iter().any(|name| subcommand.is(name))
                     || command
                         .words()
                         .iter()
-                        .any(|word| LOCKED.contains(&word.text))
+                        .any(|word| LOCKED.iter().any(|flag| word.is(flag)))
                 {
                     return None;
                 }

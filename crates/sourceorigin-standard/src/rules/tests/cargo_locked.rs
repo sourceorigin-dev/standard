@@ -161,19 +161,23 @@ fn unlocked_in_ci(line: usize, subcommand: &str) -> String {
 }
 
 #[test]
-fn a_command_after_a_shell_keyword_is_one() {
+fn a_command_after_a_shell_keyword_or_a_wrapper_is_one() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(
         ".github/workflows/ci.yml",
         "jobs:\n  rust:\n    steps:\n      - run: |\n          if cargo build; then\n            \
-         echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n",
+         echo built\n          fi\n          for x in 1; do cargo test; done\n          ! cargo check\n          \
+         env -C \"$DIR\" timeout --signal KILL 10m cargo doc\n          cargo clippy \\ # note\n          \
+         --locked\n",
     );
     assert_eq!(
         fixture.violations(Rule::CargoLocked),
         [
             unlocked_in_ci(5, "build"),
             unlocked_in_ci(8, "test"),
-            unlocked_in_ci(9, "check")
+            unlocked_in_ci(9, "check"),
+            unlocked_in_ci(10, "doc"),
+            unlocked_in_ci(11, "clippy")
         ]
     );
 }

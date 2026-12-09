@@ -9,13 +9,13 @@ fn t3(command: &str) -> String {
     )
 }
 
-/// A justfile whose `setup` builds through `just build`, `limited` and
+/// A justfile whose `setup` builds through `nix develop --command just build`, `limited` and
 /// `configured` at low priority on half the cores, the latter unless Cargo's
 /// `build.jobs` is set, `unhalved` on every core unless it is set, `unniced`
 /// at full priority, and `install` and `commented` don't build.
 const JUSTFILE: &str = "\
 setup:
-    just build
+    nix develop --command just build
 
 limited:
     #!/usr/bin/env bash
@@ -68,6 +68,7 @@ fn a_worktree_build_runs_at_low_priority_on_half_the_cores() {
     for (command, violations) in [
         ("just setup", unlimited("setup")),
         ("FOO=1 just setup", unlimited("setup")),
+        ("nice -n 10 just setup", unlimited("setup")),
         ("just unhalved", unlimited("unhalved")),
         ("just unniced", unlimited("unniced")),
         ("just limited", vec![]),

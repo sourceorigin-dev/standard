@@ -25,6 +25,9 @@ pub(super) struct Word<'a> {
     pub(super) line: usize,
     /// The byte of that line it ends at.
     pub(super) end: usize,
+    /// Whether it starts with a quote, so names no command, option or
+    /// recipe.
+    pub(super) quoted: bool,
 }
 
 /// A shell command's words, from the start of a line or the `;`, `|` or
@@ -103,7 +106,8 @@ impl<'a> Command<'a> {
             heredoc = code.heredoc();
             let commented = code.0.len() < read.len();
             continued = heredoc.is_none()
-                && (scan.folds && !commented || code.0.trim_end().ends_with('\\'));
+                && !commented
+                && (scan.folds || code.0.trim_end().ends_with('\\'));
             if !continued {
                 reader.end_command();
             }
@@ -123,29 +127,62 @@ impl<'a> Command<'a> {
     /// or a path ending in `/program`. The command word is the word after any
     /// `NAME=value` assignments, the keywords `if`, `then`, `elif`, `else`,
     /// `do`, `while`, `until`, `!` and `{`, and the commands that run the
-    /// command after them, with their options: `env`, `exec`, `time`,
-    /// `nice`, `sudo`, and `timeout` with its duration.
+    /// command after them, with their options and the values those take:
+    /// `env`, `exec`, `time`, `nice`, `sudo`, and `timeout` with its
+    /// duration.
     pub(super) fn runs(&self, program: &str) -> Option<&[Word<'a>]> {
-        let word = |at: usize| self.0.get(at).map(|word| word.text);
+        let word = |at: usize| {
+            self.0
+                .get(at)
+                .filter(|word| !word.quoted)
+                .map(|word| word.text)
+        };
         let mut at = 0;
         while let Some(current) = word(at) {
             let assignment = current.split_once('=').is_some_and(|(name, _)| {
                 name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
             });
-            let (valued, positional): (&[&str], usize) = match current {
-                _ if assignment => (&[], 0),
-                "if" | "then" | "elif" | "else" | "do" | "while" | "until" | "!" | "{" | "time" => {
-                    (&[], 0)
-                }
-                "env" => (&["-u", "-C", "-S"], 0),
-                "exec" => (&["-a"], 0),
-                "nice" => (&["-n"], 0),
-                "sudo" => (&["-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"], 0),
-                "timeout" => (&["-s", "-k"], 1),
+            let wrapper: Option<(&[&str], usize)> = match current {
+                _ if assignment => None,
+                "if" | "then" | "elif" | "else" | "do" | "while" | "until" | "!" | "{" => None,
+                "env" => Some((
+                    &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
+                    0,
+                )),
+                "exec" => Some((&["-a"], 0)),
+                "time" => Some((&["-f", "--format", "-o", "--output"], 0)),
+                "nice" => Some((&["-n", "--adjustment"], 0)),
+                "sudo" => Some((
+                    &[
+                        "-u",
+                        "--user",
+                        "-g",
+                        "--group",
+                        "-h",
+                        "--host",
+                        "-p",
+                        "--prompt",
+                        "-C",
+                        "--close-from",
+                        "-D",
+                        "--chdir",
+                        "-r",
+                        "--role",
+                        "-t",
+                        "--type",
+                        "-U",
+                        "--other-user",
+                    ],
+                    0,
+                )),
+                "timeout" => Some((&["-s", "--signal", "-k", "--kill-after"], 1)),
                 _ => break,
             };
             at += 1;
+            let Some((valued, positional)) = wrapper else {
+                continue;
+            };
             while let Some(option) = word(at).filter(|word| word.starts_with('-')) {
                 at += if valued.contains(&option) { 2 } else { 1 };
             }
@@ -156,9 +193,24 @@ impl<'a> Command<'a> {
             .is_some_and(|path| path.is_empty() || path.ends_with('/'))
             .then(|| &self.0[at..])
     }
+
+    /// Its words after each unquoted `program`, wherever it is in the
+    /// command, as in `nix develop --command just build`.
+    pub(super) fn after(&self, program: &str) -> impl Iterator<Item = &[Word<'a>]> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter(move |(_, word)| word.is(program))
+            .map(|(at, _)| &self.0[at + 1..])
+    }
 }
 
 impl Word<'_> {
+    /// Whether it is `text`, unquoted.
+    pub(super) fn is(&self, text: &str) -> bool {
+        !self.quoted && self.text == text
+    }
+
     /// The byte of its line it starts at.
     fn start(&self) -> usize {
         self.end - self.text.len()
@@ -167,14 +219,10 @@ impl Word<'_> {
 
 impl<'a> Line<'a> {
     /// The word of bytes `start..end` of its text: `None` for one that
-    /// starts with a quote, or holds nothing but `\`. It loses a trailing
-    /// `,`, and when it is the line's first and the line starts a command,
-    /// just's `@` or `-`.
+    /// holds nothing but `\`. It loses a trailing `,`, and when it is the
+    /// line's first and the line starts a command, just's `@` or `-`.
     fn word(&self, start: usize, end: usize) -> Option<Word<'a>> {
         let word = &self.text[start..end];
-        if word.starts_with(['"', '\'']) {
-            return None;
-        }
         let first = self.starts && self.text[..start].trim().is_empty();
         let (start, word) = match word.strip_prefix(['@', '-']) {
             Some(rest) if first && !rest.starts_with('-') => (start + 1, rest),
@@ -185,6 +233,7 @@ impl<'a> Line<'a> {
             text: trimmed,
             line: self.number,
             end: self.from + start + trimmed.len(),
+            quoted: trimmed.starts_with(['"', '\'']),
         })
     }
 }

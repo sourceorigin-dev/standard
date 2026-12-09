@@ -221,9 +221,9 @@ rules! {
     /// or a `t3.json` command passes `--locked` (or `--frozen`). Cargo runs
     /// only as a command word, after any `NAME=value`, a keyword such as
     /// `if`, `!` or `{`, and `env`, `exec`, `time`, `nice`, `sudo` or
-    /// `timeout`, including in a `$(…)`, backticks or a subshell; quoted
-    /// text, a comment and a heredoc's body are no command, and a folded
-    /// `run: >` block is one.
+    /// `timeout` with their options, including in a `$(…)`, backticks or a
+    /// subshell; quoted text, a comment and a heredoc's body are no command,
+    /// and a folded `run: >` block is one.
     CargoLocked = "cargo-locked" => cargo_locked,
     /// `AGENTS.md` sits at the root, and no `CLAUDE.md` exists. Each skill
     /// is `.agents/skills/<name>/SKILL.md`, its frontmatter's `name` is
@@ -287,7 +287,8 @@ rules! {
     /// Each listed line is one a `run:` holds.
     RecipesOnly = "recipes-only" => recipes_only,
     /// A recipe `t3.json` runs on worktree creation that runs Cargo, itself
-    /// or through the recipes it runs, sets `CARGO_BUILD_JOBS` to a
+    /// or through the recipes it runs (as in `just build` or `nix develop
+    /// --command just build`), sets `CARGO_BUILD_JOBS` to a
     /// default, half the cores, that a set one overrides (or exports it only
     /// when `cargo config get build.jobs` finds no setting), and runs the
     /// build with `nice -n 10`, both in its own body.

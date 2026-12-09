@@ -21,7 +21,8 @@ const HALF: &str = "/ 2";
 
 impl Justfile {
     /// Whether `recipe` runs Cargo, in its body, a dependency, or a recipe
-    /// its body runs with `just`.
+    /// its body runs with `just`, even behind another command, as in
+    /// `nix develop --command just build`.
     fn builds<'a>(&'a self, recipe: &'a str, seen: &mut BTreeSet<&'a str>) -> bool {
         if !seen.insert(recipe) {
             return false;
@@ -33,7 +34,8 @@ impl Justfile {
         let commands = Command::script(&body);
         let called: Vec<&'a str> = commands
             .iter()
-            .filter_map(|command| command.runs("just")?.get(1))
+            .flat_map(|command| command.after("just"))
+            .filter_map(|rest| rest.first().filter(|recipe| !recipe.quoted))
             .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
             .map(|(name, _)| name.as_str())
             .collect();
@@ -62,7 +64,8 @@ impl Repository {
                 let recipe = Command::script(&script.command)
                     .first()?
                     .runs("just")?
-                    .get(1)?
+                    .get(1)
+                    .filter(|recipe| !recipe.quoted)?
                     .text;
                 if !justfile.builds(recipe, &mut BTreeSet::new()) {
                     return None;
