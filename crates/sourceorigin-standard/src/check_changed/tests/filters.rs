@@ -1,11 +1,9 @@
-use std::collections::BTreeSet;
-
 use super::super::Error;
 use super::super::filters::{Filters, Quantifier};
-use super::{FILTERS, Filter, set};
+use super::{FILTERS, set};
 
 /// The filters with `docs` holding `patterns` instead.
-fn docs(patterns: &str, quantifier: Quantifier) -> Filters<Filter> {
+fn docs(patterns: &str, quantifier: Quantifier) -> Filters {
     let yaml = FILTERS.replace("[docs/**]", patterns);
     Filters::parse(&yaml, quantifier).expect("the filters parse")
 }
@@ -46,7 +44,7 @@ fn globs_match_as_picomatch_does() {
     for (pattern, path, matches) in cases {
         let filters = docs(&format!("['{pattern}']"), Quantifier::Some);
         assert_eq!(
-            filters.matches(Filter::Docs, path),
+            filters.matches("docs", path),
             matches,
             "{pattern} against {path}"
         );
@@ -121,9 +119,9 @@ fn quantifiers_combine_negated_patterns_as_paths_filter_does() {
         for &(path, by_some, by_every, by_some_with_excludes) in paths {
             assert_eq!(
                 [
-                    some.matches(Filter::Docs, path),
-                    every.matches(Filter::Docs, path),
-                    some_with_excludes.matches(Filter::Docs, path),
+                    some.matches("docs", path),
+                    every.matches("docs", path),
+                    some_with_excludes.matches("docs", path),
                 ],
                 [by_some, by_every, by_some_with_excludes],
                 "{patterns} against {path}"
@@ -137,22 +135,8 @@ fn aliases_include_the_filters_they_name() {
     let filters = Filters::parse(FILTERS, Quantifier::Some).expect("the filters parse");
     assert_eq!(
         filters.matching(&set(&["Cargo.lock"])),
-        BTreeSet::from([Filter::Workspace, Filter::Crates, Filter::Rust])
+        set(&["crates", "rust", "workspace"])
     );
-}
-
-#[test]
-fn filters_must_name_exactly_the_enum() {
-    let unknown = format!("{FILTERS}frontend: [web/**]\n");
-    assert!(matches!(
-        Filters::<Filter>::parse(&unknown, Quantifier::Some),
-        Err(Error::UnknownFilter { name }) if name == "frontend"
-    ));
-    let missing = FILTERS.replace("docs: [docs/**]\n", "");
-    assert!(matches!(
-        Filters::<Filter>::parse(&missing, Quantifier::Some),
-        Err(Error::MissingFilter { name: "docs" })
-    ));
 }
 
 #[test]
@@ -166,7 +150,7 @@ fn patterns_paths_filter_matches_otherwise_are_rejected() {
         let yaml = FILTERS.replace("[docs/**]", patterns);
         assert!(
             matches!(
-                Filters::<Filter>::parse(&yaml, Quantifier::Some),
+                Filters::parse(&yaml, Quantifier::Some),
                 Err(Error::Unsupported { filter, .. }) if filter == "docs"
             ),
             "{patterns}"

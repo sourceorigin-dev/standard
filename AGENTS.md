@@ -81,9 +81,10 @@ doc comment is the rule's text, and a method on its `Repository`; `just
 readme` then writes the rules into the crate's README, which is the written
 standard, and a test fails until it does.
 
-`tools/xtask/src/ci.rs` describes `.github/workflows/ci.yml` for
-`check-changed`: change the two together, as its `ci_matches_the_workflow`
-test fails until they agree.
+`check-changed` reads its jobs and recipes from `.github/workflows/ci.yml`;
+`tools/xtask/src/ci.rs` holds only the recipes that don't run on the whole
+workspace, and its `ci_matches_the_workflow` test fails while
+`check-changed` can't follow `ci.yml`.
 
 `just lints` checks `lints/` (formatting, Clippy, the UI tests and the
 audit), then runs the lints on this repository. It runs in CI only, and
