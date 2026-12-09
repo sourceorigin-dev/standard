@@ -44,11 +44,6 @@ class Toml {
     }
   }
 
-  /** The entries of `table`, such as `workspace.dependencies`. */
-  table(name) {
-    return this.entries.filter((entry) => entry.table === name);
-  }
-
   /** The value of a string as TOML 1.1 reads it, or `null` for any other
    * value and for a basic string with an escape TOML doesn't have. A
    * multi-line string drops the newline right after its opening quotes. */

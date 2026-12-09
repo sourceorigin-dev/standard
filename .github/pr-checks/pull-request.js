@@ -1,11 +1,13 @@
 'use strict';
 
+const { Toml } = require('./toml.js');
+
 /** The label that approves the exceptions a pull request makes. */
 const APPROVED = 'approved-exception';
 
 /**
  * The pull request a check runs on, read through the GitHub API rather than
- * a checkout. Tests build one from plain values with `new PullRequest(...)`.
+ * a checkout. Tests build one with `Fake.pr`.
  */
 class PullRequest {
   /** `pr` holds what `pulls.get` returns that the checks read. */
@@ -137,6 +139,11 @@ class PullRequest {
       if (error.status === 404) return null;
       throw error;
     }
+  }
+
+  /** The file at `path` in commit `sha`, read as TOML; none is empty. */
+  async tomlAt(sha, path) {
+    return new Toml((await this.fileAt(sha, path)) ?? '');
   }
 }
 
