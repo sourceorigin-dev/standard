@@ -451,7 +451,7 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A manifest isn't valid TOML.
+    /// A file `--fix` edits isn't valid TOML.
     #[error("parse {}", path.display())]
     Toml {
         /// The file, from the repository's root.
