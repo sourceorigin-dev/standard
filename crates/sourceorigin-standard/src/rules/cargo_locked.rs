@@ -43,6 +43,7 @@ impl Unlocked<'_> {
                 let mut rest = command
                     .runs("cargo")?
                     .iter()
+                    .skip(1)
                     .skip_while(|word| word.text.starts_with('+'));
                 let subcommand = *rest.next()?;
                 if !SUBCOMMANDS.contains(&subcommand.text)

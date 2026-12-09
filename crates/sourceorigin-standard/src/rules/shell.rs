@@ -27,17 +27,42 @@ pub(super) struct Word<'a> {
     pub(super) end: usize,
 }
 
-/// A shell command's words, from the start of a line or the `;`, `|`, `&`,
-/// `(`, `)` or `` ` `` before it, to the next, or to the end of a line that
-/// doesn't continue it.
+/// A shell command's words, from the start of a line or the `;`, `|` or
+/// `&` before it, to the next, or to the end of a line that doesn't continue
+/// it. A `$(…)`, backticks or a subshell's `( … )` holds commands of its own,
+/// and the command around it goes on after it.
 pub(super) struct Command<'a>(Vec<Word<'a>>);
 
-/// A line's code: its words, each with the byte it starts at, `None` for
-/// each separator between them, and its text before any comment.
-struct Code<'a> {
-    words: Vec<Option<(usize, &'a str)>>,
+/// A line of a script, as the reader reads it.
+struct Line<'a> {
+    /// Its number, from 1.
+    number: usize,
+    /// The byte of the script's line that `text` starts at.
+    from: usize,
     text: &'a str,
+    /// Whether it starts a command, rather than continuing one.
+    starts: bool,
 }
+
+/// A command being read: its words so far, the byte of the line its
+/// current word starts at, and the character that closes it, `None` for a
+/// command of the script itself.
+struct Open<'a> {
+    words: Vec<Word<'a>>,
+    start: Option<usize>,
+    closer: Option<char>,
+}
+
+/// A script's commands as its lines are read: the script's own, those
+/// nested in it, the innermost last, and those done.
+struct Reader<'a> {
+    script: Open<'a>,
+    nested: Vec<Open<'a>>,
+    done: Vec<Command<'a>>,
+}
+
+/// A line's code: its text before any comment.
+struct Code<'a>(&'a str);
 
 impl<'a> Command<'a> {
     /// The commands of `script`, each line read whole.
@@ -51,12 +76,12 @@ impl<'a> Command<'a> {
     /// or folds. From a `#` that starts a word, the line is a comment, and a
     /// heredoc's body, up to the line of its delimiter alone, is text.
     pub(super) fn read(script: &'a str, scanned: impl Fn(usize) -> Option<Scan>) -> Vec<Self> {
-        let mut words = Vec::new();
+        let mut reader = Reader::new();
         let mut heredoc: Option<&str> = None;
         let mut continued = false;
         for (index, text) in script.lines().enumerate() {
-            let line = index + 1;
-            let scan = scanned(line);
+            let number = index + 1;
+            let scan = scanned(number);
             let read = scan.and_then(|scan| text.get(scan.from..));
             if let Some(delimiter) = heredoc {
                 if read.is_some_and(|read| read.trim() == delimiter) {
@@ -65,31 +90,28 @@ impl<'a> Command<'a> {
                 continue;
             }
             let (Some(scan), Some(read)) = (scan, read) else {
-                words.push(None);
+                reader.close_all();
                 continued = false;
                 continue;
             };
-            let code = Code::read(read, !continued);
-            words.extend(code.words.iter().map(|word| {
-                word.map(|(start, text)| Word {
-                    text,
-                    line,
-                    end: scan.from + start + text.len(),
-                })
-            }));
+            let code = reader.line(&Line {
+                number,
+                from: scan.from,
+                text: read,
+                starts: !continued,
+            });
             heredoc = code.heredoc();
-            let commented = code.text.len() < read.len();
+            let commented = code.0.len() < read.len();
             continued = heredoc.is_none()
-                && (scan.folds && !commented || code.text.trim_end().ends_with('\\'));
+                && (scan.folds && !commented || code.0.trim_end().ends_with('\\'));
             if !continued {
-                words.push(None);
+                reader.end_command();
             }
         }
-        words
-            .split(Option::is_none)
-            .filter(|command| !command.is_empty())
-            .map(|command| Self(command.iter().flatten().copied().collect()))
-            .collect()
+        reader.close_all();
+        let mut commands = reader.done;
+        commands.sort_by_key(|command| command.0.first().map(|word| (word.line, word.start())));
+        commands
     }
 
     /// Its words, in order.
@@ -97,8 +119,8 @@ impl<'a> Command<'a> {
         &self.0
     }
 
-    /// The words after the command word, if it is `program` or a path
-    /// ending in `/program`. The command word is the word after any
+    /// Its words from the command word on, if the command word is `program`
+    /// or a path ending in `/program`. The command word is the word after any
     /// `NAME=value` assignments, the keywords `if`, `then`, `elif`, `else`,
     /// `do`, `while`, `until`, `!` and `{`, and the commands that run the
     /// command after them, with their options: `env`, `exec`, `time`,
@@ -132,70 +154,151 @@ impl<'a> Command<'a> {
         word(at)?
             .strip_suffix(program)
             .is_some_and(|path| path.is_empty() || path.ends_with('/'))
-            .then(|| &self.0[at + 1..])
+            .then(|| &self.0[at..])
+    }
+}
+
+impl Word<'_> {
+    /// The byte of its line it starts at.
+    fn start(&self) -> usize {
+        self.end - self.text.len()
+    }
+}
+
+impl<'a> Line<'a> {
+    /// The word of bytes `start..end` of its text: `None` for one that
+    /// starts with a quote, or holds nothing but `\`. It loses a trailing
+    /// `,`, and when it is the line's first and the line starts a command,
+    /// just's `@` or `-`.
+    fn word(&self, start: usize, end: usize) -> Option<Word<'a>> {
+        let word = &self.text[start..end];
+        if word.starts_with(['"', '\'']) {
+            return None;
+        }
+        let first = self.starts && self.text[..start].trim().is_empty();
+        let (start, word) = match word.strip_prefix(['@', '-']) {
+            Some(rest) if first && !rest.starts_with('-') => (start + 1, rest),
+            _ => (start, word),
+        };
+        let trimmed = word.trim_end_matches(',');
+        (!trimmed.is_empty() && trimmed != "\\").then_some(Word {
+            text: trimmed,
+            line: self.number,
+            end: self.from + start + trimmed.len(),
+        })
+    }
+}
+
+impl<'a> Open<'a> {
+    /// A command closed by `closer`, with no words yet.
+    fn new(closer: Option<char>) -> Self {
+        Self {
+            words: Vec::new(),
+            start: None,
+            closer,
+        }
+    }
+
+    /// Ends its current word at byte `end` of `line`.
+    fn end_word(&mut self, line: &Line<'a>, end: usize) {
+        if let Some(start) = self.start.take() {
+            self.words.extend(line.word(start, end));
+        }
+    }
+}
+
+impl<'a> Reader<'a> {
+    /// A reader at the start of a script.
+    fn new() -> Self {
+        Self {
+            script: Open::new(None),
+            nested: Vec::new(),
+            done: Vec::new(),
+        }
+    }
+
+    /// The command being read.
+    fn innermost(&mut self) -> &mut Open<'a> {
+        self.nested.last_mut().unwrap_or(&mut self.script)
+    }
+
+    /// Reads `line`: each `;`, `|` or `&` outside quotes ends a command, a
+    /// `$(`, a backtick or a `(` that starts a word opens a nested one, and
+    /// the `)` or backtick that matches it closes it. Any other `)` ends a
+    /// command too. Every word ends with the line.
+    fn line(&mut self, line: &Line<'a>) -> Code<'a> {
+        let mut code = line.text;
+        let mut quote: Option<char> = None;
+        let mut previous = None;
+        for (at, c) in line.text.char_indices() {
+            let open = self.innermost();
+            if let Some(closing) = quote {
+                if c == closing {
+                    quote = None;
+                }
+            } else if c == '#' && open.start.is_none() {
+                code = &line.text[..at];
+                break;
+            } else if matches!(c, ';' | '|' | '&') || c == ')' && open.closer != Some(')') {
+                open.end_word(line, at);
+                self.end_command();
+            } else if Some(c) == open.closer {
+                open.end_word(line, at);
+                self.close();
+            } else if c == '`' || c == '(' && (open.start.is_none() || previous == Some('$')) {
+                if c == '`' {
+                    open.start.get_or_insert(at);
+                }
+                self.nested
+                    .push(Open::new(Some(if c == '(' { ')' } else { '`' })));
+            } else if c.is_whitespace() {
+                open.end_word(line, at);
+            } else {
+                open.start.get_or_insert(at);
+                if matches!(c, '"' | '\'') {
+                    quote = Some(c);
+                }
+            }
+            previous = Some(c);
+        }
+        let end = code.len();
+        for open in self.nested.iter_mut().chain([&mut self.script]) {
+            open.end_word(line, end);
+        }
+        Code(code)
+    }
+
+    /// Ends the command being read, which a later word starts again.
+    fn end_command(&mut self) {
+        let words = std::mem::take(&mut self.innermost().words);
+        if !words.is_empty() {
+            self.done.push(Command(words));
+        }
+    }
+
+    /// Ends the innermost nested command, and goes back to the one around
+    /// it.
+    fn close(&mut self) {
+        self.end_command();
+        self.nested.pop();
+    }
+
+    /// Ends every command being read.
+    fn close_all(&mut self) {
+        while !self.nested.is_empty() {
+            self.close();
+        }
+        self.end_command();
     }
 }
 
 impl<'a> Code<'a> {
-    /// The code of `line`, which starts a command when `starts`. Each `;`,
-    /// `|`, `&`, `(`, `)` or `` ` `` outside quotes ends a word and is a
-    /// separator; a word that starts with a quote is left out, and each
-    /// word loses a trailing `,` or `$`, the `$` of `$(`. When it starts a
-    /// command, its first word loses just's `@` or `-`.
-    fn read(line: &'a str, starts: bool) -> Self {
-        let mut words = Vec::new();
-        let mut start = None;
-        let mut quote: Option<char> = None;
-        let mut text = line;
-        for (at, c) in line.char_indices().chain([(line.len(), ' ')]) {
-            if quote.is_none() && start.is_none() && c == '#' {
-                text = &line[..at];
-                break;
-            }
-            let separator = quote.is_none() && matches!(c, ';' | '|' | '&' | '(' | ')' | '`');
-            if quote.is_none() && (c.is_whitespace() || separator) {
-                if let Some(from) = start.take() {
-                    words.push(Some((from, &line[from..at])));
-                }
-                if separator {
-                    words.push(None);
-                }
-                continue;
-            }
-            if start.is_none() {
-                start = Some(at);
-            }
-            match quote {
-                Some(open) if c == open => quote = None,
-                None if matches!(c, '"' | '\'') => quote = Some(c),
-                _ => {}
-            }
-        }
-        let words = words
-            .into_iter()
-            .enumerate()
-            .filter(|(_, word)| word.is_none_or(|(_, word)| !word.starts_with(['"', '\''])))
-            .map(|(index, word)| {
-                word.map(|(at, word)| {
-                    let trimmed = word
-                        .strip_prefix(['@', '-'])
-                        .filter(|rest| starts && index == 0 && !rest.starts_with('-'))
-                        .unwrap_or(word);
-                    let at = at + word.len() - trimmed.len();
-                    (at, trimmed.trim_end_matches([',', '$']))
-                })
-            })
-            .filter(|word| word.is_none_or(|(_, word)| !word.is_empty() && word != "\\"))
-            .collect();
-        Self { words, text }
-    }
-
     /// The delimiter of the heredoc the code opens, such as `EOF` for
     /// `cat <<'EOF'`, whose body is text up to a line of it alone. It
     /// starts with a letter, `_` or a quote, and sits outside an open
     /// `$((`, unlike the shifts in `$((1 << 2))` and `$((1 << n))`.
     fn heredoc(&self) -> Option<&'a str> {
-        let line = self.text;
+        let line = self.0;
         let at = line.match_indices("<<").map(|(at, _)| at).find(|&at| {
             let before = &line[..at];
             !line[at + 2..].starts_with('<')

@@ -219,8 +219,9 @@ rules! {
     /// `nextest`, `publish`, `run` and `test` run by a justfile's recipe
     /// (and a `*.just` file's), a workflow's or composite action's `run:`,
     /// or a `t3.json` command passes `--locked` (or `--frozen`). Cargo runs
-    /// only as a command word, after any `NAME=value`, `env`, `exec`,
-    /// `time`, `nice`, `sudo` or `timeout`, including in a `$(…)`; quoted
+    /// only as a command word, after any `NAME=value`, a keyword such as
+    /// `if`, `!` or `{`, and `env`, `exec`, `time`, `nice`, `sudo` or
+    /// `timeout`, including in a `$(…)`, backticks or a subshell; quoted
     /// text, a comment and a heredoc's body are no command, and a folded
     /// `run: >` block is one.
     CargoLocked = "cargo-locked" => cargo_locked,
@@ -280,8 +281,9 @@ rules! {
     Recipes = "recipes" => recipes,
     /// Every script of `t3.json` runs `just` first. No line of a workflow's
     /// or composite action's `run:` runs `cargo` in any of its commands,
-    /// read as `cargo-locked` reads them, unless `standard.toml`'s
-    /// `cargo-in-ci` lists the whole line.
+    /// including in a `$(…)`, backticks or a subshell, read as
+    /// `cargo-locked` reads them, unless `standard.toml`'s `cargo-in-ci`
+    /// lists the whole line that holds `cargo`.
     /// Each listed line is one a `run:` holds.
     RecipesOnly = "recipes-only" => recipes_only,
     /// A recipe `t3.json` runs on worktree creation that runs Cargo, itself

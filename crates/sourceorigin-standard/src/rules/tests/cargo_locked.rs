@@ -179,6 +179,25 @@ fn a_command_after_a_shell_keyword_is_one() {
 }
 
 #[test]
+fn a_substitution_holds_commands_of_its_own() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        ".github/workflows/ci.yml",
+        "jobs:\n  rust:\n    steps:\n      - run: |\n          cargo build --jobs $(nproc) \
+         --locked\n          cargo test --target `rustc -vV` --locked\n          \
+         echo $(cargo doc) `cargo check` --locked\n          (cd x && cargo run) --locked\n",
+    );
+    assert_eq!(
+        fixture.violations(Rule::CargoLocked),
+        [
+            unlocked_in_ci(7, "doc"),
+            unlocked_in_ci(7, "check"),
+            unlocked_in_ci(8, "run")
+        ]
+    );
+}
+
+#[test]
 fn a_shift_opens_no_heredoc() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS).write(

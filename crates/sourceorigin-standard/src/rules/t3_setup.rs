@@ -29,11 +29,11 @@ impl Justfile {
         let Some(found) = self.recipes.get(recipe) else {
             return false;
         };
-        let body = found.lines().collect::<Vec<_>>().join("\n");
+        let body = found.script();
         let commands = Command::script(&body);
         let called: Vec<&'a str> = commands
             .iter()
-            .filter_map(|command| command.runs("just")?.first())
+            .filter_map(|command| command.runs("just")?.get(1))
             .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
             .map(|(name, _)| name.as_str())
             .collect();
@@ -62,17 +62,17 @@ impl Repository {
                 let recipe = Command::script(&script.command)
                     .first()?
                     .runs("just")?
-                    .first()?
+                    .get(1)?
                     .text;
                 if !justfile.builds(recipe, &mut BTreeSet::new()) {
                     return None;
                 }
-                let body: Vec<String> = justfile.recipes.get(recipe)?.lines().collect();
-                let holds = |needle: &str| body.iter().any(|line| line.contains(needle));
+                let body = justfile.recipes.get(recipe)?.script();
+                let holds = |needle: &str| body.lines().any(|line| line.contains(needle));
                 let jobs = holds(JOBS)
                     || (holds(CONFIGURED)
                         && body
-                            .iter()
+                            .lines()
                             .any(|line| line.contains(EXPORT) && line.contains(HALF)));
                 let limited = jobs && holds(NICE);
                 (!limited).then(|| Finding {

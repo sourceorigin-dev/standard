@@ -41,8 +41,7 @@ impl Repository {
                 let lines = run.lines();
                 let cargo: BTreeSet<usize> = Command::script(run.as_str().unwrap_or_default())
                     .iter()
-                    .filter(|command| command.runs("cargo").is_some())
-                    .filter_map(|command| Some(command.words().first()?.line))
+                    .filter_map(|command| Some(command.runs("cargo")?.first()?.line))
                     .collect();
                 for &(line, command) in cargo.iter().filter_map(|line| lines.get(line - 1)) {
                     let command = command.trim();

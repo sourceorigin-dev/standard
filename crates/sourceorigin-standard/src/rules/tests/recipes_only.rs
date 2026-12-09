@@ -86,7 +86,9 @@ fn comments_and_heredocs_are_text_and_substitutions_and_wrappers_run() {
         "on: push\njobs:\n  rust:\n    steps:\n      - run: |\n          just lint # then; cargo \
          test\n          cat <<EOF > notes.md\n          cargo test\n          EOF\n      \
          - run: version=$(cargo metadata --format-version 1)\n      \
-         - run: timeout 10m cargo test\n      - run: sudo -u ci cargo test\n",
+         - run: timeout 10m cargo test\n      - run: sudo -u ci cargo test\n      \
+         - run: JOBS=${JOBS:-$(nproc)} cargo test\n      - run: FOO=$(date)x cargo test\n      \
+         - run: |\n          RUSTFLAGS=\"-D warnings\" \\\n            cargo test\n",
     );
     assert_eq!(
         fixture.violations(Rule::RecipesOnly),
@@ -94,6 +96,9 @@ fn comments_and_heredocs_are_text_and_substitutions_and_wrappers_run() {
             runs_cargo(10, "version=$(cargo metadata --format-version 1)"),
             runs_cargo(11, "timeout 10m cargo test"),
             runs_cargo(12, "sudo -u ci cargo test"),
+            runs_cargo(13, "JOBS=${JOBS:-$(nproc)} cargo test"),
+            runs_cargo(14, "FOO=$(date)x cargo test"),
+            runs_cargo(17, "cargo test"),
         ]
     );
 }

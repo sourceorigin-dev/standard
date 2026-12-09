@@ -1,18 +1,18 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
 
-/// A `t3.json` running `just <recipe>` when a worktree is created.
-fn t3(recipe: &str) -> String {
+/// A `t3.json` running `command` when a worktree is created.
+fn t3(command: &str) -> String {
     format!(
-        "{{\n  \"scripts\": [\n    {{\n      \"name\": \"Setup\",\n      \"command\": \"just \
-         {recipe}\",\n      \"runOnWorktreeCreate\": true\n    }}\n  ]\n}}\n"
+        "{{\n  \"scripts\": [\n    {{\n      \"name\": \"Setup\",\n      \"command\": \
+         \"{command}\",\n      \"runOnWorktreeCreate\": true\n    }}\n  ]\n}}\n"
     )
 }
 
 /// A justfile whose `setup` builds through `just build`, `limited` and
 /// `configured` at low priority on half the cores, the latter unless Cargo's
-/// `build.jobs` is set, `unhalved` on every core unless it is set, and
-/// `install` doesn't build.
+/// `build.jobs` is set, `unhalved` on every core unless it is set, `unniced`
+/// at full priority, and `install` and `commented` don't build.
 const JUSTFILE: &str = "\
 setup:
     just build
@@ -36,8 +36,14 @@ unhalved:
     fi
     nice -n 10 just build
 
+unniced:
+    CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)} cargo build --locked
+
 install:
     pnpm install
+
+commented:
+    # cargo build --locked
 
 build: generate
     cargo build --locked
@@ -59,14 +65,17 @@ fn a_worktree_build_runs_at_low_priority_on_half_the_cores() {
              nothing, and run the build with `nice -n 10` (t3-setup)"
         )]
     };
-    for (recipe, violations) in [
-        ("setup", unlimited("setup")),
-        ("unhalved", unlimited("unhalved")),
-        ("limited", vec![]),
-        ("configured", vec![]),
-        ("install", vec![]),
+    for (command, violations) in [
+        ("just setup", unlimited("setup")),
+        ("FOO=1 just setup", unlimited("setup")),
+        ("just unhalved", unlimited("unhalved")),
+        ("just unniced", unlimited("unniced")),
+        ("just limited", vec![]),
+        ("just configured", vec![]),
+        ("just install", vec![]),
+        ("just commented", vec![]),
     ] {
-        fixture.write("t3.json", &t3(recipe));
-        assert_eq!(fixture.violations(Rule::T3Setup), violations, "{recipe}");
+        fixture.write("t3.json", &t3(command));
+        assert_eq!(fixture.violations(Rule::T3Setup), violations, "{command}");
     }
 }
