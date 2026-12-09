@@ -78,7 +78,7 @@ axum-core = "0.5.5"
 dylint_testing = "=6.3.2"
 http = "1.4.0"
 thiserror = "2.0.18"
-tracing = "0.1.41"
+tracing = { version = "0.1.41", default-features = false, features = ["std"] }
 
 # The repository's lints (../Cargo.toml); `just lints` runs Clippy with
 # `-D warnings`.
