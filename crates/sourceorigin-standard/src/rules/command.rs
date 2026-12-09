@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use super::Error;
+use crate::noun::Noun;
 
 /// What `cargo xtask standard` takes.
 const USAGE: &str = "usage: cargo xtask standard [--fix | report | rules | skills]";
@@ -82,8 +83,12 @@ impl Command {
                 }
                 if !violations.is_empty() {
                     eprintln!(
-                        "{} violations of the standard; `cargo xtask standard rules` lists the rules",
-                        violations.len()
+                        "{} of the standard; `cargo xtask standard rules` lists the rules",
+                        Noun {
+                            one: "violation",
+                            many: "violations",
+                        }
+                        .count(violations.len())
                     );
                     return Ok(ExitCode::FAILURE);
                 }

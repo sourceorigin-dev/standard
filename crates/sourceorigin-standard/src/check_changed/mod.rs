@@ -23,6 +23,7 @@ use std::process::ExitCode;
 use crate::CommandError;
 use crate::config::{Builds, Config, ConfigError};
 use crate::metadata::{Metadata, MetadataError};
+use crate::noun::Noun;
 use crate::workspace::Workspace;
 use change::{Outcome, Scope, Step};
 use filters::Filters;
@@ -31,6 +32,12 @@ use workflow::Workflow;
 
 /// The branch a change merges into, unless the developer names another.
 pub const DEFAULT_BASE: &str = "origin/main";
+
+/// What `check-changed` counts when it lists the change.
+const PATHS: Noun = Noun {
+    one: "path",
+    many: "paths",
+};
 
 /// A filter of `.github/filters.yml`, as a repository's xtask names it: a
 /// closed enum, so a job's trigger can't name a filter that doesn't exist,
@@ -368,8 +375,8 @@ impl<F: Filter> Ci<F> {
         let matched = filters.matching(&paths);
         let names: Vec<_> = matched.iter().map(|filter| filter.name()).collect();
         println!(
-            "{} paths changed since {merge_base}, the merge base with {base}, matching: {}.",
-            paths.len(),
+            "{} changed since {merge_base}, the merge base with {base}, matching: {}.",
+            PATHS.count(paths.len()),
             if names.is_empty() {
                 "no filter".to_owned()
             } else {

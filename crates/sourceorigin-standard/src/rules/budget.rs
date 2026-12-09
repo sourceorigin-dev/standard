@@ -18,6 +18,7 @@ use super::workspace_lints::LintLevel;
 use super::workspaces::CargoWorkspace;
 use super::{Error, Finding, Repository};
 use crate::metadata::{Metadata, TargetKind};
+use crate::noun::Noun;
 
 /// Where the budget lives, from the repository's root.
 pub(super) const PATH: &str = "budget.toml";
@@ -90,33 +91,48 @@ struct File {
 /// What one table counts: its kind of exception, and what its keys name.
 struct Table {
     name: &'static str,
-    what: &'static str,
+    what: Noun,
     keys: &'static str,
 }
 
 const EXPECT: Table = Table {
     name: "expect",
-    what: "`#[expect]` lints",
+    what: Noun {
+        one: "`#[expect]` lint",
+        many: "`#[expect]` lints",
+    },
     keys: "crate",
 };
 const INVARIANT: Table = Table {
     name: "invariant",
-    what: "`// INVARIANT:` lines",
+    what: Noun {
+        one: "`// INVARIANT:` line",
+        many: "`// INVARIANT:` lines",
+    },
     keys: "crate",
 };
 const WALL_CLOCK: Table = Table {
     name: "wall-clock",
-    what: "`// wall-clock:` lines",
+    what: Noun {
+        one: "`// wall-clock:` line",
+        many: "`// wall-clock:` lines",
+    },
     keys: "crate",
 };
 const EXTERNAL: Table = Table {
     name: "external",
-    what: "`// EXTERNAL:` lines",
+    what: Noun {
+        one: "`// EXTERNAL:` line",
+        many: "`// EXTERNAL:` lines",
+    },
     keys: "crate",
 };
 const ALLOW: Table = Table {
     name: "allow",
-    what: "lints set to `allow`",
+    what: Noun {
+        one: "lint set to `allow`",
+        many: "lints set to `allow`",
+    },
     keys: "manifest",
 };
 
@@ -281,12 +297,14 @@ impl Ceilings {
             let message = match count.cmp(&budget) {
                 std::cmp::Ordering::Equal => return None,
                 std::cmp::Ordering::Greater => format!(
-                    "`{name}` has {count} {what}, over its budget of {budget}: remove one, or \
-                     raise `{name}` under `[{table}]` in {PATH}, which the owner reviews"
+                    "`{name}` has {}, over its budget of {budget}: remove one, or \
+                     raise `{name}` under `[{table}]` in {PATH}, which the owner reviews",
+                    what.count(count)
                 ),
                 std::cmp::Ordering::Less => format!(
-                    "`{name}` has {count} {what}, under its budget of {budget}: lower `{name}` \
-                     under `[{table}]` in {PATH} to {count}, as `--fix` does"
+                    "`{name}` has {}, under its budget of {budget}: lower `{name}` \
+                     under `[{table}]` in {PATH} to {count}, as `--fix` does",
+                    what.count(count)
                 ),
             };
             let (path, line) = ceiling.map_or_else(
