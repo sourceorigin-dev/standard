@@ -36,44 +36,9 @@ fn main() -> Result<ExitCode> {
                 .run(root(), base)
                 .context("check what changed since the merge base")
         }
-        ["standard", rest @ ..] if matches!(rest, [] | ["--fix"]) => {
-            if rest == ["--fix"] {
-                for fix in rules::fix(root()).context("fix the repository")? {
-                    println!("fixed {fix}");
-                }
-            }
-            let violations =
-                rules::check(root()).context("check the repository against the standard")?;
-            for violation in &violations {
-                eprintln!("{violation}");
-            }
-            if violations.is_empty() {
-                Ok(ExitCode::SUCCESS)
-            } else {
-                eprintln!(
-                    "{} violations of the standard; `cargo xtask standard rules` lists the rules",
-                    violations.len()
-                );
-                Ok(ExitCode::FAILURE)
-            }
-        }
-        ["standard", "report"] => {
-            let report = rules::report(root()).context("report on the repository")?;
-            println!("{}", report.to_json().context("print the report as JSON")?);
-            Ok(ExitCode::SUCCESS)
-        }
-        ["standard", "skills"] => {
-            for fix in rules::sync_skills(root()).context("sync the skills")? {
-                println!("synced {fix}");
-            }
-            Ok(ExitCode::SUCCESS)
-        }
+        ["standard", rest @ ..] => rules::run(root(), rest).context("run `cargo xtask standard`"),
         ["readme"] => {
             readme::write().context("write the README's rules")?;
-            Ok(ExitCode::SUCCESS)
-        }
-        ["standard", "rules"] => {
-            print!("{}", rules::describe());
             Ok(ExitCode::SUCCESS)
         }
         _ => bail!(

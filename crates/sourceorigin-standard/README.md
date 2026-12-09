@@ -14,7 +14,7 @@ change the rule here, in the same pull request.
 A repository adopts the standard in six steps:
 
 1. Its `tools/xtask` depends on this crate from crates.io and runs
-   [`rules::check`] as `cargo xtask standard`, as
+   [`rules::run`] as `cargo xtask standard`, as
    [below](#wiring-it-into-a-repositorys-xtask) shows.
 2. `just standard` runs `cargo xtask standard`, and CI runs it in a job of
    its own on every change, since the rules read more than the Rust
@@ -202,6 +202,9 @@ piqueld = 1
 
 ## Commands
 
+[`rules::run`] is the whole `cargo xtask standard` command line, given the
+arguments after `standard`, and `--help` prints its usage:
+
 - `cargo xtask standard`, which `just standard` and CI run, runs
   [`rules::check`] and prints each violation with its location, rule and
   fix, then how to challenge the rule, suggesting a deviation scoped to its
@@ -234,6 +237,7 @@ piqueld = 1
   it changed.
 
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
+[`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
 [`rules::check`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.check.html
 [`rules::fix`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.fix.html
 [`rules::report`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.report.html
@@ -449,8 +453,9 @@ doesn't. [`Ci::run`] checks the same before running anything.
 
 ## Wiring it into a repository's xtask
 
-The repository's `tools/xtask` depends on the crate from crates.io, runs the
-rules, and describes its CI for `check-changed`. Its jobs carry the keys
+The repository's `tools/xtask` depends on the crate from crates.io, hands
+the arguments after `standard` to [`rules::run`], and describes its CI for
+`check-changed`. Its jobs carry the keys
 `ci.yml` gives them, each filter its name in `.github/filters.yml`, and the
 `lint`, `test` and `doc-test` recipes take `--package=<crate>` arguments:
 
@@ -531,32 +536,7 @@ fn root() -> &'static Path {
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["standard", rest @ ..] if matches!(rest, [] | ["--fix"]) => {
-            if rest == ["--fix"] {
-                for fix in rules::fix(root())? {
-                    println!("fixed {fix}");
-                }
-            }
-            let violations = rules::check(root())?;
-            for violation in &violations {
-                eprintln!("{violation}");
-            }
-            Ok(if violations.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
-        }
-        ["standard", "report"] => {
-            println!("{}", rules::report(root())?.to_json()?);
-            Ok(ExitCode::SUCCESS)
-        }
-        ["standard", "rules"] => {
-            print!("{}", rules::describe());
-            Ok(ExitCode::SUCCESS)
-        }
-        ["standard", "skills"] => {
-            for fix in rules::sync_skills(root())? {
-                println!("synced {fix}");
-            }
-            Ok(ExitCode::SUCCESS)
-        }
+        ["standard", rest @ ..] => Ok(rules::run(root(), rest)?),
         ["check-changed", base @ ..] => {
             Ok(CI.run(root(), base.first().copied().unwrap_or(DEFAULT_BASE))?)
         }
@@ -569,6 +549,19 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
 fn ci_matches_the_workflow() {
     CI.check_workflow(root()).expect("the CI table matches ci.yml and filters.yml");
 }
+```
+
+An xtask parsing its tasks with clap takes them as a trailing list and
+leaves `--help` to [`rules::run`]:
+
+```rust,ignore
+/// Check the engineering standard's rules, or run one of its commands.
+#[command(disable_help_flag = true)]
+Standard {
+    /// `--fix`, `report`, `rules`, `skills` or `--help`.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<String>,
+},
 ```
 
 Its justfile runs the rules as `just standard`, which CI runs in a job of
