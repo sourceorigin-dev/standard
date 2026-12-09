@@ -48,12 +48,16 @@ impl Workspace {
 }
 
 /// A lint's setting in a manifest: its level, alone or in a table beside
-/// its priority.
+/// its priority, which is 0 when unset.
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Setting {
     Level(Level),
-    Table { level: Level },
+    Table {
+        level: Level,
+        #[serde(default)]
+        priority: i8,
+    },
 }
 
 /// The root manifest's `[workspace.package]`, which crates inherit from.

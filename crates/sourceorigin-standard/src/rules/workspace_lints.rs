@@ -61,9 +61,19 @@ const TURNED_OFF: [TurnedOff; 3] = [
     },
 ];
 
-/// Clippy's groups among them, which sit at priority -1 so single lints
-/// can override them.
+/// Clippy's groups among them, which sit at a negative priority so single
+/// lints can override them.
 const GROUPS: [(&str, &str); 2] = [("clippy", "all"), ("clippy", "pedantic")];
+
+impl Level {
+    /// A Clippy group's setting at this level: `{ level, priority = -1 }`.
+    fn group(self) -> toml_edit::Value {
+        let mut group = toml_edit::InlineTable::new();
+        group.insert("level", self.to_string().into());
+        group.insert("priority", (-1).into());
+        group.into()
+    }
+}
 
 /// A lint the root manifest's `[workspace.lints]` sets.
 pub(super) struct LintLevel {
@@ -72,6 +82,8 @@ pub(super) struct LintLevel {
     /// Its name in that table, such as `panic` or `pedantic`.
     name: String,
     pub(super) level: Level,
+    /// Its priority, 0 unless a table sets it.
+    priority: i8,
     /// Its line in the root manifest, from 1.
     line: usize,
     /// The entry of `TURNED_OFF` that turns it off in this workspace, if any.
@@ -86,18 +98,23 @@ impl LintLevel {
             .lints
             .iter()
             .flat_map(|(tool, lints)| {
-                lints.iter().map(move |(name, setting)| Self {
-                    turned_off: Self::turned_off(
-                        tool,
-                        name.get_ref(),
-                        root.value.workspace.loads_dylint(),
-                    ),
-                    tool: tool.clone(),
-                    line: root.line(name),
-                    name: name.get_ref().clone(),
-                    level: match setting {
-                        Setting::Level(level) | Setting::Table { level } => *level,
-                    },
+                lints.iter().map(move |(name, setting)| {
+                    let (level, priority) = match setting {
+                        Setting::Level(level) => (*level, 0),
+                        Setting::Table { level, priority } => (*level, *priority),
+                    };
+                    Self {
+                        turned_off: Self::turned_off(
+                            tool,
+                            name.get_ref(),
+                            root.value.workspace.loads_dylint(),
+                        ),
+                        tool: tool.clone(),
+                        line: root.line(name),
+                        name: name.get_ref().clone(),
+                        level,
+                        priority,
+                    }
                 })
             })
             .collect()
@@ -115,6 +132,13 @@ impl LintLevel {
     /// Whether the standard requires it.
     fn required(&self) -> bool {
         REQUIRED.contains(&(self.tool.as_str(), self.name.as_str()))
+    }
+
+    /// Whether it is one of `GROUPS` at a priority that isn't negative,
+    /// which Clippy's `lint_groups_priority` fails once a single lint of the
+    /// group sets another level.
+    fn misprioritized(&self) -> bool {
+        GROUPS.contains(&(self.tool.as_str(), self.name.as_str())) && self.priority >= 0
     }
 
     /// The entry of `TURNED_OFF` for the lint `name` of `tool`'s table, such
@@ -151,9 +175,10 @@ impl Repository {
     /// Cargo allows only without lint tables of the crate's own; each lint
     /// the standard requires that the workspace doesn't set to `warn`; each
     /// Clippy lint it turns off that the workspace doesn't set to `allow`;
-    /// and each other workspace lint set to neither `warn` nor `allow`. It
-    /// fixes a missing `[lints]`, a `deny` or `forbid` (to `warn`), a
-    /// turned-off lint that isn't `allow`, and a missing required or
+    /// each Clippy group not at a negative priority; and each other
+    /// workspace lint set to neither `warn` nor `allow`. It fixes a missing
+    /// `[lints]`, a `deny` or `forbid` (to `warn`), a turned-off lint that
+    /// isn't `allow`, a group's priority (to -1), and a missing required or
     /// turned-off lint, which it adds; it never turns an `allow` into `warn`.
     pub(super) fn workspace_lints(&self) -> Checked {
         let crates = self
@@ -206,6 +231,20 @@ impl Repository {
                 message,
             })
         });
+        let priorities = self
+            .lint_levels
+            .iter()
+            .filter(|lint| lint.misprioritized())
+            .map(|lint| Finding {
+                path: ROOT.into(),
+                line: lint.line,
+                message: format!(
+                    "`{}` has priority {}: give it a negative priority, such as `priority = -1`, so \
+                     a single lint can override it without failing Clippy's `lint_groups_priority`",
+                    lint.lint(),
+                    lint.priority
+                ),
+            });
         let inherit = self
             .manifests
             .iter()
@@ -233,10 +272,38 @@ impl Repository {
                 },
             ))
         });
+        let reprioritize = self
+            .lint_levels
+            .iter()
+            .filter(|lint| lint.misprioritized())
+            .map(|lint| {
+                let level = lint.fixed().unwrap_or(lint.level);
+                let (tool, name) = (lint.tool.clone(), lint.name.clone());
+                Fix::toml(
+                    ROOT,
+                    format!("give `{}` `priority = -1`", lint.lint()),
+                    move |document| {
+                        let item = &mut document["workspace"]["lints"][&tool][&name];
+                        if item.is_str() {
+                            Fix::set(item, level.group());
+                        } else {
+                            Fix::insert(item, "priority", -1);
+                        }
+                    },
+                )
+            });
         let unset = self.unset_lints();
         Checked {
-            findings: crates.chain(levels).chain(unset.findings).collect(),
-            fixes: inherit.chain(relevel).chain(unset.fixes).collect(),
+            findings: crates
+                .chain(levels)
+                .chain(priorities)
+                .chain(unset.findings)
+                .collect(),
+            fixes: inherit
+                .chain(relevel)
+                .chain(reprioritize)
+                .chain(unset.fixes)
+                .collect(),
         }
     }
 
@@ -267,10 +334,7 @@ impl Repository {
             })
             .map(|(tool, name, level)| {
                 let setting = if GROUPS.contains(&(tool, name)) {
-                    let mut group = toml_edit::InlineTable::new();
-                    group.insert("level", level.to_string().into());
-                    group.insert("priority", (-1).into());
-                    group.into()
+                    level.group()
                 } else {
                     level.to_string().into()
                 };

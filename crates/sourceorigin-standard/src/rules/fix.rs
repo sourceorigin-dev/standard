@@ -8,7 +8,7 @@ use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Value};
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::{Error, Finding, Rule};
 use crate::config::{self, Deviation, Stale};
@@ -74,11 +74,27 @@ impl Fix {
         }
     }
 
-    /// Removes `key` from the table `item` is, inline or not, and lays an
-    /// inline table out again so its braces keep their spaces.
+    /// Sets `key` to `value` in the table `item` is, inline or not, laid out
+    /// as `edit_table` lays it.
+    pub(super) fn insert(item: &mut Item, key: &str, value: impl Into<Value>) {
+        Self::edit_table(item, |table| {
+            table.insert(key, toml_edit::value(value));
+        });
+    }
+
+    /// Removes `key` from the table `item` is, inline or not, laid out as
+    /// `edit_table` lays it.
     pub(super) fn remove(item: &mut Item, key: &str) {
-        if let Some(table) = item.as_table_like_mut() {
+        Self::edit_table(item, |table| {
             table.remove(key);
+        });
+    }
+
+    /// Runs `edit` on the table `item` is, inline or not, then lays an inline
+    /// table out again so its braces and commas keep single spaces.
+    fn edit_table(item: &mut Item, edit: impl FnOnce(&mut dyn TableLike)) {
+        if let Some(table) = item.as_table_like_mut() {
+            edit(table);
         }
         if let Some(inline) = item.as_inline_table_mut() {
             inline.fmt();
