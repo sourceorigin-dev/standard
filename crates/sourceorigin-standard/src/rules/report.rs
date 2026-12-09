@@ -13,6 +13,7 @@ use super::{Repository, Rule, Violation};
 /// deviation, the `#[expect]`s and marked comments the `budget` rule counts,
 /// and the lints `[workspace.lints]` allows.
 #[derive(Debug, Serialize)]
+#[non_exhaustive]
 pub struct Report {
     /// Each rule, by name.
     pub rules: BTreeMap<&'static str, RuleReport>,
@@ -33,6 +34,7 @@ pub struct Report {
 
 /// One rule in a [`Report`].
 #[derive(Debug, Serialize)]
+#[non_exhaustive]
 pub struct RuleReport {
     /// Where the repository breaks it, deviation or not.
     pub violations: Vec<Violation>,
