@@ -40,10 +40,7 @@ fn claude_code_reads_the_skills_through_a_symlink() {
         .add_crate("core", INHERITS)
         .write("AGENTS.md", "# Repository\n")
         .write(".agents/skills/review/SKILL.md", &skill("review"));
-    let claude = fixture.0.root().join(".claude");
-    std::fs::create_dir(&claude).expect("the directory is created");
-    std::os::unix::fs::symlink("../.agents/skills", claude.join("skills"))
-        .expect("the symlink is created");
+    link_claude_skills(&fixture);
     assert_eq!(fixture.violations(Rule::AgentFiles), Vec::<String>::new());
 }
 
@@ -93,4 +90,52 @@ fn a_synced_claude_skill_that_isnt_utf8_is_reported_rather_than_taken_for_the_re
         )]
     );
     assert_eq!(of(Rule::AgentFiles), Vec::<String>::new());
+}
+
+/// Replaces `.claude/skills` with the symlink to `../.agents/skills` that
+/// agent-files asks for.
+#[cfg(unix)]
+fn link_claude_skills(fixture: &Fixture) {
+    let root = fixture.0.root();
+    let claude = root.join(".claude");
+    if claude.join("skills").exists() {
+        std::fs::remove_dir_all(claude.join("skills")).expect("the directory is removed");
+    }
+    std::fs::create_dir_all(&claude).expect("the directory is created");
+    std::os::unix::fs::symlink("../.agents/skills", claude.join("skills"))
+        .expect("the symlink is created");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_tracked_skill_moved_behind_the_symlink_is_not_reported() {
+    let fixture = Fixture::new();
+    let moved = ".claude/skills/debug/SKILL.md";
+    fixture
+        .add_crate("core", INHERITS)
+        .write("AGENTS.md", "# Repository\n")
+        .write(moved, &skill("debug"));
+    fixture.0.git(&["add", moved]);
+    fixture.fix_rule(Rule::AgentFiles);
+    link_claude_skills(&fixture);
+    assert!(fixture.0.root().join(moved).exists());
+    assert_eq!(fixture.violations(Rule::AgentFiles), Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn fix_keeps_the_synced_skill_behind_the_symlink() {
+    let fixture = Fixture::new();
+    let synced = ".agents/skills/standard/SKILL.md";
+    let root = fixture.0.root();
+    let text = std::fs::read_to_string(root.join(synced)).expect("the skill is synced");
+    let copy = ".claude/skills/standard/SKILL.md";
+    fixture
+        .add_crate("core", INHERITS)
+        .write("AGENTS.md", "# Repository\n")
+        .write(copy, &text);
+    fixture.0.git(&["add", copy]);
+    link_claude_skills(&fixture);
+    fixture.fix_rule(Rule::AgentFiles);
+    assert!(root.join(synced).exists());
 }

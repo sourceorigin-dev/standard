@@ -77,29 +77,34 @@ impl<'a> Workspace<'a> {
     }
 
     /// The files git tracks or would track, from the root, matching any of
-    /// `pathspecs`, such as `*.rs`.
+    /// `pathspecs`, such as `*.rs`, except those deleted from the working
+    /// tree, as `git status` shows them.
     pub(crate) fn files(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["--cached", "--others", "--exclude-standard"], pathspecs)
+        let listed = self.listed(
+            &["ls-files", "--cached", "--others", "--exclude-standard"],
+            pathspecs,
+        )?;
+        let deleted = self.listed(&["diff-files", "--name-only", "--diff-filter=D"], pathspecs)?;
+        Ok(&listed - &deleted)
     }
 
     /// The files git tracks, from the root, matching any of `pathspecs`:
     /// those a deletion can be undone for.
     pub(crate) fn tracked(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["--cached"], pathspecs)
+        self.listed(&["ls-files", "--cached"], pathspecs)
     }
 
     /// The files git tracks whose working copy differs from what it holds,
     /// from the root, matching any of `pathspecs`: deleting one would lose
     /// the change.
     pub(crate) fn modified(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["--modified"], pathspecs)
+        self.listed(&["ls-files", "--modified"], pathspecs)
     }
 
-    /// The files `git ls-files` lists with `which`, such as `--cached`,
-    /// matching any of `pathspecs`.
+    /// The paths the git subcommand `which` lists, with its flags, such as
+    /// `ls-files --cached`, matching any of `pathspecs`.
     fn listed(self, which: &[&str], pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        let mut args = vec!["ls-files"];
-        args.extend(which);
+        let mut args = which.to_vec();
         args.extend(["-z", "--"]);
         args.extend(pathspecs);
         self.git_paths(&args)
