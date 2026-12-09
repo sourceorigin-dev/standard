@@ -29,19 +29,17 @@ impl Justfile {
         let Some(found) = self.recipes.get(recipe) else {
             return false;
         };
-        let lines: Vec<String> = found.lines().collect();
-        let words: Vec<&str> = lines
+        let body = found.lines().collect::<Vec<_>>().join("\n");
+        let commands = Command::script(&body);
+        let called: Vec<&'a str> = commands
             .iter()
-            .flat_map(|line| Command::words(line))
-            .map(|(_, word)| word)
-            .collect();
-        let called: Vec<&'a str> = words
-            .windows(2)
-            .filter(|pair| pair[0] == "just")
-            .filter_map(|pair| self.recipes.get_key_value(pair[1]))
+            .filter_map(|command| command.runs("just")?.first())
+            .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
             .map(|(name, _)| name.as_str())
             .collect();
-        words.contains(&"cargo")
+        commands
+            .iter()
+            .any(|command| command.runs("cargo").is_some())
             || self
                 .dependencies(recipe)
                 .into_iter()
@@ -61,11 +59,11 @@ impl Repository {
             .iter()
             .filter(|script| script.run_on_worktree_create)
             .filter_map(|script| {
-                let words: Vec<&str> = script.command.split_whitespace().collect();
-                let recipe = match words.as_slice() {
-                    ["just", recipe, ..] => *recipe,
-                    _ => return None,
-                };
+                let recipe = Command::script(&script.command)
+                    .first()?
+                    .runs("just")?
+                    .first()?
+                    .text;
                 if !justfile.builds(recipe, &mut BTreeSet::new()) {
                     return None;
                 }

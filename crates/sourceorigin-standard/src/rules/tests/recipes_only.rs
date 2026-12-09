@@ -1,6 +1,15 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
 
+/// The violation of `ci.yml`'s line `line`, which runs Cargo in `command`.
+fn runs_cargo(line: usize, command: &str) -> String {
+    format!(
+        ".github/workflows/ci.yml:{line}: `{command}` runs Cargo rather than a recipe: run a \
+         recipe of the justfile, or list the line in standard.toml's `cargo-in-ci` if no recipe \
+         fits (recipes-only)"
+    )
+}
+
 #[test]
 fn t3_and_ci_run_recipes() {
     let fixture = Fixture::new();
@@ -58,13 +67,6 @@ fn the_command_word_counts_not_the_first_word() {
              - run: FOO=1 cargo xtask dist\n      - run: |\n          # build; cargo test\n",
         )
         .write("standard.toml", "cargo-in-ci = [\"FOO=1 cargo xtask dist\"]\n");
-    let runs_cargo = |line: usize, command: &str| {
-        format!(
-            ".github/workflows/ci.yml:{line}: `{command}` runs Cargo rather than a recipe: run \
-             a recipe of the justfile, or list the line in standard.toml's `cargo-in-ci` if \
-             no recipe fits (recipes-only)"
-        )
-    };
     assert_eq!(
         fixture.violations(Rule::RecipesOnly),
         [
@@ -72,6 +74,26 @@ fn the_command_word_counts_not_the_first_word() {
             runs_cargo(7, "if cargo build; then echo ok; fi"),
             runs_cargo(8, "! cargo check"),
             runs_cargo(9, "env RUSTFLAGS=-Dwarnings cargo clippy"),
+        ]
+    );
+}
+
+#[test]
+fn comments_and_heredocs_are_text_and_substitutions_and_wrappers_run() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS).write(
+        ".github/workflows/ci.yml",
+        "on: push\njobs:\n  rust:\n    steps:\n      - run: |\n          just lint # then; cargo \
+         test\n          cat <<EOF > notes.md\n          cargo test\n          EOF\n      \
+         - run: version=$(cargo metadata --format-version 1)\n      \
+         - run: timeout 10m cargo test\n      - run: sudo -u ci cargo test\n",
+    );
+    assert_eq!(
+        fixture.violations(Rule::RecipesOnly),
+        [
+            runs_cargo(10, "version=$(cargo metadata --format-version 1)"),
+            runs_cargo(11, "timeout 10m cargo test"),
+            runs_cargo(12, "sudo -u ci cargo test"),
         ]
     );
 }
