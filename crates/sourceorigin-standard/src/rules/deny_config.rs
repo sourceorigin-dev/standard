@@ -4,9 +4,11 @@
 use serde::Deserialize;
 use toml::Spanned;
 
+use super::Finding;
+use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::toml_file::TomlFile;
-use super::{Finding, Repository};
+use super::workspaces::CargoWorkspace;
 
 /// cargo-deny's configuration, from the repository's root.
 pub(super) const PATH: &str = "deny.toml";
@@ -166,12 +168,12 @@ impl TomlFile<DenyConfig> {
     }
 }
 
-impl Repository {
-    /// What `deny.toml` lacks of the standard, or a missing `deny.toml`.
-    pub(super) fn deny_config(&self) -> Checked {
+impl CargoWorkspace {
+    /// What its `deny.toml` lacks of the standard, or its missing `deny.toml`.
+    pub(super) fn deny_config(&self, unreadable: &Unreadable) -> Checked {
         match &self.deny {
             Some(deny) => deny.checked(),
-            None if self.unreadable.contains(PATH) => Checked::default(),
+            None if unreadable.contains(PATH) => Checked::default(),
             None => vec![Finding {
                 path: PATH.into(),
                 line: 1,

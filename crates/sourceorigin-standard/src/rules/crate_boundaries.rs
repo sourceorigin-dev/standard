@@ -13,6 +13,7 @@ impl Repository {
     /// and each boundary naming no workspace crate.
     pub(super) fn crate_boundaries(&self) -> Vec<Finding> {
         let packages: BTreeMap<&str, &Package> = self
+            .workspace
             .metadata
             .packages
             .iter()
@@ -45,8 +46,16 @@ impl Repository {
         package: &Package,
         packages: &BTreeMap<&str, &Package>,
     ) -> Vec<Finding> {
-        let path = self.metadata.relative(&package.manifest_path).to_owned();
-        let manifest = self.manifests.iter().find(|manifest| manifest.path == path);
+        let path = self
+            .workspace
+            .metadata
+            .relative(&package.manifest_path)
+            .to_owned();
+        let manifest = self
+            .workspace
+            .manifests
+            .iter()
+            .find(|manifest| manifest.path == path);
         let mut reached = BTreeSet::new();
         let mut queue = VecDeque::from([(package, Vec::new())]);
         let mut findings = Vec::new();

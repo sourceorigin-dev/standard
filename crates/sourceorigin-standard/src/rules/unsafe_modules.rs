@@ -51,7 +51,7 @@ impl Repository {
         for source in &self.sources {
             let mut expects = Expects::default();
             expects.visit_file(&source.syntax);
-            let files = self.modules.of_file(&source.path);
+            let files = self.workspace.modules.of_file(&source.path);
             for (line, inline) in expects.found {
                 let modules: Vec<Vec<&str>> = files
                     .iter()

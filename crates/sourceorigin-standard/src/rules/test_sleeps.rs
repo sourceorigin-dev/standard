@@ -101,7 +101,11 @@ impl Repository {
                 paused: Vec::new(),
                 findings: Vec::new(),
             };
-            Walk::file(source, self.modules.is_test(&source.path), &mut sleeps);
+            Walk::file(
+                source,
+                self.workspace.modules.is_test(&source.path),
+                &mut sleeps,
+            );
             findings.extend(sleeps.findings);
         }
         findings

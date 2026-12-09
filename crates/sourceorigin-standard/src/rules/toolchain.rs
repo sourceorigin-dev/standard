@@ -4,8 +4,10 @@
 use serde::Deserialize;
 use toml::Spanned;
 
+use super::Finding;
+use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
-use super::{Finding, Repository};
+use super::workspaces::CargoWorkspace;
 
 /// The toolchain file, from the repository's root.
 pub(super) const PATH: &str = "rust-toolchain.toml";
@@ -29,12 +31,12 @@ struct Toolchain {
     components: Option<Spanned<Vec<String>>>,
 }
 
-impl Repository {
+impl CargoWorkspace {
     /// A missing toolchain file, which the fix writes (an unparsable one is
     /// `config-syntax`'s), a channel other than
     /// stable, and each required component it doesn't install.
-    pub(super) fn toolchain(&self) -> Checked {
-        if self.unreadable.contains(PATH) {
+    pub(super) fn toolchain(&self, unreadable: &Unreadable) -> Checked {
+        if unreadable.contains(PATH) {
             return Checked::default();
         }
         let Some(file) = &self.toolchain else {

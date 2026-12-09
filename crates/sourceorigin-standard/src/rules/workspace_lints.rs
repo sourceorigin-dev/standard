@@ -1,11 +1,12 @@
 //! `workspace-lints`: every crate inherits the workspace's lints, which all
 //! warn, but the Clippy lints the standard turns off, which are `allow`.
 
+use super::Finding;
 use super::fix::{Checked, Fix};
 use super::level::Level;
 use super::manifest::{ROOT, RootManifest, Setting};
 use super::toml_file::TomlFile;
-use super::{Finding, Repository};
+use super::workspaces::CargoWorkspace;
 
 /// The lints the standard requires the workspace to set to `warn`, as
 /// `[workspace.lints.<tool>] <lint>`.
@@ -170,7 +171,7 @@ impl LintLevel {
     }
 }
 
-impl Repository {
+impl CargoWorkspace {
     /// Each crate whose manifest lacks `[lints] workspace = true`, which
     /// Cargo allows only without lint tables of the crate's own; each lint
     /// the standard requires that the workspace doesn't set to `warn`; each

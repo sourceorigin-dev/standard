@@ -407,7 +407,7 @@ impl Repository {
             .iter()
             .filter(|source| !source.generated)
             .flat_map(|source| {
-                let crate_root = self.metadata.is_crate_root(&source.path);
+                let crate_root = self.workspace.metadata.is_crate_root(&source.path);
                 source
                     .doc_blocks
                     .iter()

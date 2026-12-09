@@ -17,8 +17,9 @@ impl Repository {
             return Vec::new();
         };
         let text = &agents_md.text;
-        let root = &self.metadata.workspace_root;
+        let root = &self.workspace.metadata.workspace_root;
         let mut findings: Vec<Finding> = self
+            .workspace
             .metadata
             .packages
             .iter()

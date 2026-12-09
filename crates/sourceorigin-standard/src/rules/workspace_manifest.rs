@@ -1,9 +1,10 @@
 //! `workspace-manifest`: one resolver and one edition, set by the root
 //! manifest.
 
+use super::Finding;
 use super::fix::{Checked, Fix};
 use super::manifest::ROOT;
-use super::{Finding, Repository};
+use super::workspaces::CargoWorkspace;
 
 /// The resolver the root manifest sets.
 const RESOLVER: &str = "3";
@@ -11,7 +12,7 @@ const RESOLVER: &str = "3";
 /// The edition `[workspace.package]` sets.
 const EDITION: &str = "2024";
 
-impl Repository {
+impl CargoWorkspace {
     /// The root manifest's resolver and edition when they aren't the
     /// standard's, and each crate that doesn't inherit the edition. A crate
     /// setting the workspace's edition itself is fixed to inherit it.

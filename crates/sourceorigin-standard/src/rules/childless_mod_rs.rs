@@ -33,7 +33,7 @@ impl Repository {
                     .any(|tests| tests.source.path == path);
             let shared = dir.ancestors().any(|dir| dir.ends_with("src/bin"))
                 || dir.parent().is_some_and(|up| {
-                    self.metadata.holds_roots(
+                    self.workspace.metadata.holds_roots(
                         up,
                         &[TargetKind::Test, TargetKind::Bench, TargetKind::Example],
                     )
@@ -72,7 +72,7 @@ impl Repository {
     /// or break the `#[path]` or manifest that names it.
     fn withheld_move(&self, path: &Path, dir: &Path, to: &Path) -> Option<&'static str> {
         let source = self.sources.iter().find(|source| source.path == path);
-        if self.metadata.is_crate_root(path) {
+        if self.workspace.metadata.is_crate_root(path) {
             Some("it is a target's root, which its manifest names")
         } else if self.named_by_path(path) {
             Some("a `#[path]` attribute names it")
@@ -84,7 +84,7 @@ impl Repository {
             Some("its directory holds other files")
         } else if source.is_none_or(|source| Source::names_files(&source.text)) {
             Some("it may name a file by a relative path")
-        } else if self.metadata.holds_roots(dir, &[TargetKind::Bin]) {
+        } else if self.workspace.metadata.holds_roots(dir, &[TargetKind::Bin]) {
             Some("its directory holds a binary's root")
         } else if self.files.contains(to) {
             Some("the file it would move to exists")
