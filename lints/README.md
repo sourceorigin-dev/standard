@@ -13,6 +13,7 @@ and how to challenge the lint when it is wrong.
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate defined in the function's own module, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`, `Arc<dyn Error>`) in a library's public API |
 | [`map_err_ignore`](src/map_err_ignore.rs) | a `map_err(\|_\| …)` on a `Result` whose error carries something, outside tests; an error whose type is zero-sized, such as tokio's `Elapsed`, passes; it replaces Clippy's lint of that name |
+| [`runtime_checked_constant`](src/runtime_checked_constant.rs) | an `.expect()` or `.unwrap()` on a constructor (`new`, `try_new`, `try_from`, `from_str`, `parse…`), `.parse()` or `.try_into()` whose receiver and arguments are all literals or `const`s, when the constructor is a stable `const fn` or code inside the workspace's root, outside tests, benchmarks and `const` contexts; report-only (`Allow`) for one release |
 
 ## In a repository
 
