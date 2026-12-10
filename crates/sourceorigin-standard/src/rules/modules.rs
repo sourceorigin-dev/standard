@@ -28,7 +28,9 @@ pub(super) struct Modules {
 /// What a file is to a target reaching it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Code {
-    /// Part of a library, binary or build script.
+    /// Part of a library.
+    Library,
+    /// Part of a binary or build script.
     Production,
     /// Part of an integration test or benchmark, or behind a module whose
     /// `cfg` holds only in tests.
@@ -75,6 +77,8 @@ impl Modules {
                 Code::Test
             } else if target.kind.contains(&TargetKind::Example) {
                 Code::Example
+            } else if target.kind.iter().any(|kind| kind.is_library()) {
+                Code::Library
             } else {
                 Code::Production
             };
@@ -107,6 +111,13 @@ impl Modules {
     /// Whether only examples reach `path`.
     pub(super) fn is_example(&self, path: &Path) -> bool {
         self.only(path, Code::Example)
+    }
+
+    /// Whether a library reaches `path` outside its test code.
+    pub(super) fn in_library(&self, path: &Path) -> bool {
+        self.codes
+            .get(path)
+            .is_some_and(|codes| codes.contains(&Code::Library))
     }
 
     /// Whether some target reaches `path`, and every one as `code`.

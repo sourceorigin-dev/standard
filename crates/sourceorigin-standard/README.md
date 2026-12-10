@@ -94,7 +94,7 @@ A repository adopts the standard in seven steps:
 - `inline-tests`: An inline `#[cfg(test)] mod … { }` (or one whose `cfg` requires a feature named for tests) at the top level of a file a target reaches outside test code spans fewer than 50 lines or at most 30% of the file's; a larger one is a file of its own, `mod tests;`.
 - `inline-limits`: `Duration::from_*` with a number, or arithmetic on numbers, sits only in a `const` or `static` item, a `const fn` or test code: a limit, timeout or size is a named constant. Test code is what a test attribute such as `#[tokio::test]`, or a `cfg` requiring `test` or a feature named for tests (`test-util`), marks, the files such a module declares, and integration tests and benchmarks. No rule that walks a file's syntax, this one included, reads a Dylint library's UI cases, a lint's inputs.
 - `no-json-macro`: Code outside tests, in the crates `standard.toml`'s `no-json-macro` lists, invokes no `json!`: it serializes structs. Each name there is a workspace crate.
-- `errors-module`: When `standard.toml` sets `errors-module`, such as `"errors"`, each crate's `enum Error` deriving `Error`, such as `thiserror::Error`, in its `src` and outside test code, is `pub` and lives in `src/<errors-module>.rs` (or `src/<errors-module>/mod.rs`), beside a generic `pub type Result` naming it, as its argument or its default: `Result<T, E = Error>` counts. A module's own error, such as `ParseVersionError`, may live in its module.
+- `errors-module`: When `standard.toml` sets `errors-module = true`, each library's `enum Error` deriving `Error`, such as `thiserror::Error`, in a module its library target reaches outside test code, is `pub` and lives in `src/errors.rs` (or `src/errors/mod.rs`), beside a generic `pub type Result` naming that `Error` (as `Error`, `self::Error` or `crate::errors::Error`), as its argument or its default: `Result<T, E = Error>` counts. A module's own error, such as `ParseVersionError`, may live in its module, and a binary's `Error` isn't checked.
 - `test-sleeps`: In test code, as `inline-limits` defines it, each call of a function named `sleep` or `sleep_until`, such as `std::thread::sleep` or `tokio::time::sleep`, sits in a statement directly under a `// wall-clock: <why>` comment: a test waits on the event that shows what it waits for, and says why when nothing signals it. Calls in a function whose test attribute sets `start_paused = true` pass.
 - `route-literals`: When `standard.toml`'s `route-modules` lists modules, such as `my_app::routes`, code outside them, tests and examples passes no string literal starting with `/` to `Router::route`, `route_service`, `nest` or `nest_service`, or to a `Redirect` constructor: it uses the paths those modules name. Each listed module is a file of a library or binary.
 - `duplicate-items`: No function body outside test code with at least 20 tokens repeats another, token for token once its local bindings (parameters and the names its patterns bind) are renamed in the order they appear; paths, fields, methods and types stay as written.
@@ -130,9 +130,9 @@ cargo-in-ci = ["cargo +1.85 check --locked --workspace"]
 # `json!`.
 no-json-macro = ["my_protocol"]
 
-# The module each crate's `enum Error` lives in, `pub`, beside a `Result`
-# naming it: `src/errors.rs` here. Unset, the crates' errors aren't checked.
-errors-module = "errors"
+# Each library's `enum Error` lives in `src/errors.rs`, `pub`, beside a
+# `Result` naming it. Unset, the crates' errors aren't checked.
+errors-module = true
 
 # The modules that name the HTTP paths routers and redirects use; code
 # elsewhere passes them no `/…` literal. Unset, paths aren't checked.

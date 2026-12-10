@@ -21,6 +21,10 @@ fn each_crates_error_is_public_in_the_errors_module_beside_its_result() {
             "#[derive(Debug, Error)]\npub enum ParseVersionError {}\n",
         )
         .write(
+            "crates/core/src/bin/tool.rs",
+            "#[derive(Debug, thiserror::Error)]\nenum Error {}\nfn main() {}\n",
+        )
+        .write(
             "crates/core/tests/it.rs",
             "#[derive(Debug, Error)]\nenum Error {}\n",
         )
@@ -29,7 +33,7 @@ fn each_crates_error_is_public_in_the_errors_module_beside_its_result() {
         .write(
             "crates/nested/src/errors/mod.rs",
             "mod native;\n#[derive(Error)]\npub enum Error {}\n\
-             pub type Result<T> = std::result::Result<T, Error>;\n",
+             pub type Result<T> = std::result::Result<T, crate::errors::Error>;\n",
         )
         .write("crates/nested/src/errors/native.rs", "")
         .add_crate("rhi", INHERITS)
@@ -43,10 +47,10 @@ fn each_crates_error_is_public_in_the_errors_module_beside_its_result() {
         .write(
             "crates/app/src/errors.rs",
             "#[derive(Debug, thiserror::Error)]\nenum Error {}\n\
-             pub type Result<T> = std::result::Result<T, String>;\n",
+             pub type Result<T> = std::result::Result<T, std::io::Error>;\n",
         );
     assert_eq!(fixture.violations(Rule::ErrorsModule), Vec::<String>::new());
-    fixture.write("standard.toml", "errors-module = \"errors\"\n");
+    fixture.write("standard.toml", "errors-module = true\n");
     assert_eq!(
         fixture.violations(Rule::ErrorsModule),
         [

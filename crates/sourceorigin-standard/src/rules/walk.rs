@@ -55,8 +55,8 @@ pub(super) trait Inspect {
     /// none in a macro's arguments, which the compiler hasn't expanded.
     fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope, _found: &mut Found<'_>) {}
 
-    /// An enum, such as `enum Error { … }`, in the scope of the items
-    /// around it.
+    /// An enum, such as `enum Error { … }`, in the scope its attributes
+    /// set.
     fn item_enum(&mut self, _item: &syn::ItemEnum, _scope: Scope, _found: &mut Found<'_>) {}
 }
 
@@ -130,14 +130,16 @@ impl Repository {
 /// Visits each item kind in the scope its attributes set, in a constant
 /// scope where `const` holds of it, and passes the function `fn` finds in
 /// it to [`Inspect::function`]. Its own items are a trait impl's where
-/// `impl` holds of it.
+/// `impl` holds of it. `inspect` names the [`Inspect`] method it is passed
+/// to, in its own scope.
 macro_rules! scoped {
-    ($($visit:ident($node:ty) $(const $constant:expr)? $(, fn $function:expr)? $(, impl $trait_impl:expr)?;)*) => {
+    ($($visit:ident($node:ty) $(const $constant:expr)? $(, fn $function:expr)? $(, impl $trait_impl:expr)? $(, inspect $hook:ident)?;)*) => {
         $(
             fn $visit(&mut self, node: &'ast $node) {
                 let outer = self.scope;
                 self.scope.test |= node.attrs.test();
                 $(self.scope.constant |= $constant(node);)?
+                $(self.inspect.$hook(node, self.scope, &mut self.found);)?
                 $(
                     let (signature, body) = $function(node);
                     let function = Function {
@@ -172,7 +174,8 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_foreign_item_fn(syn::ForeignItemFn),
             fn |node: &'ast syn::ForeignItemFn| (&node.sig, None);
         visit_item_struct(syn::ItemStruct);
-        visit_item_enum(syn::ItemEnum);
+        visit_item_enum(syn::ItemEnum), inspect item_enum;
+        visit_impl_item_type(syn::ImplItemType), inspect impl_type;
         visit_item_type(syn::ItemType);
         visit_trait_item_type(syn::TraitItemType);
         visit_item_const(syn::ItemConst) const |_| true;
@@ -189,11 +192,6 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit::visit_attribute(self, attribute);
     }
 
-    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
-        self.inspect.item_enum(item, self.scope, &mut self.found);
-        visit::visit_item_enum(self, item);
-    }
-
     fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {
         let outer = self.scope.statement;
         self.scope.statement = statement.span().start().line;
@@ -204,14 +202,6 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
     fn visit_type_path(&mut self, path: &'ast syn::TypePath) {
         self.inspect.type_path(path, self.scope, &mut self.found);
         visit::visit_type_path(self, path);
-    }
-
-    fn visit_impl_item_type(&mut self, item: &'ast syn::ImplItemType) {
-        let outer = self.scope;
-        self.scope.test |= item.attrs.test();
-        self.inspect.impl_type(item, self.scope, &mut self.found);
-        visit::visit_impl_item_type(self, item);
-        self.scope = outer;
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
