@@ -209,13 +209,13 @@ pub enum Drift {
     /// A job's `run:` script runs `just` with no recipe `check-changed` can
     /// read (an expression such as `${{ matrix.recipe }}`, a flag, a quoted
     /// word, a word that is neither a recipe nor a module of the justfile, or
-    /// none), runs `just` in a `working-directory` other than `.`, or runs a
-    /// command that is an expression, such as `${{ matrix.run }}` with no
-    /// matrix entry holding `run`, or whose matrix holds more than a
-    /// non-empty `include`, or after `&&` or an assignment. Or a job calling a
-    /// recipe has an `if:` other than `changes` outputs compared with `'true'`
-    /// and joined by `||`, `github.event_name != 'push'`, or both joined by
-    /// `&&`, such as one negating an output.
+    /// none), runs `just` in a `working-directory` other than `.` or after a
+    /// `cd` or `pushd`, or runs a command that is an expression, such as
+    /// `${{ matrix.run }}` with no matrix entry holding `run`, or whose matrix
+    /// holds more than a non-empty `include`, or after `&&` or an assignment.
+    /// Or a job calling a recipe has an `if:` other than outputs compared
+    /// with `'true'` and joined by `||`, `github.event_name != 'push'`, or
+    /// both joined by `&&`.
     #[error("job `{job}` has `{script}`, which check-changed can't read")]
     Unreadable {
         /// The job's key, and its matrix leg's name, such as `rust (lint)`.

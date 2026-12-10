@@ -70,9 +70,9 @@ pub(super) struct WorkflowJob {
     /// The lines of its `run:` scripts that call no recipe `check-changed`
     /// can read, such as `just ${{ matrix.recipe }}`, a command that is an
     /// expression, such as `${{ matrix.run }}` with no matrix entry holding
-    /// `run`, or a `just` run in a `working-directory` other than `.`; and
-    /// its `if:`, as `if: <expression>`, when it calls a recipe and
-    /// [`Workflow::gate`] can't read it.
+    /// `run`, or a `just` run in a `working-directory` other than `.` or
+    /// after a `cd` or `pushd`; and its `if:`, as `if: <expression>`, when it
+    /// calls a recipe and [`Workflow::gate`] can't read it.
     pub(super) unreadable: Vec<String>,
 }
 
@@ -399,14 +399,22 @@ impl WorkflowJob {
     /// `nix develop --command just docs` or `web test` in `just web test`,
     /// each run when the outputs `gate` reads hold, and the lines whose
     /// `just` calls none it can read, whose command is an expression, as in
-    /// `${{ matrix.run }}` or `make && ${{ matrix.run }}`, or that call
-    /// `just` `elsewhere` than the repository's root, where another justfile
-    /// runs. Only a `just` that is a command word, as [`Command::runs`] finds
-    /// it, calls a recipe: one in quotes, a comment, a heredoc's body or
-    /// another command's arguments calls nothing.
+    /// `make && ${{ matrix.run }}`, or that run `just` outside the
+    /// repository's root: after a `cd` or `pushd`, or anywhere when
+    /// `elsewhere` is true. Only a `just` that is a command word, as
+    /// [`Command::runs`] finds it, calls a recipe: one in quotes, a comment,
+    /// a heredoc's body or another command's arguments calls nothing.
     fn read(&mut self, script: &str, gate: &BTreeSet<String>, elsewhere: bool, modules: &Modules) {
         let shell = Workflow::substituted(script);
+        let mut elsewhere = elsewhere;
         for command in Command::script(&shell) {
+            if ["cd", "pushd"]
+                .iter()
+                .any(|program| command.runs(program).is_some())
+            {
+                elsewhere = true;
+                continue;
+            }
             let called = match command.runs("just") {
                 Some(just) => {
                     let words: Vec<&str> = just[1..].iter().map(|word| word.text).collect();
