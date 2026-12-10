@@ -130,11 +130,24 @@ impl CommandExt for Command {
     }
 }
 
-/// `command`'s program and arguments, joined by spaces, as an error names it.
-fn line(command: &Command) -> String {
+/// `command`'s program and arguments, as a shell runs them: joined by
+/// spaces, each holding anything but letters, digits and `-_./:=@%+,` in
+/// single quotes.
+pub(crate) fn line(command: &Command) -> String {
     std::iter::once(command.get_program())
         .chain(command.get_args())
-        .map(|part| part.to_string_lossy())
+        .map(|part| {
+            let part = part.to_string_lossy();
+            if !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_./:=@%+,".contains(c))
+            {
+                part.into_owned()
+            } else {
+                format!("'{}'", part.replace('\'', "'\\''"))
+            }
+        })
         .collect::<Vec<_>>()
         .join(" ")
 }

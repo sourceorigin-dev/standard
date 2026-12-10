@@ -6,6 +6,7 @@ mod coverage;
 mod file;
 mod metadata;
 mod noun;
+pub mod release;
 pub mod rules;
 mod shell;
 #[cfg(test)]
