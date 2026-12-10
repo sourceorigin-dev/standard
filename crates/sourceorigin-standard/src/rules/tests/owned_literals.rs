@@ -64,6 +64,12 @@ fn known(code: &str) -> bool {
         _ => false,
     }
 }
+#[cfg(test)]
+lazy_static! { static ref X: &str = "not_found"; }
+fn logged() {
+    #[cfg(test)]
+    tracing::info!(code = "not_found"; "seen");
+}
 "#;
 
 #[test]

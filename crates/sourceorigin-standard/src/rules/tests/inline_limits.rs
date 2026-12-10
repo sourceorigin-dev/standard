@@ -27,6 +27,10 @@ fn fixture() -> Duration { Duration::from_secs(3) }
 fn attest() -> Duration { Duration::from_secs(4) }
 #[cfg(feature = "integration-tests")]
 fn integration() -> Duration { Duration::from_secs(4) }
+fn stmt_if(x: bool) { #[cfg(test)] if x { std::thread::sleep(Duration::from_secs(1)); } }
+fn stmt_call() { #[cfg(test)] std::thread::sleep(Duration::from_secs(2)); }
+fn stmt_macro() { #[cfg(test)] println!("{:?}", Duration::from_secs(3)); }
+fn stmt_method(x: Waiter) { #[cfg(test)] x.wait(Duration::from_secs(4)); }
 "#;
 
 /// A `Duration` with a literal.

@@ -27,7 +27,8 @@ fn no_error_is_unit_outside_test_code() {
          fn fine() -> io::Result<()> {\n    Ok(())\n}\n\
          #[cfg(test)]\nmod tests {\n    fn helper() -> Result<(), ()> {\n        Ok(())\n    }\n}\n\
          #[cfg(all(test, unix))]\nimpl FromStr for Fixture {\n    type Err = ();\n}\n\
-         fn local() {\n    #[cfg(test)]\n    let r: Result<(), ()> = Ok(());\n}\n",
+         fn local() {\n    #[cfg(test)]\n    let r: Result<(), ()> = Ok(());\n}\n\
+         fn unit() {\n    #[cfg(test)]\n    {\n        let _: Option<Result<(), ()>> = None;\n    }\n}\n",
         );
     let fix = "an error of `()` says nothing of what failed: return an error type that does, or \
                an `Option` when absence is the only failure (unit-error)";
