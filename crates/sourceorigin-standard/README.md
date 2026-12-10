@@ -92,7 +92,7 @@ A repository adopts the standard in seven steps:
 - `route-literals`: When `standard.toml`'s `route-modules` lists modules, such as `my_app::routes`, code outside them, tests and examples passes no string literal starting with `/` to `Router::route`, `route_service`, `nest` or `nest_service`, or to a `Redirect` constructor: it uses the paths those modules name. Each listed module is a file of a library or binary.
 - `duplicate-items`: No function body outside test code with at least 20 tokens repeats another, token for token once its local bindings (parameters and the names its patterns bind) are renamed in the order they appear; paths, fields, methods and types stay as written.
 - `tracing-fields`: Outside tests, no `tracing` event or span macro (`info!`, `info_span!`, `event!`, …) records a field whose name, or a run of its dotted parts, `standard.toml`'s `denied-fields` lists: `query` denies `db.query.text`, `url.query` only `url.query` and `http.url.query`. Nor does an `#[instrument]` function in its `fields(…)`, and each one outside tests has `skip_all`: it records each argument it doesn't skip, which can hold a secret its name doesn't show. Any attribute named `instrument` counts, since an alias hides whose it is: another crate's needs a deviation.
-- `skills-synced`: Each skill in `.agents/skills` that comes from sourceorigin-standard (`standard`, `cleanup`, `docs` and `review-pass`, and any other whose `SKILL.md` says it is synced) matches the crate's copy, file for file. `cargo xtask standard skills` writes them.
+- `skills-synced`: Each skill in `.agents/skills` that comes from sourceorigin-standard (`standard`, `cleanup`, `docs` and `review-pass`, and any other whose `SKILL.md` says it is synced) matches the crate's copy, file for file, and `.gitattributes` marks its files `linguist-generated`, so GitHub collapses them in diffs. `cargo xtask standard skills` writes them, and appends a missing `.agents/skills/<name>/** linguist-generated` line.
 <!-- rules:end -->
 
 Each rule is a variant of [`Rule`]: its name is the one `standard.toml` and
@@ -253,8 +253,9 @@ arguments after `standard`, and `--help` prints its usage:
   causing the most friction.
 - `cargo xtask standard rules` prints [`rules::describe`], the list above.
 - `cargo xtask standard skills` runs [`rules::sync_skills`], which writes
-  the crate's [skills](#skills) into `.agents/skills` and prints each file
-  it changed.
+  the crate's [skills](#skills) into `.agents/skills`, marks them
+  `linguist-generated` in `.gitattributes`, and prints each file it
+  changed.
 
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
 [`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
@@ -286,9 +287,12 @@ written once and can't drift apart:
   which suggestions ship as pull requests.
 
 `cargo xtask standard skills` writes each into `.agents/skills/<name>/`,
-its `SKILL.md` saying it is synced and where to change it. The
-`skills-synced` rule fails while a copy is missing or differs from the
-crate's, or the crate no longer ships it, and `--fix` syncs them. What differs per
+its `SKILL.md` saying it is synced and where to change it, and appends
+`.agents/skills/<name>/** linguist-generated` to `.gitattributes` where no
+line marks it, so GitHub collapses the copies in diffs. The
+`skills-synced` rule fails while a copy is missing, differs from the
+crate's or isn't marked generated, or the crate no longer ships it, and
+`--fix` syncs them. What differs per
 repository comes from the repository's own files: its issue tracker,
 surfaces and hazards from `AGENTS.md`, its documentation page, and its areas
 from the workspace's layout. Skills of the repository's own, without the

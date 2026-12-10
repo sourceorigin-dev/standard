@@ -87,6 +87,33 @@ fn sync_writes_every_skill_with_its_marker_after_the_frontmatter() {
 }
 
 #[test]
+fn a_skill_gitattributes_doesnt_mark_generated_fails_naming_its_line_and_sync_appends_it() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS);
+    let attributes = fixture
+        .read(".gitattributes")
+        .replace(".agents/skills/docs/** linguist-generated\n", "");
+    let ours = format!("*.snap linguist-generated\n{attributes}");
+    fixture.write(".gitattributes", &ours);
+    assert_eq!(
+        fixture.violations(Rule::SkillsSynced),
+        [
+            ".gitattributes:1: `.gitattributes` doesn't mark the `docs` skill's copy \
+             `linguist-generated`, so GitHub shows it in diffs: add \
+             `.agents/skills/docs/** linguist-generated`, as `cargo xtask standard skills` does \
+             (skills-synced)"
+        ]
+    );
+
+    sync_skills(fixture.0.root()).expect("the skills are synced");
+    assert_eq!(
+        fixture.read(".gitattributes"),
+        format!("{ours}.agents/skills/docs/** linguist-generated\n")
+    );
+    assert_eq!(fixture.violations(Rule::SkillsSynced), Vec::<String>::new());
+}
+
+#[test]
 fn an_edited_copy_fails_at_its_first_changed_line_and_fix_restores_it_keeping_untracked_files() {
     let fixture = Fixture::new();
     fixture.add_crate("core", INHERITS);

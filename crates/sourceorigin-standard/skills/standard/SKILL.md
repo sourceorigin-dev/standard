@@ -146,7 +146,8 @@ summary lists, and why it is needed. Add the label only once they grant it.
 The skills in `.agents/skills/` whose `SKILL.md` says they are synced are
 copies of the crate's. Don't edit them here: change them in
 sourceorigin-standard. `cargo xtask standard skills` rewrites them from the
-crate, and the `skills-synced` rule fails while a copy differs.
+crate and marks each `linguist-generated` in `.gitattributes`, and the
+`skills-synced` rule fails while a copy differs or isn't marked.
 
 ## Add or change a rule
 
