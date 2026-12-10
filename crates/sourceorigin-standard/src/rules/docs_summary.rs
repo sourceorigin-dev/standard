@@ -13,6 +13,9 @@ use super::{Finding, Repository};
 /// mdBook's configuration, from the repository's root.
 pub(super) const BOOK: &str = "book.toml";
 
+/// The directory of the book's pages when `book.toml` sets no `src`.
+pub(super) const SRC: &str = "src";
+
 /// `book.toml`, reduced to where the pages are.
 #[derive(Deserialize)]
 pub(super) struct Book {
@@ -31,7 +34,7 @@ impl Book {
             self.book
                 .as_ref()
                 .and_then(|book| book.src.as_deref())
-                .unwrap_or("src"),
+                .unwrap_or(SRC),
         )
     }
 }

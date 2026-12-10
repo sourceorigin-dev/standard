@@ -8,8 +8,7 @@ use crate::noun::Noun;
 use crate::workspace::Workspace;
 
 /// What `cargo xtask standard` takes.
-const USAGE: &str =
-    "usage: cargo xtask standard [--fix | report | rules | skills | msrv [cargo check options]]";
+const USAGE: &str = "usage: cargo xtask standard [--fix | report | rules | skills | msrv [cargo check options] | docs]";
 
 /// Why `cargo xtask standard` couldn't run.
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +47,8 @@ enum Command {
     /// Checks the published crates with the Rust `rust-version` promises,
     /// passing these options on to `cargo check`.
     Msrv(Vec<String>),
+    /// Builds the book and checks the documentation's links.
+    Docs,
     /// Prints the usage.
     Help,
 }
@@ -62,6 +63,7 @@ impl Command {
             Some("report") => Self::Report,
             Some("rules") => Self::Rules,
             Some("skills") => Self::Skills,
+            Some("docs") => Self::Docs,
             Some("msrv") => {
                 return Ok(Self::Msrv(
                     args.map(|arg| arg.as_ref().to_owned()).collect(),
@@ -119,6 +121,11 @@ impl Command {
                     "check the published crates with their `rust-version`",
                 ));
             }
+            Self::Docs => {
+                return Workspace::new(root)
+                    .check_docs()
+                    .map_err(rules("check the book and the documentation's links"));
+            }
             Self::Help => println!("{USAGE}"),
         }
         Ok(ExitCode::SUCCESS)
@@ -153,6 +160,7 @@ mod tests {
             (&["report"], Command::Report),
             (&["rules"], Command::Rules),
             (&["skills"], Command::Skills),
+            (&["docs"], Command::Docs),
             (&["msrv"], Command::Msrv(Vec::new())),
             (
                 &["msrv", "--all-features"],
@@ -164,7 +172,12 @@ mod tests {
         ] {
             assert_eq!(parse(args).ok(), Some(command), "{args:?}");
         }
-        for args in [&["--fixx"][..], &["rules", "--fix"], &["skills", "extra"]] {
+        for args in [
+            &["--fixx"][..],
+            &["rules", "--fix"],
+            &["skills", "extra"],
+            &["docs", "--offline"],
+        ] {
             assert!(
                 matches!(parse(args), Err(RunError::Usage(_))),
                 "{args:?} is rejected"

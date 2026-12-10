@@ -15,6 +15,7 @@ mod config_comments;
 mod config_syntax;
 mod crate_boundaries;
 mod deny_config;
+mod docs_check;
 mod docs_images;
 mod docs_summary;
 mod duplicate_items;

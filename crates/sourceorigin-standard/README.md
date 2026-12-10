@@ -84,6 +84,7 @@ A repository adopts the standard in seven steps:
 - `scheduled-audit`: A workflow runs `just audit` (or `cargo deny`) on a `schedule` at least weekly: a cron whose day of the month and month are `*`.
 - `pr-template`: `.github/pull_request_template.md` has the headings `## What and why` and `## Testing`.
 - `docs-summary`: With a `book.toml`, every Markdown page under its `src` is linked from its `SUMMARY.md`, or included in a page with `{{#include …}}`.
+- `docs-check`: With a `book.toml`, `just docs` runs `cargo xtask standard docs`, itself or through a recipe it runs, as does a recipe a step of `.github/workflows/ci.yml` runs, and `[workspace.package]` names the repository, `repository = "https://github.com/<owner>/<name>"`. The command builds the book, failing on any mdBook warning, then checks the links of every Markdown file and of the built book offline with lychee, failing a link to the repository on GitHub that doesn't point at `main`.
 - `docs-images`: Every image in a Markdown file, outside code and the skills synced from this crate, has alt text: `![what it shows](…)`, or an `<img>` with a non-empty `alt`.
 - `wording`: No Markdown file but a synced skill's, nor `///` or `//!` comment in a Rust file that isn't generated, holds, as a word of its prose (not code, a link's destination, an HTML tag or a URL, nor part of a name such as `my_lib`, `lib.rs` or `lib@example.com`), a spelling the crate's defaults reject, such as `utilize` for `use` or `in order to` for `to`, or that `standard.toml`'s `[wording]` does, such as `"Source Origin" = "SourceOrigin"`.
 - `childless-mod-rs`: A module is `foo/mod.rs` only when its directory holds another Rust file, parsed or not; otherwise it is `foo.rs`. A `mod.rs` beside an integration test's, benchmark's or example's root, such as `tests/common/mod.rs`, passes, and so does one under `src/bin`, where binaries share modules.
@@ -263,6 +264,14 @@ arguments after `standard`, and `--help` prints its usage:
   `--all-features`. The `msrv` rule wants `just msrv` to run it, and CI to
   run it through a recipe, so no repository reads `rust-version` or lists
   its published crates in a script of its own.
+- `cargo xtask standard docs` builds the book with `mdbook build`, failing
+  on any warning, then checks the links of every Markdown file (but the
+  book's `SUMMARY.md`, which mdBook checks) and of the built book with
+  `lychee --offline`, which reads the repository's `lychee.toml`. A link
+  to the repository's GitHub, from `[workspace.package]`'s `repository`,
+  resolves to the checkout when it points at `main`, and fails on any
+  other branch or commit. The `docs-check` rule wants `just docs` to run
+  it, and CI to run it through a recipe.
 
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
 [`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
@@ -646,7 +655,7 @@ const CI: Ci = Ci {
     ],
 };
 
-/// `cargo xtask standard [--fix | report | rules | skills | msrv [options]]` and
+/// `cargo xtask standard [--fix | report | rules | skills | msrv [options] | docs]` and
 /// `cargo xtask check-changed [base]`. A real xtask parses its tasks with
 /// clap or by hand, and wraps errors with anyhow's context.
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
@@ -657,7 +666,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         ["check-changed", base @ ..] => {
             Ok(CI.run(root, base.first().copied().unwrap_or(DEFAULT_BASE))?)
         }
-        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options]] | check-changed [base])".into()),
+        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options] | docs] | check-changed [base])".into()),
     }
 }
 

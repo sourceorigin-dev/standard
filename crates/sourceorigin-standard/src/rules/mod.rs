@@ -21,6 +21,7 @@ mod config_comments;
 mod config_syntax;
 mod crate_boundaries;
 mod deny_config;
+mod docs_check;
 mod docs_images;
 mod docs_summary;
 mod duplicate_items;
@@ -357,6 +358,15 @@ rules! {
     /// With a `book.toml`, every Markdown page under its `src` is linked
     /// from its `SUMMARY.md`, or included in a page with `{{#include …}}`.
     DocsSummary = "docs-summary" => docs_summary,
+    /// With a `book.toml`, `just docs` runs `cargo xtask standard docs`,
+    /// itself or through a recipe it runs, as does a recipe a step of
+    /// `.github/workflows/ci.yml` runs, and `[workspace.package]` names the
+    /// repository, `repository = "https://github.com/<owner>/<name>"`. The
+    /// command builds the book, failing on any mdBook warning, then checks
+    /// the links of every Markdown file and of the built book offline with
+    /// lychee, failing a link to the repository on GitHub that doesn't
+    /// point at `main`.
+    DocsCheck = "docs-check" => docs_check,
     /// Every image in a Markdown file, outside code and the skills synced
     /// from this crate, has alt text: `![what it shows](…)`, or an `<img>`
     /// with a non-empty `alt`.
