@@ -729,6 +729,52 @@ stays in its recipe. `cargo-llvm-cov` and `cargo-nextest` must be
 installed.
 
 [`Workspace::coverage`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.coverage
+
+### Release steps
+
+The repositories release differently, so the crate ships the steps they
+share, in [`release`], rather than one command. A `cargo xtask release`
+orders them and adds its own:
+
+```rust,no_run
+use sourceorigin_standard::release::{Release, Version};
+use sourceorigin_standard::workspace;
+
+/// `cargo xtask release [--dry-run]`, from the latest `main`.
+fn release(version: Version, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let release = Release::new(workspace, dry_run);
+    release.check_clean()?;
+    release.step(workspace.command("cargo").args(["publish", "--locked", "--workspace"]))?;
+    release.tag(version, &format!("my-project {version}"))?;
+    release.close_milestone(version)?;
+    Ok(())
+}
+```
+
+- [`Version`] is `major.minor.patch`, parsed with `str::parse`. Its
+  [`tag`] is `v<version>`, and its [`milestone`] is `v<major>.<minor>`.
+- [`Release::check_clean`] fails while the working tree has uncommitted or
+  untracked changes. A caller with an `--allow-dirty` flag skips the call.
+- [`Release::tag`] tags `HEAD` `v<version>`, annotated, and pushes the tag.
+- [`Release::close_milestone`] closes the version's open milestone with
+  `gh`, or prints that none is open, as for a patch release.
+- [`Release::step`] runs any other command that changes something outside
+  the checkout, such as `cargo publish` or `gh release create`, as the
+  others do.
+
+In a dry run, each step that changes something outside the checkout prints
+its command, quoted as a shell takes it, instead of running it.
+`check_clean` only reads, so it runs either way.
+
+[`release`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/index.html
+[`Version`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html
+[`tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html#method.tag
+[`milestone`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html#method.milestone
+[`Release::check_clean`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.check_clean
+[`Release::tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.tag
+[`Release::close_milestone`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.close_milestone
+[`Release::step`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.step
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
