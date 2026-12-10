@@ -1,5 +1,6 @@
 //! `skills-synced`: the agent skills the crate ships, and a repository's
-//! copies of them in `.agents/skills`.
+//! copies of them in `.agents/skills`, which `.gitattributes` marks
+//! generated.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,9 @@ use crate::workspace::Workspace;
 
 /// Where a repository's skills live, from its root.
 pub(super) const DIR: &str = ".agents/skills";
+
+/// The file that marks the copies `linguist-generated`, from the root.
+const ATTRIBUTES: &str = ".gitattributes";
 
 /// The line a synced `SKILL.md` carries after its frontmatter.
 pub(super) const MARKER: &str = "<!-- Synced from the sourceorigin-standard crate by \
@@ -68,21 +72,34 @@ impl Skill {
         }
     }
 
+    /// Where its file at `path` is copied, from the repository's root.
+    fn copy_path(&self, path: &str) -> PathBuf {
+        Path::new(DIR).join(self.name).join(path)
+    }
+
     /// Each of its files' copy, by its path from the repository's root.
     fn copies(&self) -> impl Iterator<Item = (PathBuf, String)> {
-        self.files.iter().map(|(path, text)| {
-            (
-                Path::new(DIR).join(self.name).join(path),
-                Self::copy(path, text),
-            )
-        })
+        self.files
+            .iter()
+            .map(|(path, text)| (self.copy_path(path), Self::copy(path, text)))
+    }
+
+    /// The `.gitattributes` line that marks its copies `linguist-generated`.
+    fn attribute(&self) -> String {
+        format!("{DIR}/{}/** linguist-generated", self.name)
     }
 }
 
-/// The skills a repository holds under `.agents/skills`, each directory
-/// holding a file git tracks or would track, by name.
+/// The skills a repository holds under `.agents/skills`, and the crate's
+/// skills `.gitattributes` doesn't mark generated.
 #[derive(Debug, Default)]
-pub(super) struct Synced(BTreeMap<String, SkillDir>);
+pub(super) struct Synced {
+    /// Each directory holding a file git tracks or would track, by name.
+    dirs: BTreeMap<String, SkillDir>,
+    /// The names of the crate's skills with a copy `.gitattributes` doesn't
+    /// mark `linguist-generated`.
+    unmarked: BTreeSet<&'static str>,
+}
 
 /// A directory of `.agents/skills`.
 #[derive(Debug, Default)]
@@ -100,7 +117,9 @@ struct SkillDir {
 
 impl Synced {
     /// Loads the skills under `root`'s `.agents/skills`, as git lists them,
-    /// so the files it ignores, such as editors' swap files, don't count.
+    /// so the files it ignores, such as editors' swap files, don't count,
+    /// and asks git which of the crate's skills' copies `.gitattributes`
+    /// marks `linguist-generated`.
     pub(super) fn load(root: &Path) -> Result<Self, Error> {
         let mut synced = Self::default();
         let tracked = Workspace::new(root).tracked(&[DIR])?;
@@ -118,18 +137,34 @@ impl Synced {
             let Some(contents) = File(&root.join(&path)).bytes()? else {
                 continue;
             };
-            let dir = synced.0.entry(name).or_default();
+            let dir = synced.dirs.entry(name).or_default();
             if tracked.contains(&listed) {
                 dir.tracked.insert(path.clone());
             }
             dir.files.insert(path, contents);
         }
-        for (name, dir) in &mut synced.0 {
+        for (name, dir) in &mut synced.dirs {
             dir.marked = dir
                 .files
                 .get(&Path::new(DIR).join(name).join("SKILL.md"))
                 .is_some_and(|text| String::from_utf8_lossy(text).contains(MARKER));
         }
+        let copies: BTreeSet<String> = SKILLS
+            .iter()
+            .flat_map(|skill| skill.files.iter().map(|(path, _)| skill.copy_path(path)))
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let marked = Workspace::new(root).with_attribute("linguist-generated", &copies)?;
+        synced.unmarked = SKILLS
+            .iter()
+            .filter(|skill| {
+                skill
+                    .files
+                    .iter()
+                    .any(|(path, _)| !marked.contains(&*skill.copy_path(path).to_string_lossy()))
+            })
+            .map(|skill| skill.name)
+            .collect();
         Ok(synced)
     }
 
@@ -150,15 +185,18 @@ impl Synced {
     /// Each copy that is missing or differs from the crate's, and each file
     /// of a marked directory the crate doesn't ship, with the fix that
     /// writes or deletes it; one git doesn't track is reported without a
-    /// fix, as deleting it would lose it. A directory of the repository's
-    /// own that shares a skill's name is reported, and left alone.
+    /// fix, as deleting it would lose it. Each skill `.gitattributes`
+    /// doesn't mark generated, with the fix that appends its line. A
+    /// directory of the repository's own that shares a skill's name is
+    /// reported, and left alone.
     pub(super) fn checked(&self) -> Checked {
         let sync = "run `cargo xtask standard skills`, and change the skill in \
                     sourceorigin-standard instead";
         let mut checked = Checked::default();
         let mut copies = BTreeSet::new();
+        let mut attributes = Vec::new();
         for skill in SKILLS {
-            let dir = self.0.get(skill.name);
+            let dir = self.dirs.get(skill.name);
             if dir.is_some_and(|dir| !dir.marked) {
                 checked.findings.push(Finding {
                     path: Path::new(DIR).join(skill.name).join("SKILL.md"),
@@ -172,6 +210,20 @@ impl Synced {
                     ),
                 });
                 continue;
+            }
+            if self.unmarked.contains(skill.name) {
+                checked.findings.push(Finding {
+                    path: PathBuf::from(ATTRIBUTES),
+                    line: 1,
+                    message: format!(
+                        "`{ATTRIBUTES}` doesn't mark the `{}` skill's copy `linguist-generated`, \
+                         so GitHub shows it in diffs: add `{}`, as `cargo xtask standard skills` \
+                         does",
+                        skill.name,
+                        skill.attribute()
+                    ),
+                });
+                attributes.push(skill.attribute());
             }
             for (path, copy) in skill.copies() {
                 let found = dir.and_then(|dir| dir.files.get(&path));
@@ -199,7 +251,14 @@ impl Synced {
                 copies.insert(path);
             }
         }
-        for (name, dir) in self.0.iter().filter(|(_, dir)| dir.marked) {
+        if !attributes.is_empty() {
+            checked.fixes.push(Fix::append(
+                ATTRIBUTES,
+                "mark the synced skills `linguist-generated`".to_owned(),
+                attributes.join("\n"),
+            ));
+        }
+        for (name, dir) in self.dirs.iter().filter(|(_, dir)| dir.marked) {
             let what = if Skill::ships(name) {
                 format!("the `{name}` skill doesn't ship this file")
             } else {
@@ -233,8 +292,10 @@ impl Synced {
 
 impl Repository {
     /// Each synced skill's file that differs from the crate's copy, is
-    /// missing, or isn't the crate's, with its fix, and each directory of
-    /// the repository's own named for a skill the crate ships. A file that
+    /// missing, or isn't the crate's, with its fix, each skill
+    /// `.gitattributes` doesn't mark `linguist-generated`, with the line
+    /// that marks it, and each directory of the repository's own named for
+    /// a skill the crate ships. A file that
     /// isn't UTF-8 text is `config-syntax`'s to report; its fix stays.
     pub(super) fn skills_synced(&self) -> Checked {
         let mut checked = self.synced.checked();

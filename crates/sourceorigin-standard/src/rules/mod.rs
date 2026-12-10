@@ -416,8 +416,11 @@ rules! {
     TracingFields = "tracing-fields" => tracing_fields,
     /// Each skill in `.agents/skills` that comes from sourceorigin-standard
     /// (`standard`, `cleanup`, `docs` and `review-pass`, and any other whose
-    /// `SKILL.md` says it is synced) matches the crate's copy, file for file.
-    /// `cargo xtask standard skills` writes them.
+    /// `SKILL.md` says it is synced) matches the crate's copy, file for file,
+    /// and `.gitattributes` marks its files `linguist-generated`, so GitHub
+    /// collapses them in diffs. `cargo xtask standard skills` writes them,
+    /// and appends a missing `.agents/skills/<name>/** linguist-generated`
+    /// line.
     SkillsSynced = "skills-synced" => skills_synced,
 }
 
@@ -847,14 +850,16 @@ pub fn report(root: &Path) -> Result<Report, Error> {
 }
 
 /// Writes the crate's skills (`standard`, `cleanup`, `docs` and
-/// `review-pass`) into `.agents/skills` of the repository at `root`, removes
-/// the files of synced skills the crate no longer ships, and returns what it
-/// changed.
+/// `review-pass`) into `.agents/skills` of the repository at `root`, appends
+/// to `.gitattributes` a `linguist-generated` line for each skill it doesn't
+/// mark yet, removes the files of synced skills the crate no longer ships,
+/// and returns what it changed.
 /// `cargo xtask standard skills` calls it; [`fix`] does it too.
 ///
 /// # Errors
 ///
-/// When `.agents/skills` can't be read, or a file written or removed.
+/// When `.agents/skills` can't be read, git fails, or a file can't be read,
+/// written or removed.
 pub fn sync_skills(root: &Path) -> Result<Vec<Fix>, Error> {
     let mut fixes = Synced::load(root)?.checked().fixes;
     Fix::apply_all(root, &mut fixes)?;
