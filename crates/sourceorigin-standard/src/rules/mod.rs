@@ -75,7 +75,6 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
 use crate::ReadError;
 use crate::config::{self, Config, ConfigError, Stale};
@@ -227,11 +226,12 @@ rules! {
     WorkspaceManifest = "workspace-manifest" => workspace_manifest,
     /// When the root manifest's `[workspace.package]` sets `rust-version`,
     /// every crate of the root workspace that can be published inherits it
-    /// with `rust-version.workspace = true`, the justfile's `msrv` recipe
-    /// runs `cargo xtask standard msrv`, which installs that Rust, with the
-    /// targets `rust-toolchain.toml` lists, and runs `cargo check --locked`
-    /// with it on those crates, and a step of `.github/workflows/ci.yml`
-    /// runs `just msrv`.
+    /// with `rust-version.workspace = true`, and `just msrv` runs `cargo
+    /// xtask standard msrv`, itself or through a recipe it runs, as does a
+    /// recipe a step of `.github/workflows/ci.yml` runs. The command installs that
+    /// Rust, with the targets `rust-toolchain.toml` lists, fails unless
+    /// `rustc` is then that Rust, and runs `cargo check --locked` with it on
+    /// those crates.
     Msrv = "msrv" => msrv,
     /// Every workspace crate lives under `crates/`, `apps/` or `tools/`, the
     /// `xtask` crate in `tools/xtask`, and `.cargo/config.toml` aliases
@@ -456,18 +456,6 @@ pub enum Error {
     /// rules read.
     #[error(transparent)]
     JustDump(#[from] crate::JustDumpError),
-    /// `cargo metadata` can't read the workspace, for the file this
-    /// violation names.
-    #[error("{0}")]
-    Unreadable(Box<Violation>),
-    /// `cargo xtask standard msrv` ran in a workspace whose
-    /// `[workspace.package]` sets no `rust-version`.
-    #[error("`[workspace.package]` sets no `rust-version` to check")]
-    NoRustVersion,
-    /// `cargo xtask standard msrv` ran in a workspace with no crate that can
-    /// be published, which `rust-version` promises nothing to.
-    #[error("no crate can be published, so `rust-version` promises nothing")]
-    NothingPublished,
     /// Two fixes would change one file in ways that conflict, such as two
     /// edits of the same lines.
     #[error("`--fix` would change {} twice: {first}, and {second}", path.display())]
@@ -488,7 +476,7 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A file `--fix` edits isn't valid TOML.
+    /// A file `--fix` edits, or a command of [`run`] reads, isn't valid TOML.
     #[error("parse {}", path.display())]
     Toml {
         /// The file, from the repository's root.
@@ -872,27 +860,6 @@ pub fn report(root: &Path) -> Result<Report, Error> {
             Report::unreadable(unparsed.finding().of(Rule::ConfigSyntax))
         }
     })
-}
-
-/// Installs the Rust that `[workspace.package]`'s `rust-version` promises
-/// in the repository at `root`, with the targets `rust-toolchain.toml`
-/// lists, then runs `cargo check --locked` with it on every crate of the
-/// root workspace that can be published, passing `args` on, such as
-/// `--all-features`. Returns [`ExitCode::FAILURE`] when either fails.
-/// `cargo xtask standard msrv` calls it, and the `msrv` rule wants a recipe
-/// that does.
-///
-/// # Errors
-///
-/// When the repository can't be loaded, sets no `rust-version`, has no
-/// crate that can be published, or a command doesn't start.
-pub fn check_msrv(root: &Path, args: &[&str]) -> Result<ExitCode, Error> {
-    match Repository::load(root)? {
-        Loaded::Repository(repository) => repository.check_msrv(root, args),
-        Loaded::Unreadable(unparsed) => Err(Error::Unreadable(Box::new(
-            unparsed.finding().of(Rule::ConfigSyntax),
-        ))),
-    }
 }
 
 /// Writes the crate's skills (`standard`, `cleanup`, `docs` and

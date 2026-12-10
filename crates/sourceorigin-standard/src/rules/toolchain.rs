@@ -33,17 +33,6 @@ pub(super) struct ToolchainFile {
 struct Toolchain {
     channel: Option<Spanned<String>>,
     components: Option<Spanned<Vec<String>>>,
-    #[serde(default)]
-    targets: Vec<String>,
-}
-
-impl ToolchainFile {
-    /// The targets it installs besides the host's.
-    pub(super) fn targets(&self) -> &[String] {
-        self.toolchain
-            .as_ref()
-            .map_or(&[], |toolchain| &toolchain.get_ref().targets)
-    }
 }
 
 impl CargoWorkspace {

@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use super::Error;
 use crate::noun::Noun;
+use crate::workspace::Workspace;
 
 /// What `cargo xtask standard` takes.
 const USAGE: &str =
@@ -114,7 +115,7 @@ impl Command {
             }
             Self::Msrv(args) => {
                 let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                return super::check_msrv(root, &args).map_err(rules(
+                return Workspace::new(root).check_msrv(&args).map_err(rules(
                     "check the published crates with their `rust-version`",
                 ));
             }
@@ -127,15 +128,14 @@ impl Command {
 /// Runs `cargo xtask standard` on the repository at `root`, given the
 /// arguments after `standard`, as an xtask gets them: none checks the rules
 /// and prints each violation, `--fix` first makes their mechanical fixes,
-/// `report` prints the report as JSON, `rules` lists the rules, `skills`
-/// syncs the skills, `msrv` runs [`super::check_msrv`] with the arguments
-/// after it, and `--help`, `-h` or `help` prints the usage. Returns [`ExitCode::FAILURE`]
-/// when a rule is violated or a check fails.
+/// and each other form the crate's README lists, such as `report` or
+/// `msrv`, does what it says there. Returns [`ExitCode::FAILURE`] when a
+/// rule is violated or a check fails.
 ///
 /// # Errors
 ///
-/// When the arguments are none of those forms, or the repository can't be
-/// read or written.
+/// When the arguments are none of those forms, the repository can't be read
+/// or written, or a command doesn't start.
 pub fn run<I: IntoIterator<Item: AsRef<str>>>(root: &Path, args: I) -> Result<ExitCode, RunError> {
     Command::parse(args)?.run(root)
 }

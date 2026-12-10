@@ -38,31 +38,38 @@ fn a_promised_rust_is_inherited_by_published_crates_and_checked_in_ci() {
             ".github/workflows/ci.yml",
             "jobs:\n  msrv:\n    steps:\n      - run: just msrv-check\n",
         );
+    let does = "which checks the published crates with the Rust 1.88 `Cargo.toml` promises";
     assert_eq!(
         fixture.violations(Rule::Msrv),
         [
-            ".github/workflows/ci.yml:1: no step runs `just msrv`, so CI doesn't check the Rust \
-             1.88 `Cargo.toml` promises: run it in a job (msrv)",
+            format!(
+                ".github/workflows/ci.yml:1: no step runs `just msrv`, or another recipe running \
+                 `cargo xtask standard msrv`, {does}: run it in a job (msrv)"
+            ),
             "crates/older/Cargo.toml:5: the crate can be published, but doesn't promise the \
              workspace's Rust 1.88: inherit it with `rust-version.workspace = true`, or set \
-             `publish = false` (msrv)",
+             `publish = false` (msrv)"
+                .to_owned(),
             "crates/published/Cargo.toml:1: the crate can be published, but doesn't promise the \
              workspace's Rust 1.88: inherit it with `rust-version.workspace = true`, or set \
-             `publish = false` (msrv)",
-            "justfile:1: `Cargo.toml` promises Rust 1.88, but no `msrv` recipe checks it: add \
-             one running `cargo xtask standard msrv`, with any options `cargo check` takes, such \
-             as `--all-features` (msrv)",
+             `publish = false` (msrv)"
+                .to_owned(),
+            format!(
+                "justfile:1: `just msrv` doesn't run `cargo xtask standard msrv`, {does}: run it \
+                 in the `msrv` recipe, or in a recipe it runs (msrv)"
+            ),
         ]
     );
 
     fixture
         .write(
             "justfile",
-            "msrv:\n    @cargo xtask standard msrv --all-features\n",
+            "msrv: check\ncheck:\n    @cargo xtask standard msrv --all-features\n",
         )
         .write(
             ".github/workflows/ci.yml",
-            "jobs:\n  msrv:\n    steps:\n      - run: |\n          just msrv\n",
+            "jobs:\n  msrv:\n    steps:\n      - run: |\n          nix develop --command just \
+             check\n",
         )
         .fix_rule(Rule::Msrv);
     assert_eq!(

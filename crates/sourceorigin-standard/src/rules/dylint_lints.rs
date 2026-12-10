@@ -1,13 +1,13 @@
 //! `dylint-lints`: the repository loads the standard's Dylint lints, and CI
 //! runs them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, InlineTable, Value};
 
 use super::fix::{Checked, Fix};
 use super::manifest::{Dylint, ROOT, Setting};
-use super::workflows::{CI, Workflow};
+use super::workflows::Workflow;
 use super::yaml::Node;
 use super::{Finding, Repository};
 
@@ -19,6 +19,9 @@ const PATTERN: &str = "lints";
 
 /// The cfg the lints' exceptions use, which `check-cfg` declares.
 const CHECK_CFG: &str = "cfg(dylint_lib, values(any()))";
+
+/// The workflow whose jobs the `ci` check sums up.
+const CI: &str = ".github/workflows/ci.yml";
 
 /// The tool that runs the lints, which CI installs.
 const TOOL: &str = "cargo-dylint";
@@ -69,14 +72,19 @@ impl Repository {
                     .to_owned(),
             });
         }
-        let installs = self.ci().into_iter().flat_map(Workflow::steps).any(|step| {
-            let with = step.get("with").map_or_default(Node::entries);
-            with.iter()
-                .map(|(_, value)| value)
-                .chain(step.get("run"))
-                .filter_map(Node::as_str)
-                .any(|text| text.contains(TOOL))
-        });
+        let installs = self
+            .workflows
+            .iter()
+            .filter(|workflow| workflow.path == Path::new(CI))
+            .flat_map(Workflow::steps)
+            .any(|step| {
+                let with = step.get("with").map_or_default(Node::entries);
+                with.iter()
+                    .map(|(_, value)| value)
+                    .chain(step.get("run"))
+                    .filter_map(Node::as_str)
+                    .any(|text| text.contains(TOOL))
+            });
         if !installs && !self.unreadable.contains(CI) {
             checked.findings.push(Finding {
                 path: CI.into(),

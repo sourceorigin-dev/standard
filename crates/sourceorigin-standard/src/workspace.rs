@@ -326,6 +326,20 @@ impl<'a> Workspace<'a> {
         Ok(status.success())
     }
 
+    /// Runs `program` with `args` and the variables `env` from the root, and
+    /// returns what it printed.
+    pub(crate) fn output_with(
+        self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<String, CommandError> {
+        self.command(program)
+            .args(args)
+            .envs(env.iter().copied())
+            .read()
+    }
+
     /// The justfile at the root, as `just --dump --dump-format json`
     /// describes it, read as `T`: `None` when there is no justfile.
     /// [`JustDumpError::Command`] when `just` fails, and

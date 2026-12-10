@@ -288,6 +288,14 @@ impl<'a> Command<'a> {
             .count();
         Some(&rest[toolchains..])
     }
+
+    /// Whether it runs `cargo` with `words` first, such as `["xtask",
+    /// "standard", "msrv"]`, each unquoted, past any `+toolchain`.
+    pub(crate) fn runs_cargo(&self, words: &[&str]) -> bool {
+        self.cargo().is_some_and(|rest| {
+            rest.len() >= words.len() && rest.iter().zip(words).all(|(word, text)| word.is(text))
+        })
+    }
 }
 
 impl Word<'_> {
