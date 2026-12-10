@@ -317,10 +317,9 @@ rules! {
     /// passing, so cancelling a run by hand lets its pull request merge),
     /// and needs every other job but those that
     /// need it, directly or through other jobs, and so run after it, and
-    /// those `standard.toml`'s `ci-watchers` lists, which watch it from
-    /// outside, such as by polling the run; each listed name is a job: with
-    /// `standard / pr-checks`, it is one of the repository's two required
-    /// checks.
+    /// one calling the standard's `fail-fast.yml`, which watches it from
+    /// outside: with `standard / pr-checks`, it is one of the repository's
+    /// two required checks.
     CiShape = "ci-shape" => ci_shape,
     /// Every `uses:` of a workflow or composite action naming another
     /// repository's action or workflow pins it to a 40-character commit

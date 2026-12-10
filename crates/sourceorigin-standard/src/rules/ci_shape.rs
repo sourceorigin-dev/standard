@@ -9,7 +9,6 @@ use super::fix::{Checked, Fix};
 use super::workflows::Workflow;
 use super::yaml::Node;
 use super::{Finding, Repository};
-use crate::config::{self, Listed};
 
 /// The CI workflow, from the repository's root.
 const PATH: &str = ".github/workflows/ci.yml";
@@ -21,6 +20,14 @@ const CI: &str = "ci";
 /// failed. `${{ !cancelled() }}` also skips it in a cancelled run, such as
 /// one a newer run of the same pull request replaced.
 const CI_IF: [&str; 2] = ["always()", "${{ !cancelled() }}"];
+
+/// The standard's workflow that cancels a merge group's run at its first
+/// failure, as a job's `uses:` names it before the `@`: from another
+/// repository, or from sourceorigin-standard itself.
+const FAIL_FAST: [&str; 2] = [
+    "sourceorigin-dev/standard/.github/workflows/fail-fast.yml",
+    "./.github/workflows/fail-fast.yml",
+];
 
 impl Workflow {
     /// The job `key`.
@@ -42,6 +49,14 @@ impl Workflow {
                     .chain(needs.items().iter().filter_map(Node::as_str))
             })
             .collect()
+    }
+
+    /// Whether `job` calls the standard's fail-fast workflow.
+    fn fails_fast(job: &Node) -> bool {
+        job.get("uses")
+            .and_then(Node::as_str)
+            .and_then(|uses| uses.split('@').next())
+            .is_some_and(|workflow| FAIL_FAST.contains(&workflow))
     }
 
     /// The `ci` job and each job that needs it, directly or through other
@@ -66,8 +81,8 @@ impl Workflow {
     }
 
     /// Where the CI workflow breaks the standard's shape: each line with
-    /// its message. `ci` needn't need the `watchers`.
-    fn shape(&self, watchers: &[Listed]) -> Vec<(usize, String)> {
+    /// its message.
+    fn shape(&self) -> Vec<(usize, String)> {
         let mut found = Vec::new();
         if !self.triggers().contains(&"merge_group") {
             found.push((
@@ -106,16 +121,15 @@ impl Workflow {
         let missing = self
             .jobs()
             .iter()
+            .filter(|(_, job)| !Self::fails_fast(job))
             .filter_map(|(name, _)| name.as_str())
-            .filter(|&name| !after.contains(name) && !needed.contains(&name))
-            .filter(|&name| !watchers.iter().any(|watcher| watcher.value == name));
+            .filter(|&name| !after.contains(name) && !needed.contains(&name));
         for name in missing {
             found.push((
                 needs.map_or(ci.line, |needs| needs.line),
                 format!(
-                    "the `{CI}` job doesn't need `{name}`: add it to `needs`, or list it in {}'s \
-                     `ci-watchers` if it watches `{CI}` from outside",
-                    config::PATH
+                    "the `{CI}` job doesn't need `{name}`: add it to `needs`; a job that cancels \
+                     the run on a failure calls the standard's fail-fast workflow instead"
                 ),
             ));
         }
@@ -164,28 +178,15 @@ impl Repository {
             }]
             .into();
         };
-        let watchers = &self.config.ci_watchers;
-        let stale = watchers
-            .iter()
-            .filter(|watcher| ci.job(&watcher.value).is_none())
-            .map(|watcher| Finding {
-                path: config::PATH.into(),
-                line: watcher.line,
-                message: format!(
-                    "`ci-watchers` lists `{}`, which is no job of {PATH}: remove it",
-                    watcher.value
-                ),
-            });
         Checked {
             findings: ci
-                .shape(watchers)
+                .shape()
                 .into_iter()
                 .map(|(line, message)| Finding {
                     path: PATH.into(),
                     line,
                     message,
                 })
-                .chain(stale)
                 .collect(),
             fixes: ci.merge_group_fix().into_iter().collect(),
         }
