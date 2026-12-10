@@ -63,7 +63,7 @@ const TURNED_OFF: [TurnedOff; 4] = [
     TurnedOff {
         lint: "trivially_copy_pass_by_ref",
         dylint: false,
-        why: "doesn't hold it: serde passes a field by reference to the functions \
+        why: "turns it off, as serde passes a field by reference to the functions \
               `skip_serializing_if` and `serialize_with` name",
     },
 ];
