@@ -28,15 +28,14 @@ impl Modules {
         Ok(Workspace::new(root).just_dump()?.unwrap_or_default())
     }
 
-    /// What the words after `just` call, redirects such as `2>&1` aside:
-    /// after a module comes the module or recipe it holds, and anything else
-    /// is an argument, so `just web test --fast` calls `web test` with
-    /// arguments, and `just web` the module's default recipe (`web::test` is
-    /// `web test`). Only options, as in `just --version`, are
-    /// [`Called::Nothing`]. [`Called::Unreadable`] is no word (the default
-    /// recipe), an expression where a recipe or module is expected, or a
-    /// first word that is quoted, a flag, as in `just --quiet lint`, or,
-    /// unless there is no justfile, neither a recipe nor a module.
+    /// What the words after `just` call, redirects such as `2>&1` aside: after a module comes the
+    /// module or recipe it holds, and anything else is an argument, so `just web test --fast` calls
+    /// `web test` with arguments, and `just web` the module's default recipe (`web::test` is `web
+    /// test`). Only options, as in `just --version`, are [`Called::Nothing`].
+    /// [`Called::Unreadable`] is no word (the default recipe), only options of which one
+    /// [relocates](Self::relocates) `just`, an expression where a recipe or module is expected, or
+    /// a first word that is quoted, a flag, as in `just --quiet lint`, or, unless there is no
+    /// justfile, neither a recipe nor a module.
     pub(super) fn call(&self, words: &[&str]) -> Called {
         let mut target = false;
         let words: Vec<&str> = words
@@ -52,7 +51,11 @@ impl Modules {
             })
             .collect();
         if !words.is_empty() && words.iter().all(|word| word.starts_with('-')) {
-            return Called::Nothing;
+            return if words.iter().any(|word| Self::relocates(word)) {
+                Called::Unreadable
+            } else {
+                Called::Nothing
+            };
         }
         let mut words = words.iter().flat_map(|word| word.split("::")).peekable();
         let unlisted = self.modules.is_empty() && self.recipes.is_empty();
@@ -78,6 +81,26 @@ impl Modules {
         }
     }
 
+    /// Whether `option` points `just` at another justfile or directory: `--justfile`,
+    /// `--working-directory`, `--global-justfile` or `--justfile-name`, with or without `=` and a
+    /// value, or a short option cluster holding `f`, `d` or `g`, such as `-fsite/justfile` or
+    /// `-qd`.
+    fn relocates(option: &str) -> bool {
+        match option.strip_prefix("--") {
+            Some(long) => {
+                let name = long.split_once('=').map_or(long, |(name, _)| name);
+                [
+                    "justfile",
+                    "working-directory",
+                    "global-justfile",
+                    "justfile-name",
+                ]
+                .contains(&name)
+            }
+            None => option.contains(['f', 'd', 'g']),
+        }
+    }
+
     /// Whether it holds a module or recipe named `name`.
     fn holds(&self, name: &str) -> bool {
         self.modules.contains_key(name) || self.recipes.contains_key(name)
@@ -98,6 +121,7 @@ pub(super) enum Called {
     Nothing,
     /// No recipe `check-changed` can read: an expression such as
     /// `${{ matrix.recipe }}`, a quoted word, a word that is neither a recipe
-    /// nor a module of the justfile, or none.
+    /// nor a module of the justfile, none, or options pointing `just` at
+    /// another justfile or directory.
     Unreadable,
 }
