@@ -331,10 +331,15 @@ rules! {
     /// reusable workflow.
     JobTimeouts = "job-timeouts" => job_timeouts,
     /// Every `Swatinem/rust-cache` step's `save-if` is `false` or
-    /// `${{ github.ref == 'refs/heads/main' }}`, and no composite action, nor workflow run by
-    /// `pull_request`, `pull_request_target` or `merge_group`, uses
-    /// `actions/cache`, which saves on a miss: they use
-    /// `actions/cache/restore`, saving with `actions/cache/save` from `main`.
+    /// `${{ github.ref == 'refs/heads/main' }}`. A composite action, or a
+    /// workflow `pull_request`, `pull_request_target` or `merge_group` runs,
+    /// uses `actions/cache`, which saves on a miss, only with a
+    /// content-addressed key: each `${{ }}` of it is `runner.os`,
+    /// `runner.arch`, `hashFiles` of quoted patterns that each match a
+    /// tracked file or start with `!`, or `steps.<id>.outputs.<name>` of a
+    /// step of its job whose `run` is one `echo "<name>=$(rustc --version …)"`
+    /// into `$GITHUB_OUTPUT`. Otherwise it uses `actions/cache/restore`, and
+    /// `actions/cache/save` from `main`.
     CacheSaves = "cache-saves" => cache_saves,
     /// A workflow runs `just audit` (or `cargo deny`) on a `schedule` at
     /// least weekly: a cron whose day of the month and month are `*`.

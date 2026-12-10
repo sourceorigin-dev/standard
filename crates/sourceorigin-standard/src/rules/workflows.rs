@@ -68,16 +68,21 @@ impl Workflow {
         self.document.get("jobs").map_or(&[], Node::entries)
     }
 
-    /// The steps of every job, or of the action.
-    pub(super) fn steps(&self) -> impl Iterator<Item = &Node> {
+    /// The steps of each job, or of the action.
+    pub(super) fn step_lists(&self) -> impl Iterator<Item = &[Node]> {
         let action = self
             .document
             .get("runs")
             .and_then(|runs| runs.get("steps"))
-            .map_or(&[][..], Node::items);
+            .map(Node::items);
         self.jobs()
             .iter()
-            .flat_map(|(_, job)| job.get("steps").map_or(&[][..], Node::items))
+            .filter_map(|(_, job)| job.get("steps").map(Node::items))
             .chain(action)
+    }
+
+    /// The steps of every job, or of the action.
+    pub(super) fn steps(&self) -> impl Iterator<Item = &Node> {
+        self.step_lists().flatten()
     }
 }
