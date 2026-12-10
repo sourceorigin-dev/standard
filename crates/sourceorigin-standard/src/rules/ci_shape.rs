@@ -3,15 +3,11 @@
 //! drift check's.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use super::fix::{Checked, Fix};
-use super::workflows::Workflow;
+use super::workflows::{CI as WORKFLOW, Workflow};
 use super::yaml::Node;
 use super::{Finding, Repository};
-
-/// The CI workflow, from the repository's root.
-const PATH: &str = ".github/workflows/ci.yml";
 
 /// The job summing the others up.
 const CI: &str = "ci";
@@ -188,7 +184,7 @@ impl Workflow {
             .lines()
             .position(|line| line.trim_end() == "on:")?;
         Some(Fix::lines(
-            PATH,
+            WORKFLOW,
             "run CI on `merge_group`".to_owned(),
             index + 1..index + 2,
             "on:\n  merge_group:".to_owned(),
@@ -200,18 +196,14 @@ impl Repository {
     /// Where the CI workflow breaks the standard's shape, or a missing one:
     /// nothing for one that doesn't parse, which is `config-syntax`'s.
     pub(super) fn ci_shape(&self) -> Checked {
-        if self.unreadable.contains(PATH) {
+        if self.unreadable.contains(WORKFLOW) {
             return Checked::default();
         }
-        let Some(ci) = self
-            .workflows
-            .iter()
-            .find(|workflow| workflow.path == Path::new(PATH))
-        else {
+        let Some(ci) = self.ci() else {
             return vec![Finding {
-                path: PATH.into(),
+                path: WORKFLOW.into(),
                 line: 1,
-                message: format!("no {PATH}: add the CI workflow, with a `{CI}` job"),
+                message: format!("no {WORKFLOW}: add the CI workflow, with a `{CI}` job"),
             }]
             .into();
         };
@@ -220,7 +212,7 @@ impl Repository {
                 .shape(self.workspace.metadata.has(STANDARD))
                 .into_iter()
                 .map(|(line, message)| Finding {
-                    path: PATH.into(),
+                    path: WORKFLOW.into(),
                     line,
                     message,
                 })

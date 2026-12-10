@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Error;
 use super::config_syntax::Unreadable;
 use super::text_file::TextFile;
 use super::yaml::Node;
+use super::{Error, Repository};
+use crate::shell::Command;
 
 /// The files, as git pathspecs.
 const FILES: [&str; 4] = [
@@ -14,6 +15,9 @@ const FILES: [&str; 4] = [
     ":(glob).github/actions/**/action.yml",
     ":(glob).github/actions/**/action.yaml",
 ];
+
+/// The CI workflow, from the repository's root.
+pub(super) const CI: &str = ".github/workflows/ci.yml";
 
 /// A workflow, or a composite action.
 pub(super) struct Workflow {
@@ -79,5 +83,28 @@ impl Workflow {
             .iter()
             .flat_map(|(_, job)| job.get("steps").map_or(&[][..], Node::items))
             .chain(action)
+    }
+
+    /// Whether a step's `run:` runs `just <recipe>`.
+    pub(super) fn runs_recipe(&self, recipe: &str) -> bool {
+        self.steps()
+            .filter_map(|step| step.get("run")?.as_str())
+            .any(|run| {
+                Command::script(run).iter().any(|command| {
+                    command
+                        .runs("just")
+                        .and_then(|words| words.get(1))
+                        .is_some_and(|word| word.is(recipe))
+                })
+            })
+    }
+}
+
+impl Repository {
+    /// The CI workflow, when it parses.
+    pub(super) fn ci(&self) -> Option<&Workflow> {
+        self.workflows
+            .iter()
+            .find(|workflow| workflow.path == Path::new(CI))
     }
 }

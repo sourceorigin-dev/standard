@@ -309,6 +309,23 @@ impl<'a> Workspace<'a> {
             .collect())
     }
 
+    /// Runs `program` with `args` and the variables `env` from the root,
+    /// its output going to the terminal, and returns whether it succeeded.
+    pub(crate) fn status(
+        self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<bool, CommandError> {
+        let mut command = self.command(program);
+        command.args(args).envs(env.iter().copied());
+        let status = command.status().map_err(|source| CommandError::Start {
+            command: line(&command),
+            source,
+        })?;
+        Ok(status.success())
+    }
+
     /// The justfile at the root, as `just --dump --dump-format json`
     /// describes it, read as `T`: `None` when there is no justfile.
     /// [`JustDumpError::Command`] when `just` fails, and

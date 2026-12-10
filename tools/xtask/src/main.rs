@@ -2,9 +2,10 @@
 //! `standard` checks the repository against the standard's rules (`--fix`
 //! first makes their mechanical fixes), `standard report` prints JSON for the
 //! cleanup pass, `standard rules` lists them, `standard skills` writes the
-//! crate's agent skills into `.agents/skills`, `readme` writes the rules into
-//! the crate's README, and `check-changed [base]` runs CI's checks
-//! for what changed. It uses the crate as piqueld, sourceorigin and
+//! crate's agent skills into `.agents/skills`, `standard msrv` checks the
+//! published crates with the Rust `rust-version` promises, `readme` writes
+//! the rules into the crate's README, and `check-changed [base]` runs CI's
+//! checks for what changed. It uses the crate as piqueld, sourceorigin and
 //! DirkEngine do, so this repository runs the checks it ships.
 
 mod ci;
@@ -37,7 +38,7 @@ fn main() -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         _ => bail!(
-            "usage: cargo xtask (standard [--fix | report | rules | skills] | check-changed [base] | readme)"
+            "usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options]] | check-changed [base] | readme)"
         ),
     }
 }

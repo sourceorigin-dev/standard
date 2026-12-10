@@ -60,6 +60,7 @@ A repository adopts the standard in seven steps:
 - `doc-length`: The prose of each item's or module's docs, in a file that isn't generated, spans at most `standard.toml`'s `[comments] doc-lines` lines (10 by default). Code blocks and a crate root's `//!` docs don't count.
 - `config-comments`: In every `Cargo.toml`, justfile (and `*.just`) and `.github` YAML file, each block of `#` comment lines spans at most `standard.toml`'s `[comments] block-lines` (6 by default), and the file holds at most `[comments] file-lines` comment lines (40 by default).
 - `workspace-manifest`: Each workspace's root manifest, as `workspace-lints` finds them, sets `resolver = "3"` in `[workspace]` and `edition = "2024"` in `[workspace.package]`, and every crate of it inherits the edition with `edition.workspace = true`.
+- `msrv`: When the root manifest's `[workspace.package]` sets `rust-version`, every crate of the root workspace that can be published inherits it with `rust-version.workspace = true`, the justfile's `msrv` recipe runs `cargo xtask standard msrv`, which installs that Rust, with the targets `rust-toolchain.toml` lists, and runs `cargo check --locked` with it on those crates, and a step of `.github/workflows/ci.yml` runs `just msrv`.
 - `layout`: Every workspace crate lives under `crates/`, `apps/` or `tools/`, the `xtask` crate in `tools/xtask`, and `.cargo/config.toml` aliases `cargo xtask` to `run --locked --package xtask --`.
 - `cargo-locked`: Every `cargo build`, `check`, `clippy`, `doc`, `llvm-cov`, `nextest`, `publish`, `run` and `test` run by a justfile's recipe (and a `*.just` file's), a workflow's or composite action's `run:`, or a `t3.json` command passes `--locked` (or `--frozen`). Cargo runs only as a command word, after any `NAME=value`, a keyword such as `if`, `!` or `{`, `nix develop --command`, and `env`, `exec`, `time`, `nice`, `sudo` or `timeout`, by name or path, with their options, including in a `$(…)`, backticks or a subshell; quoted text, a comment and a heredoc's body are no command, and a folded `run: >` block is one.
 - `agent-files`: `AGENTS.md` sits at the root, and no `CLAUDE.md` exists. Each skill is `.agents/skills/<name>/SKILL.md`, its frontmatter's `name` is `<name>`, and `.claude/skills` is a symlink to `../.agents/skills`.
@@ -231,7 +232,7 @@ arguments after `standard`, and `--help` prints its usage:
   `[lints] workspace = true`, making a workspace lint at `deny` or `forbid`
   `warn` (never an `allow`), making a Clippy lint the standard turns off
   `allow`, adding a required or turned-off lint the workspace lacks,
-  making a crate inherit the workspace's edition,
+  making a crate inherit the workspace's edition or its `rust-version`,
   setting a budget of `budget.toml` to what the crate holds, moving a
   childless `foo/mod.rs` to `foo.rs` when that can't change what it reads,
   moving inline tests over their share of a file to a file of their own
@@ -253,6 +254,13 @@ arguments after `standard`, and `--help` prints its usage:
   the crate's [skills](#skills) into `.agents/skills`, marks them
   `linguist-generated` in `.gitattributes`, and prints each file it
   changed.
+- `cargo xtask standard msrv [options]` runs [`rules::check_msrv`]: it
+  installs the Rust `[workspace.package]`'s `rust-version` promises, with
+  the targets `rust-toolchain.toml` lists, then runs `cargo check --locked`
+  with it on every crate that can be published, passing the options on,
+  such as `--all-features`. The `msrv` rule wants the `msrv` recipe to run
+  it, and CI to run that recipe, so no repository reads `rust-version` or
+  lists its published crates in a script of its own.
 
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
 [`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
@@ -261,6 +269,7 @@ arguments after `standard`, and `--help` prints its usage:
 [`rules::report`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.report.html
 [`rules::describe`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.describe.html
 [`rules::sync_skills`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.sync_skills.html
+[`rules::check_msrv`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.check_msrv.html
 
 ## Skills
 
@@ -636,7 +645,7 @@ const CI: Ci = Ci {
     ],
 };
 
-/// `cargo xtask standard [--fix | report | rules | skills]` and
+/// `cargo xtask standard [--fix | report | rules | skills | msrv [options]]` and
 /// `cargo xtask check-changed [base]`. A real xtask parses its tasks with
 /// clap or by hand, and wraps errors with anyhow's context.
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
@@ -647,7 +656,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         ["check-changed", base @ ..] => {
             Ok(CI.run(root, base.first().copied().unwrap_or(DEFAULT_BASE))?)
         }
-        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills] | check-changed [base])".into()),
+        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options]] | check-changed [base])".into()),
     }
 }
 

@@ -68,11 +68,7 @@ impl CargoWorkspace {
                 continue;
             };
             let edition = package.get_ref().edition.as_ref();
-            let inherits = edition
-                .and_then(|edition| edition.get_ref().get("workspace"))
-                .and_then(toml::Value::as_bool)
-                == Some(true);
-            if inherits {
+            if edition.is_some_and(|edition| edition.get_ref().inherits()) {
                 continue;
             }
             let line =
@@ -84,20 +80,9 @@ impl CargoWorkspace {
                           `edition.workspace = true`"
                     .to_owned(),
             });
-            let repeats = edition
-                .and_then(|edition| edition.get_ref().as_str())
-                .is_some_and(|edition| edition == EDITION);
+            let repeats = edition.and_then(|edition| edition.get_ref().own()) == Some(EDITION);
             if repeats && inheritable {
-                fixes.push(Fix::toml(
-                    manifest.path.clone(),
-                    "inherit the workspace's edition".to_owned(),
-                    |document| {
-                        let mut inherited = toml_edit::Table::new();
-                        inherited.set_dotted(true);
-                        inherited["workspace"] = toml_edit::value(true);
-                        document["package"]["edition"] = toml_edit::Item::Table(inherited);
-                    },
-                ));
+                fixes.push(Fix::inherit(manifest.path.clone(), "edition"));
             }
         }
         Checked { findings, fixes }

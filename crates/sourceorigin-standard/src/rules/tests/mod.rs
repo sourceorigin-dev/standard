@@ -26,6 +26,7 @@ mod inline_limits;
 mod inline_tests;
 mod job_timeouts;
 mod layout;
+mod msrv;
 mod nextest_config;
 mod no_json_macro;
 mod parent_mod_rs;
