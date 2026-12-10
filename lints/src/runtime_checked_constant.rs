@@ -1,0 +1,159 @@
+//! `runtime_checked_constant`: a value built from constants, which a
+//! fallible constructor checks at runtime and an `expect` or `unwrap`
+//! asserts.
+
+use clippy_utils::consts::ConstEvalCtxt;
+use clippy_utils::is_inside_always_const_context;
+use rustc_hir::def::{DefKind, Res};
+use rustc_hir::{Expr, ExprKind};
+use rustc_lint::{LateContext, LateLintPass};
+use rustc_middle::ty::{self, Instance};
+use rustc_span::{Symbol, sym};
+
+use crate::code::Code;
+use crate::report::Report;
+
+dylint_linting::declare_lint! {
+    /// Flags `.expect()` or `.unwrap()` on what a constructor (`new`,
+    /// `try_new`, `try_from`, `from_str`, `parse…`), `.parse()` or
+    /// `.try_into()` returns, when its receiver and every argument are
+    /// constants (literals, `const`s, `env!`, `concat!`) and the constructor
+    /// is a stable `const fn` or the workspace's own. Such a value never
+    /// changes, so a bad one should fail the build, not panic at runtime.
+    ///
+    /// Not flagged: a constructor that is neither, such as `Regex::new` or
+    /// `Url::parse`, which nothing can check at compile time; a call with no
+    /// arguments, code in a `const` context, test code and benchmarks.
+    pub RUNTIME_CHECKED_CONSTANT,
+    Allow,
+    "a value built from constants, checked at runtime and unwrapped"
+}
+
+dylint_linting::declare_lint_pass!(RuntimeCheckedConstant => [RUNTIME_CHECKED_CONSTANT]);
+
+/// A constructor whose receiver and arguments are all constants.
+struct Constructor {
+    /// What the code calls it: `new`, `parse`.
+    name: Symbol,
+    /// Whether it is a stable `const fn`, which a `const` item can call.
+    is_const: bool,
+}
+
+impl<'tcx> LateLintPass<'tcx> for RuntimeCheckedConstant {
+    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
+        if let ExprKind::MethodCall(method, built, _, _) = expr.kind
+            && matches!(method.ident.name.as_str(), "expect" | "unwrap")
+            && !expr.span.from_expansion()
+            && let Some(built_type) = Self::built_type(cx, built)
+            && let Some(Constructor { name, is_const }) = Self::constructor(cx, built, built_type)
+            && !is_inside_always_const_context(cx.tcx, expr.hir_id)
+            && !cx.in_tests(expr.hir_id)
+            && !cx.in_benches()
+        {
+            let help = if is_const {
+                format!(
+                    "check it at compile time: build it in a `const` item or block, where `{}` \
+                     fails the build",
+                    method.ident
+                )
+            } else {
+                format!(
+                    "check it at compile time: give `{built_type}` a `const fn` constructor and \
+                     build it in a `const` item or block; if it can't have one, as a \
+                     `String`-backed type can't, build the constant in a `#[test]`, which fails \
+                     on a bad one before a release, and add an exception"
+                )
+            };
+            Report::new(
+                RUNTIME_CHECKED_CONSTANT,
+                format!(
+                    "this `{name}` of constants is checked at runtime, and `{}` panics if it fails",
+                    method.ident
+                ),
+                help,
+            )
+            .emit(cx, expr.hir_id, expr.span);
+        }
+    }
+}
+
+impl RuntimeCheckedConstant {
+    /// What `expr` holds when it is an `Option` or a `Result`, whose `expect`
+    /// and `unwrap` panic: the `Some` or `Ok` type.
+    fn built_type<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'_>) -> Option<ty::Ty<'tcx>> {
+        match cx.typeck_results().expr_ty(expr).kind() {
+            ty::Adt(adt, args)
+                if [sym::Option, sym::Result]
+                    .into_iter()
+                    .any(|item| cx.tcx.is_diagnostic_item(item, adt.did())) =>
+            {
+                Some(args.type_at(0))
+            }
+            _ => None,
+        }
+    }
+
+    /// The constructor `built` calls, when its receiver and arguments are all
+    /// constants and it is a stable `const fn` or the workspace's: a function or
+    /// associated function named `new`, `try_new`, `try_from`, `from_str` or
+    /// `parse…`, with at least one argument, or a `.parse()` or
+    /// `.try_into()`, which runs the `FromStr` or `TryFrom` of `built_type`,
+    /// the workspace's when it defines that type.
+    fn constructor(
+        cx: &LateContext<'_>,
+        built: &Expr<'_>,
+        built_type: ty::Ty<'_>,
+    ) -> Option<Constructor> {
+        let (constructor, inputs) = match built.kind {
+            ExprKind::Call(callee, arguments @ [_, ..]) => {
+                let ExprKind::Path(qpath) = callee.kind else {
+                    return None;
+                };
+                let Res::Def(DefKind::Fn | DefKind::AssocFn, function) =
+                    cx.qpath_res(&qpath, callee.hir_id)
+                else {
+                    return None;
+                };
+                let name = cx.tcx.item_name(function);
+                let constructs =
+                    matches!(name.as_str(), "new" | "try_new" | "try_from" | "from_str")
+                        || name.as_str().starts_with("parse");
+                if !constructs {
+                    return None;
+                }
+                let args = cx.typeck_results().node_args(callee.hir_id);
+                let function = Instance::try_resolve(cx.tcx, cx.typing_env(), function, args)
+                    .ok()
+                    .flatten()
+                    .map_or(function, |instance| instance.def_id());
+                let is_const = cx.tcx.is_stable_const_fn(function);
+                (is_const || cx.in_workspace(function)).then_some(())?;
+                (
+                    Constructor { name, is_const },
+                    arguments.iter().collect::<Vec<_>>(),
+                )
+            }
+            ExprKind::MethodCall(method, receiver, arguments, _)
+                if matches!(method.ident.name.as_str(), "parse" | "try_into") =>
+            {
+                let ty::Adt(adt, _) = built_type.kind() else {
+                    return None;
+                };
+                cx.in_workspace(adt.did()).then_some(())?;
+                (
+                    Constructor {
+                        name: method.ident.name,
+                        is_const: false,
+                    },
+                    std::iter::once(receiver).chain(arguments).collect(),
+                )
+            }
+            _ => return None,
+        };
+        let constants = ConstEvalCtxt::new(cx);
+        inputs
+            .into_iter()
+            .all(|input| constants.eval(input).is_some())
+            .then_some(constructor)
+    }
+}

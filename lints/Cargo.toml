@@ -44,6 +44,10 @@ crate-type = ["lib"]
 name = "map_err_ignore"
 path = "ui/map_err_ignore.rs"
 
+[[example]]
+name = "runtime_checked_constant"
+path = "ui/runtime_checked_constant.rs"
+
 [dependencies]
 clippy_utils.workspace = true
 dylint_linting.workspace = true

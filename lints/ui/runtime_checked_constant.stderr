@@ -1,0 +1,88 @@
+warning: this `new` of constants is checked at runtime, and `expect` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:52:13
+   |
+LL |     let _ = Name::new("web").expect("`web` is a valid name");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+note: the lint level is defined here
+  --> $DIR/runtime_checked_constant.rs:6:9
+   |
+LL | #![warn(runtime_checked_constant)]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: this `new` of constants is checked at runtime, and `unwrap` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:53:13
+   |
+LL |     let _ = Name::new(NAME).unwrap();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `parse_lowercase` of constants is checked at runtime, and `expect` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:54:13
+   |
+LL |     let _ = Name::parse_lowercase("Web").expect("valid by construction");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `new` of constants is checked at runtime, and `expect` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:55:13
+   |
+LL |     let _ = NonZeroU32::new(8).expect("8 isn't zero");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: build it in a `const` item or block, where `expect` fails the build
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `from_str` of constants is checked at runtime, and `unwrap` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:56:13
+   |
+LL |     let _ = Name::from_str("web").unwrap();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `parse` of constants is checked at runtime, and `expect` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:57:13
+   |
+LL |     let _ = "web".parse::<Name>().expect("valid constant");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `try_from` of constants is checked at runtime, and `unwrap` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:58:13
+   |
+LL |     let _ = Name::try_from("web").unwrap();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `try_into` of constants is checked at runtime, and `unwrap` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:59:19
+   |
+LL |     let _: Name = "web".try_into().unwrap();
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `parse` of constants is checked at runtime, and `unwrap` panics if it fails
+  --> $DIR/runtime_checked_constant.rs:60:13
+   |
+LL |     let _ = env!("CARGO_PKG_NAME").parse::<Name>().unwrap();
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: check it at compile time: give `Name` a `const fn` constructor and build it in a `const` item or block; if it can't have one, as a `String`-backed type can't, build the constant in a `#[test]`, which fails on a bad one before a release, and add an exception
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(runtime_checked_constant, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 9 warnings emitted
+
