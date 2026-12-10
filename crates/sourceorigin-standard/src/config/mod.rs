@@ -97,6 +97,9 @@ pub(crate) struct Config {
     pub(crate) unsafe_modules: Vec<Listed>,
     /// The crates whose code outside tests uses no `json!`.
     pub(crate) no_json_macro: Vec<Listed>,
+    /// Whether each library's `Error` lives in `src/errors.rs`; off, the
+    /// crates' errors aren't checked.
+    pub(crate) errors_module: bool,
     /// The modules that own HTTP paths, such as `my_app::routes`.
     pub(crate) route_modules: Vec<Listed>,
     /// The field names `tracing` events and spans never record, such as
@@ -391,6 +394,7 @@ struct File {
     check_changed: CheckChanged,
     unsafe_modules: Vec<Spanned<String>>,
     no_json_macro: Vec<Spanned<String>>,
+    errors_module: bool,
     route_modules: Vec<Spanned<String>>,
     denied_fields: Vec<Spanned<String>>,
     comments: Comments,
@@ -525,6 +529,7 @@ impl Config {
             check_changed: file.check_changed,
             unsafe_modules: listed(file.unsafe_modules),
             no_json_macro: listed(file.no_json_macro),
+            errors_module: file.errors_module,
             route_modules: listed(file.route_modules),
             denied_fields: listed(file.denied_fields),
             comments: file.comments,

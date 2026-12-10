@@ -20,6 +20,7 @@ mod docs_images;
 mod docs_summary;
 mod duplicate_items;
 mod dylint_lints;
+mod errors_module;
 mod fix;
 mod framework;
 mod generated_lints;
