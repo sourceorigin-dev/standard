@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::workspace::{JustDumpError, Workspace};
+use crate::workspace::{CommandError, JustDumpError, Workspace};
 
 /// The justfile's recipes.
 #[derive(Debug, Deserialize)]
@@ -42,11 +42,14 @@ pub(super) struct Parameter {
 
 impl Justfile {
     /// The justfile under `root`: `None` when there is none or `just --dump`
-    /// fails on it, and [`JustDumpError::Json`] when the dump's JSON doesn't
-    /// fit.
+    /// doesn't start or fails on it, which `config-syntax` reports. Any other
+    /// [`JustDumpError`] when the dump can't be read, such as JSON that
+    /// doesn't fit or output that isn't UTF-8.
     pub(super) fn load(root: &Path) -> Result<Option<Self>, JustDumpError> {
         match Workspace::new(root).just_dump() {
-            Err(JustDumpError::Command(_)) => Ok(None),
+            Err(JustDumpError::Command(
+                CommandError::Start { .. } | CommandError::Failed { .. },
+            )) => Ok(None),
             dump => dump,
         }
     }
