@@ -136,10 +136,11 @@ fn jobs_are_read_from_the_workflow() {
 /// output in a step's `if:` it doesn't evaluate, an output reading a filter
 /// the filters file lacks, arguments the table doesn't state the local
 /// command for, a `just` named by an expression or run in another
-/// `working-directory`, a command that is an expression no matrix entry
-/// gives, as in a matrix holding more than `include`, or after `&&` or an
-/// assignment, and a job's `if:` that negates an output or joins it by
-/// `||` to another condition, such as `github.event_name == 'pull_request'`.
+/// `working-directory` or after a `cd`, a command that is an expression no
+/// matrix entry gives, as in a matrix holding more than `include`, or after
+/// `&&` or an assignment, and a job's `if:` that negates an output or joins
+/// it by `||` to another condition, such as
+/// `github.event_name == 'pull_request'`.
 #[test]
 fn drifts_are_named() {
     let cases = [
@@ -264,6 +265,30 @@ fn drifts_are_named() {
             vec![Drift::Unreadable {
                 job: "docs".to_owned(),
                 script: "nix develop --command just docs".to_owned(),
+            }],
+        ),
+        (
+            "      - run: nix develop --command just docs\n",
+            "      - run: cd site && just docs\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "cd site && just docs".to_owned(),
+            }],
+        ),
+        (
+            "      - run: nix develop --command just docs\n",
+            "      - run: builtin cd site && just docs\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "builtin cd site && just docs".to_owned(),
+            }],
+        ),
+        (
+            "      - run: nix develop --command just docs\n",
+            "      - run: env -C site just docs\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "env -C site just docs".to_owned(),
             }],
         ),
     ];
