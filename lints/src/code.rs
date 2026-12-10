@@ -12,9 +12,10 @@ use rustc_middle::ty::{FnSig, Ty};
 pub(crate) trait Code<'tcx> {
     /// Whether `hir_id` is test code: inside a `#[test]` function or a
     /// `#[cfg(test)]` item, or in an integration test (a test crate whose root
-    /// is `tests/<name>.rs` or `tests/<name>/main.rs`). A library's or
-    /// binary's own test build is not, so its other code reads as in its
-    /// normal build.
+    /// is in its package's `tests` folder, such as `tests/<name>.rs` or
+    /// `tests/<name>/main.rs`). A library's or binary's own test build is
+    /// not, so its other code reads as in its normal build, even in a package
+    /// whose own folder is named `tests`.
     fn in_tests(&self, hir_id: HirId) -> bool;
 
     /// The type of the item, field or impl `def_id`, over its own generic
@@ -34,11 +35,12 @@ impl<'tcx> Code<'tcx> for LateContext<'tcx> {
                 .sess()
                 .local_crate_source_file()
                 .and_then(rustc_span::RealFileName::into_local_path)
-                .is_some_and(|root| {
-                    root.ancestors()
-                        .skip(1)
-                        .take(2)
-                        .any(|directory| directory.file_name().is_some_and(|name| name == "tests"))
+                .zip(std::env::var_os("CARGO_MANIFEST_DIR"))
+                .is_some_and(|(root, package)| {
+                    std::path::absolute(root).is_ok_and(|root| {
+                        root.strip_prefix(package)
+                            .is_ok_and(|root| root.starts_with("tests"))
+                    })
                 });
         integration || is_in_test(self.tcx, hir_id)
     }
