@@ -275,6 +275,22 @@ fn drifts_are_named() {
                 script: "cd site && just docs".to_owned(),
             }],
         ),
+        (
+            "      - run: nix develop --command just docs\n",
+            "      - run: builtin cd site && just docs\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "builtin cd site && just docs".to_owned(),
+            }],
+        ),
+        (
+            "      - run: nix develop --command just docs\n",
+            "      - run: env -C site just docs\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "env -C site just docs".to_owned(),
+            }],
+        ),
     ];
     for (from, to, drifts) in cases {
         assert!(WORKFLOW.contains(from), "{from}");

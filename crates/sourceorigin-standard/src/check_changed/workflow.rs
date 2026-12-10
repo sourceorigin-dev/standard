@@ -394,24 +394,20 @@ impl WorkflowJob {
         read
     }
 
-    /// Adds the `just` recipes `script` calls through `modules`, such as
-    /// `lint` in `just lint` or `(just lint)`, `docs` in
-    /// `nix develop --command just docs` or `web test` in `just web test`,
-    /// each run when the outputs `gate` reads hold, and the lines whose
-    /// `just` calls none it can read, whose command is an expression, as in
-    /// `make && ${{ matrix.run }}`, or that run `just` outside the
-    /// repository's root: after a `cd` or `pushd`, or anywhere when
-    /// `elsewhere` is true. Only a `just` that is a command word, as
-    /// [`Command::runs`] finds it, calls a recipe: one in quotes, a comment,
-    /// a heredoc's body or another command's arguments calls nothing.
+    /// Adds the `just` recipes `script` calls through `modules`, as
+    /// [`Command::runs`] finds them, such as `docs` in
+    /// `nix develop --command just docs`, each run when the outputs `gate`
+    /// reads hold, and the lines whose `just` calls none it can read, whose
+    /// command is an expression, as in `make && ${{ matrix.run }}`, or that
+    /// run `just` outside the root: after a command that
+    /// [moves](Command::moves), in a wrapper that
+    /// [relocates](Command::relocates) it, or anywhere when `elsewhere` is
+    /// true.
     fn read(&mut self, script: &str, gate: &BTreeSet<String>, elsewhere: bool, modules: &Modules) {
         let shell = Workflow::substituted(script);
         let mut elsewhere = elsewhere;
         for command in Command::script(&shell) {
-            if ["cd", "pushd"]
-                .iter()
-                .any(|program| command.runs(program).is_some())
-            {
+            if command.moves() {
                 elsewhere = true;
                 continue;
             }
@@ -429,7 +425,7 @@ impl WorkflowJob {
                 None => continue,
             };
             match called {
-                Called::Recipe { path, arguments } if !elsewhere => {
+                Called::Recipe { path, arguments } if !elsewhere && !command.relocates() => {
                     self.add(path, arguments, gate);
                 }
                 Called::Nothing => {}

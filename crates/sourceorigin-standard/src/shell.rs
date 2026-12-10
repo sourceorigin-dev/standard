@@ -251,6 +251,33 @@ impl<'a> Command<'a> {
         Some(&self.0[at..])
     }
 
+    /// Whether it changes the shell's directory: `cd` or `pushd`, alone or
+    /// after `builtin` or `command`.
+    pub(crate) fn moves(&self) -> bool {
+        let invocation = self.invocation().unwrap_or_default();
+        let wrapped = usize::from(
+            invocation
+                .first()
+                .is_some_and(|word| word.is("builtin") || word.is("command")),
+        );
+        invocation
+            .get(wrapped)
+            .is_some_and(|word| word.is("cd") || word.is("pushd"))
+    }
+
+    /// Whether a wrapper runs its command in another directory, as
+    /// `env -C dir` or `sudo -D dir` do: any `--chdir` or short option
+    /// holding `C` or `D` before the command word, which errs toward `true`.
+    pub(crate) fn relocates(&self) -> bool {
+        let command = self.invocation().map_or(0, <[Word<'_>]>::len);
+        self.0[..self.0.len() - command].iter().any(|word| {
+            word.text.starts_with("--chdir")
+                || (word.text.starts_with('-')
+                    && !word.text.starts_with("--")
+                    && word.text.contains(['C', 'D']))
+        })
+    }
+
     /// Its words from Cargo's subcommand on, past any `+toolchain`, if it
     /// [`runs`](Self::runs) `cargo`.
     pub(crate) fn cargo(&self) -> Option<&[Word<'a>]> {

@@ -514,8 +514,10 @@ fails when `check-changed` can't follow the workflow:
   nothing but redirects, which runs the default recipe;
 - a `just`, or a command that is an expression, in a `working-directory`
   other than `.`, from the step, the job's `defaults.run` or the
-  workflow's, or after a `cd` or `pushd` in its script, as in
-  `cd site && just docs`, where `just` reads another justfile;
+  workflow's, after a `cd` or `pushd` in its script, even one that
+  returns to the root, as in `cd site && just docs` or
+  `builtin cd site && just docs`, or in a wrapper that changes directory,
+  as in `env -C site just docs`, where `just` may read another justfile;
 - a command that is an expression, even after `&&` or an assignment, as in
   `make && ${{ matrix.run }}`, but for a whole `run:` script
   `${{ matrix.<key> }}` whose matrix is only a non-empty `include` whose
