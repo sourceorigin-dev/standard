@@ -120,6 +120,19 @@ fn ci_doesnt_need_the_fail_fast_workflow() {
         .add_crate("sourceorigin-standard", INHERITS)
         .write(".github/workflows/ci.yml", &jobs("always()"));
     assert_eq!(fixture.violations(Rule::CiShape), [unneeded(15, "cancel")]);
+
+    fixture.write(
+        ".github/workflows/ci.yml",
+        &jobs("always()").replace("[changes, rust]", "[changes, rust, cancel, fail-fast]"),
+    );
+    assert_eq!(
+        fixture.violations(Rule::CiShape),
+        [
+            ".github/workflows/ci.yml:15: the `ci` job needs `fail-fast`, which runs until `ci` \
+             starts, so a merge group that passes waits out its timeout and fails: drop it from \
+             `needs` (ci-shape)"
+        ]
+    );
 }
 
 #[test]

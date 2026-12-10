@@ -318,7 +318,7 @@ rules! {
     /// and so only `always()` beside a job calling the standard's
     /// `fail-fast.yml`, which cancels a failed run. `ci` needs every other
     /// job but those that need it, directly or through other jobs, and so
-    /// run after it, and that call, which watches it from outside: with
+    /// run after it, and never that call, which watches it from outside: with
     /// `standard / pr-checks`, it is one of the repository's two required
     /// checks.
     CiShape = "ci-shape" => ci_shape,

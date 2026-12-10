@@ -155,6 +155,21 @@ impl Workflow {
                 ),
             ));
         }
+        let waited_on = self
+            .jobs()
+            .iter()
+            .filter(|(_, job)| Self::fails_fast(job, standard))
+            .filter_map(|(name, _)| name.as_str())
+            .filter(|name| needed.contains(name));
+        for name in waited_on {
+            found.push((
+                needs.map_or(ci.line, |needs| needs.line),
+                format!(
+                    "the `{CI}` job needs `{name}`, which runs until `{CI}` starts, so a merge \
+                     group that passes waits out its timeout and fails: drop it from `needs`"
+                ),
+            ));
+        }
         found
     }
 

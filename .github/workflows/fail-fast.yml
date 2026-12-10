@@ -8,8 +8,7 @@ name: Fail fast
 on:
   workflow_call:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   cancel:
