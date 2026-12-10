@@ -95,6 +95,7 @@ pub(super) struct WorkspacePackage {
     pub(super) edition: Option<Spanned<String>>,
     #[serde(rename = "rust-version")]
     pub(super) rust_version: Option<Spanned<String>>,
+    pub(super) repository: Option<Spanned<String>>,
 }
 
 /// A table of dependencies, each a version or a table.

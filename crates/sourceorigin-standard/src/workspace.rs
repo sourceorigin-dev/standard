@@ -326,6 +326,25 @@ impl<'a> Workspace<'a> {
         Ok(status.success())
     }
 
+    /// Runs `program` with `args` from the root, and returns whether it
+    /// succeeded, with what it printed on standard output and error.
+    pub(crate) fn transcript(
+        self,
+        program: &str,
+        args: &[&str],
+    ) -> Result<(bool, String), CommandError> {
+        let mut command = self.command(program);
+        command.args(args);
+        let output = command.output().map_err(|source| CommandError::Start {
+            command: line(&command),
+            source,
+        })?;
+        let printed = [output.stdout, output.stderr]
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .concat();
+        Ok((output.status.success(), printed))
+    }
+
     /// Runs `program` with `args` and the variables `env` from the root, and
     /// returns what it printed.
     pub(crate) fn output_with(
