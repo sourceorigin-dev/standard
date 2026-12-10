@@ -54,6 +54,10 @@ pub(super) trait Inspect {
     /// An attribute, inner or outer, in the scope of the item it is on;
     /// none in a macro's arguments, which the compiler hasn't expanded.
     fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope, _found: &mut Found<'_>) {}
+
+    /// An enum, such as `enum Error { … }`, in the scope of the items
+    /// around it.
+    fn item_enum(&mut self, _item: &syn::ItemEnum, _scope: Scope, _found: &mut Found<'_>) {}
 }
 
 /// The findings of a walk over one file.
@@ -183,6 +187,11 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
                 .attribute(attribute, self.scope, &mut self.found);
         }
         visit::visit_attribute(self, attribute);
+    }
+
+    fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
+        self.inspect.item_enum(item, self.scope, &mut self.found);
+        visit::visit_item_enum(self, item);
     }
 
     fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {

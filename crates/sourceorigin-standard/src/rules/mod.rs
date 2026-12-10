@@ -26,6 +26,7 @@ mod docs_images;
 mod docs_summary;
 mod duplicate_items;
 mod dylint_lints;
+mod errors_module;
 mod fix;
 mod generated_lints;
 mod inline_limits;
@@ -426,6 +427,14 @@ rules! {
     /// lists, invokes no `json!`: it serializes structs. Each name there is
     /// a workspace crate.
     NoJsonMacro = "no-json-macro" => no_json_macro,
+    /// When `standard.toml` sets `errors-module`, such as `"errors"`, each
+    /// crate's `enum Error` deriving `Error`, such as `thiserror::Error`, in
+    /// its `src` and outside test code, is `pub` and lives in
+    /// `src/<errors-module>.rs` (or `src/<errors-module>/mod.rs`), beside a
+    /// generic `pub type Result` naming it, as its argument or its default:
+    /// `Result<T, E = Error>` counts. A module's own error, such as
+    /// `ParseVersionError`, may live in its module.
+    ErrorsModule = "errors-module" => errors_module,
     /// In test code, as `inline-limits` defines it, each call of a function
     /// named `sleep` or `sleep_until`, such as `std::thread::sleep` or
     /// `tokio::time::sleep`, sits in a statement directly under a
