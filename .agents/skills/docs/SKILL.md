@@ -37,11 +37,11 @@ it describes.
   an xtask check. A rule no check can hold is a judgement check of the
   cleanup pass.
 - **Doc comments:** what goes in, and what comes out or happens, including
-  errors and panics. No justification, no history, no narration of the code
-  below. A doc comment on a type users configure, or on a CLI argument, is
-  user documentation: write it for them. There are no developer notes: what a
-  developer must know, the code enforces, or an `// EXTERNAL:` comment
-  holds, as the `standard` skill says.
+  errors, panics and the locks it takes. No justification, no history, no
+  narration of the code below. A doc comment on a type users configure, or on
+  a CLI argument, is user documentation: write it for them. There are no
+  developer notes: what a developer must know, the code enforces, or an
+  `// EXTERNAL:` comment holds, as the `standard` skill says.
 - **READMEs:** what the directory or crate is and how to use it, linking to
   the guides rather than repeating them.
 
