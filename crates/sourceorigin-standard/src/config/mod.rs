@@ -104,6 +104,9 @@ pub(crate) struct Config {
     pub(crate) crate_readme: bool,
     /// The modules that own HTTP paths, such as `my_app::routes`.
     pub(crate) route_modules: Vec<Listed>,
+    /// The enums that own their values, each as `<module>::<enum>`, such as
+    /// `my_api::error::ErrorCode`.
+    pub(crate) owned_literals: Vec<Listed>,
     /// The field names `tracing` events and spans never record, such as
     /// `token`.
     pub(crate) denied_fields: Vec<Listed>,
@@ -399,6 +402,7 @@ struct File {
     errors_module: bool,
     crate_readme: bool,
     route_modules: Vec<Spanned<String>>,
+    owned_literals: Vec<Spanned<String>>,
     denied_fields: Vec<Spanned<String>>,
     comments: Comments,
     anyhow_crates: Vec<Spanned<String>>,
@@ -535,6 +539,7 @@ impl Config {
             errors_module: file.errors_module,
             crate_readme: file.crate_readme,
             route_modules: listed(file.route_modules),
+            owned_literals: listed(file.owned_literals),
             denied_fields: listed(file.denied_fields),
             comments: file.comments,
             anyhow_crates: listed(file.anyhow_crates),

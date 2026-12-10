@@ -33,6 +33,7 @@ mod lint_crates;
 mod msrv;
 mod nextest_config;
 mod no_json_macro;
+mod owned_literals;
 mod parent_mod_rs;
 mod pr_template;
 mod recipes;
