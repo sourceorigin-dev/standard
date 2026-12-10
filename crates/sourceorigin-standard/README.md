@@ -705,7 +705,8 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
 `cargo llvm-cov nextest --locked --workspace`, the arguments it is given
 following, then prints each workspace crate's covered lines and functions,
 and their total. The arguments go to the test run only, so one that picks
-the build, such as `--release`, breaks the report:
+the build, such as `--release`, makes the table show another build's
+coverage, stale or zero, without failing:
 
 ```rust,no_run
 /// `cargo xtask coverage [ARGS]`: `just coverage` passes the arguments on.

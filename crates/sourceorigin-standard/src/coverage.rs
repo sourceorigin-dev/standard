@@ -34,9 +34,8 @@ impl Workspace<'_> {
     /// `cargo llvm-cov nextest --locked --workspace`, `args` following, such
     /// as `--all-features --html` or `--lcov --output-path target/lcov.info`,
     /// then prints a table of each workspace crate's covered lines and
-    /// functions, and their total. `args` go to the test run only, not to the
-    /// `cargo llvm-cov report` the table reads, so one that picks the build,
-    /// such as `--release` or `--target`, breaks the report.
+    /// functions, and their total. `args` go to the test run only, so one that
+    /// picks the build, such as `--release`, leaves the table stale or zero.
     ///
     /// # Errors
     ///
