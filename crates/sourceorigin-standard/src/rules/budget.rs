@@ -24,8 +24,9 @@ use crate::noun::Noun;
 pub(super) const PATH: &str = "budget.toml";
 
 /// The lints `clippy.toml` lets tests break, which Clippy still checks in
-/// test code a feature compiles too, such as `test-util` fixtures: their
-/// `#[expect]` there costs no budget.
+/// test code outside `#[test]` and `#[cfg(test)]`: integration tests,
+/// benchmarks, the helpers only they reach, and code a test feature
+/// compiles. Their `#[expect]` there costs no budget.
 const TEST_LINTS: [&str; 3] = ["clippy::expect_used", "clippy::panic", "clippy::dbg_macro"];
 
 /// The [`TEST_LINTS`] a file's test code expects.

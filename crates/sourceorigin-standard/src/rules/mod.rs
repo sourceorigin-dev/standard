@@ -191,7 +191,7 @@ rules! {
     /// `workspace-lints` requires, what `[allow]` gives its path. Zero for one
     /// a table doesn't list. Other workspaces' crates count too, but not a
     /// Dylint library's UI cases, nor test code's `#[expect]` of `expect_used`,
-    /// `panic` and `dbg_macro`: Clippy checks a test feature's code.
+    /// `panic` and `dbg_macro`, benchmarks and integration tests included.
     Budget = "budget" => budget,
     /// Rust files `.gitattributes` marks `linguist-generated` contain no lint
     /// attribute (`allow`, `expect`, `warn`, `deny` or `forbid`, inner or
