@@ -48,6 +48,22 @@ impl Comment {
             .is_some_and(|first| Self::starts_marked(first))
     }
 
+    /// Whether each of its lines is an mdBook anchor, `ANCHOR: <name>` or
+    /// `ANCHOR_END: <name>`, whose name is letters, digits, `_` and `-`.
+    fn anchors(&self) -> bool {
+        self.lines.iter().all(|line| {
+            ANCHORS.iter().any(|marker| {
+                line.strip_prefix(marker).is_some_and(|name| {
+                    let name = name.trim_start();
+                    !name.is_empty()
+                        && name
+                            .chars()
+                            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+                })
+            })
+        })
+    }
+
     fn starts_marked(line: &str) -> bool {
         MARKERS.iter().any(|marker| line.starts_with(marker))
     }
@@ -90,6 +106,10 @@ pub(super) const EXTERNAL: &str = "EXTERNAL:";
 
 /// What a Rust comment that isn't a doc comment may start with.
 pub(super) const MARKERS: [&str; 4] = ["SAFETY:", INVARIANT, WALL_CLOCK, EXTERNAL];
+
+/// The markers of mdBook's anchors: `{{#include <file>:<name>}}` includes the
+/// lines between `ANCHOR: <name>` and `ANCHOR_END: <name>`.
+const ANCHORS: [&str; 2] = ["ANCHOR:", "ANCHOR_END:"];
 
 /// The doc comments and `#[doc]` attributes on one item, or inside one
 /// module.
@@ -359,7 +379,8 @@ impl<'a> Scan<'a> {
 
 impl Repository {
     /// Each comment, in a file that isn't generated, that is neither a doc
-    /// comment nor starts with one of the [`MARKERS`], and each of its
+    /// comment nor starts with one of the [`MARKERS`], nor, with a
+    /// `book.toml`, holds only mdBook [`ANCHORS`], and each of its
     /// [`EXTERNAL`] lines without a link.
     pub(super) fn rust_comments(&self) -> Vec<Finding> {
         let [safety, invariant, wall_clock, external] = MARKERS;
@@ -368,17 +389,23 @@ impl Repository {
             line,
             message,
         };
+        let book = self.book.is_some();
+        let anchors = if book {
+            ", and mdBook's `ANCHOR: <name>` and `ANCHOR_END: <name>` lines"
+        } else {
+            ""
+        };
         let mut findings = Vec::new();
         for source in self.sources.iter().filter(|source| !source.generated) {
             for comment in &source.comments {
-                if !comment.marked() {
+                if !(comment.marked() || book && comment.anchors()) {
                     findings.push(finding(
                         source,
                         comment.line,
                         format!(
                             "a plain comment: move it into the item's `///` docs, or remove it; \
                              only {safety}, {invariant}, {wall_clock} and {external} comments \
-                             stay"
+                             stay{anchors}"
                         ),
                     ));
                 }

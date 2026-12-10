@@ -203,8 +203,10 @@ rules! {
     /// poll or sleep, and `// EXTERNAL:` comments, which state a fact forced
     /// on the code by a dependency, platform, vendor or protocol it can't
     /// change, with a link to the issue, RFC or vendor document that shows
-    /// it; any other `//` or `/* */` comment, or an `// EXTERNAL:` line whose
-    /// part of the comment holds no link (`://`), fails.
+    /// it. With a `book.toml`, a comment whose every line is an mdBook anchor,
+    /// `// ANCHOR: <name>` or `// ANCHOR_END: <name>`, passes too. Any other
+    /// `//` or `/* */` comment, or an `// EXTERNAL:` line whose part of the
+    /// comment holds no link (`://`), fails.
     RustComments = "rust-comments" => rust_comments,
     /// The prose of each item's or module's docs, in a file that isn't
     /// generated, spans at most `standard.toml`'s `[comments] doc-lines`
