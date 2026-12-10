@@ -3,7 +3,6 @@
 //! Each repository orders them, and adds its own, in its xtask.
 
 use std::fmt;
-use std::num::ParseIntError;
 use std::process::Command;
 use std::str::FromStr;
 
@@ -34,8 +33,13 @@ impl FromStr for Version {
     type Err = VersionError;
 
     fn from_str(text: &str) -> Result<Self, VersionError> {
-        let mut parts = text.split('.').map(str::parse::<u64>);
-        let (Some(Ok(major)), Some(Ok(minor)), Some(Ok(patch)), None) =
+        let number = |part: &str| {
+            let digits = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+            let leading_zero = part.len() > 1 && part.starts_with('0');
+            part.parse::<u64>().ok().filter(|_| digits && !leading_zero)
+        };
+        let mut parts = text.split('.').map(number);
+        let (Some(Some(major)), Some(Some(minor)), Some(Some(patch)), None) =
             (parts.next(), parts.next(), parts.next(), parts.next())
         else {
             return Err(VersionError {
@@ -79,15 +83,6 @@ pub enum ReleaseError {
     /// The working tree has uncommitted changes, which `git status` lists.
     #[error("the working tree has uncommitted changes:\n{0}")]
     Dirty(String),
-    /// `gh api` named a milestone by something other than a number.
-    #[error("GitHub's milestone `{number}` isn't a number")]
-    Milestone {
-        /// What `gh api` printed.
-        number: String,
-        /// Why it isn't a number.
-        #[source]
-        source: ParseIntError,
-    },
 }
 
 /// The steps of a release or publish of a workspace, from its root. In a
@@ -164,9 +159,8 @@ impl<'a> Release<'a> {
     ///
     /// # Errors
     ///
-    /// When `gh` fails or names the milestone by something other than a
-    /// number.
-    pub fn close_milestone(self, version: Version) -> Result<(), ReleaseError> {
+    /// When `gh` fails.
+    pub fn close_milestone(self, version: Version) -> Result<(), CommandError> {
         let title = version.milestone();
         let number = self
             .workspace
@@ -181,9 +175,6 @@ impl<'a> Release<'a> {
             println!("no open GitHub milestone named {title} to close");
             return Ok(());
         }
-        let number: u64 = number
-            .parse()
-            .map_err(|source| ReleaseError::Milestone { number, source })?;
         self.step(self.workspace.command("gh").args([
             "api",
             "--method",
@@ -192,8 +183,7 @@ impl<'a> Release<'a> {
             &format!("repos/{{owner}}/{{repo}}/milestones/{number}"),
             "--field",
             "state=closed",
-        ]))?;
-        Ok(())
+        ]))
     }
 }
 
@@ -203,7 +193,14 @@ mod tests {
 
     #[test]
     fn a_version_is_major_minor_patch_only() {
-        for text in ["0.2", "0.2.1-nightly.1", "0.2.1.0"] {
+        for text in [
+            "0.2",
+            "0.2.1-nightly.1",
+            "0.2.1.0",
+            "+0.2.1",
+            "00.2.1",
+            "0..1",
+        ] {
             text.parse::<Version>().expect_err(text);
         }
     }
