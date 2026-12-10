@@ -75,7 +75,7 @@ A repository adopts the standard in seven steps:
 - `recipes`: The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`, `standard`, `test`, `doc`, `doc-test`, `audit`, `unused` and `check-changed`. `just` alone runs `validate` or `check-changed`; `validate` runs `fmt` first (or `fmt-check`, so that it changes no files, but never both), then at least `lint`, `standard`, `test`, `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`, defaulting to `--workspace`.
 - `recipes-only`: Every script of `t3.json` runs `just` first. No line of a workflow's or composite action's `run:` runs `cargo` in any of its commands, including in a `$(…)`, backticks or a subshell, read as `cargo-locked` reads them, unless `standard.toml`'s `cargo-in-ci` lists the whole line that holds `cargo`. Each listed line is one a `run:` holds.
 - `t3-setup`: A recipe `t3.json` runs on worktree creation that runs Cargo, itself or through the recipes it runs with `just` as a command word, read as `cargo-locked` reads them (as in `just build` or `nix develop --command just build`), sets `CARGO_BUILD_JOBS` to a default, half the cores, that a set one overrides (or exports it only when `cargo config get build.jobs` finds no setting), and runs the build with `nice -n 10`, both in its own body.
-- `ci-shape`: `.github/workflows/ci.yml` runs on `merge_group`, and has a `ci` job that runs `if: always()` or `if: ${{ !cancelled() }}`, the second skipping it in a cancelled run (a skipped required check counts as passing, so cancelling a run by hand lets its pull request merge), and needs every other job but those that need it, directly or through other jobs, and so run after it, and one calling the standard's `fail-fast.yml`, which watches it from outside: with `standard / pr-checks`, it is one of the repository's two required checks.
+- `ci-shape`: `.github/workflows/ci.yml` runs on `merge_group`, and has a `ci` job that runs `if: always()` or `if: ${{ !cancelled() }}`, the second skipping it in a cancelled run (a skipped required check counts as passing, so cancelling a run by hand lets its pull request merge), and so only `always()` beside a job calling the standard's `fail-fast.yml`, which cancels a failed run. `ci` needs every other job but those that need it, directly or through other jobs, and so run after it, and that call, which watches it from outside: with `standard / pr-checks`, it is one of the repository's two required checks.
 - `actions-pinned`: Every `uses:` of a workflow or composite action naming another repository's action or workflow pins it to a 40-character commit SHA, followed by a `# v…` comment giving its version.
 - `workflow-permissions`: Every workflow's top-level `permissions` is exactly `contents: read`, or `{}`; a job that needs more sets its own.
 - `job-timeouts`: Every job of a workflow sets `timeout-minutes`, except one calling a reusable workflow.
@@ -457,7 +457,11 @@ On `merge_group` only, its `fail-fast / cancel` job polls the run every 30
 seconds and cancels it once a job fails, is cancelled or times out. It
 stops polling once the `ci` job starts, which reports the run's result from
 then on, and after 60 minutes. The `ci` job doesn't need it, since it
-waits on `ci`: `ci-shape` spares a job calling it.
+waits on `ci`: `ci-shape` spares a job calling it from
+`sourceorigin-dev/standard`, never a local copy. `ci` then runs
+`if: always()`: cancelling the run skips a `ci` running
+`if: ${{ !cancelled() }}`, and a skipped required check counts as passing,
+so `ci-shape` fails that pair.
 
 ## `check-changed`
 

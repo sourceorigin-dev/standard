@@ -80,18 +80,45 @@ fn ci_doesnt_need_the_jobs_that_run_after_it() {
 
 /// A job calling the standard's fail-fast workflow watches `ci` from
 /// outside, so `ci` needn't need it; a job running its own copy is no
-/// such call.
+/// such call, nor is the workflow's local path outside the standard's own
+/// repository. Cancelling the run would skip a `ci` running
+/// `if: ${{ !cancelled() }}`.
 #[test]
 fn ci_doesnt_need_the_fail_fast_workflow() {
-    let fixture = Fixture::new();
-    fixture.add_crate("core", INHERITS).write(
-        ".github/workflows/ci.yml",
-        &format!(
-            "{CI}  fail-fast:\n    uses: sourceorigin-dev/standard/.github/workflows/\
+    let jobs = |condition: &str| {
+        format!(
+            "{}  fail-fast:\n    uses: sourceorigin-dev/standard/.github/workflows/\
              fail-fast.yml@0123456789abcdef0123456789abcdef01234567 # v0.2.0\n  cancel:\n    \
-             uses: ./.github/actions/fail-fast\n"
-        ),
+             uses: ./.github/actions/fail-fast\n  local:\n    \
+             uses: ./.github/workflows/fail-fast.yml\n",
+            CI.replace("always()", condition)
+        )
+    };
+    let fixture = Fixture::new();
+    fixture
+        .add_crate("core", INHERITS)
+        .write(".github/workflows/ci.yml", &jobs("always()"));
+    assert_eq!(
+        fixture.violations(Rule::CiShape),
+        [unneeded(15, "cancel"), unneeded(15, "local")]
     );
+
+    fixture.write(".github/workflows/ci.yml", &jobs("${{ !cancelled() }}"));
+    assert_eq!(
+        fixture.violations(Rule::CiShape),
+        [
+            ".github/workflows/ci.yml:14: the `ci` job runs `if: ${{ !cancelled() }}`, but \
+             `fail-fast` cancels the run at a failure, which skips `ci`, and a skipped required \
+             check counts as passing: run it `if: always()` (ci-shape)"
+                .to_owned(),
+            unneeded(15, "cancel"),
+            unneeded(15, "local"),
+        ]
+    );
+
+    fixture
+        .add_crate("sourceorigin-standard", INHERITS)
+        .write(".github/workflows/ci.yml", &jobs("always()"));
     assert_eq!(fixture.violations(Rule::CiShape), [unneeded(15, "cancel")]);
 }
 
