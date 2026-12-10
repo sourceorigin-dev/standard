@@ -34,6 +34,7 @@ mod job_timeouts;
 mod justfile;
 mod layout;
 mod level;
+mod lint_crates;
 mod manifest;
 mod markdown;
 mod modules;
@@ -307,6 +308,13 @@ rules! {
     /// `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`,
     /// defaulting to `--workspace`.
     Recipes = "recipes" => recipes,
+    /// `just lint` runs `cargo xtask standard lint-crates`, itself or
+    /// through a recipe it runs, as does a recipe a step of
+    /// `.github/workflows/ci.yml` runs. The command runs Clippy on each
+    /// crate alone, warnings denied: the workspace's run unifies the
+    /// features its crates turn on, so a crate that builds only with
+    /// another's passes there.
+    LintCrates = "lint-crates" => lint_crates,
     /// Every script of `t3.json` runs `just` first. No line of a workflow's
     /// or composite action's `run:` runs `cargo` in any of its commands,
     /// including in a `$(…)`, backticks or a subshell, read as

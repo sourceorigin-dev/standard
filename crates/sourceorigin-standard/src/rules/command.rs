@@ -8,7 +8,7 @@ use crate::noun::Noun;
 use crate::workspace::Workspace;
 
 /// What `cargo xtask standard` takes.
-const USAGE: &str = "usage: cargo xtask standard [--fix | report | rules | skills | msrv [cargo check options] | docs]";
+const USAGE: &str = "usage: cargo xtask standard [--fix | report | rules | skills | msrv [cargo check options] | docs | lint-crates [--package <crate>]...]";
 
 /// Why `cargo xtask standard` couldn't run.
 #[derive(Debug, thiserror::Error)]
@@ -49,6 +49,8 @@ enum Command {
     Msrv(Vec<String>),
     /// Builds the book and checks the documentation's links.
     Docs,
+    /// Runs Clippy on each of these crates alone, or on every crate.
+    LintCrates(Vec<String>),
     /// Prints the usage.
     Help,
 }
@@ -64,6 +66,22 @@ impl Command {
             Some("rules") => Self::Rules,
             Some("skills") => Self::Skills,
             Some("docs") => Self::Docs,
+            Some("lint-crates") => {
+                let mut crates = Vec::new();
+                while let Some(arg) = args.next() {
+                    let arg = arg.as_ref();
+                    let name = match arg.strip_prefix("--package=") {
+                        Some(name) => name.to_owned(),
+                        None if matches!(arg, "--package" | "-p") => args
+                            .next()
+                            .map(|name| name.as_ref().to_owned())
+                            .ok_or_else(|| RunError::Usage(arg.to_owned()))?,
+                        None => return Err(RunError::Usage(arg.to_owned())),
+                    };
+                    crates.push(name);
+                }
+                return Ok(Self::LintCrates(crates));
+            }
             Some("msrv") => {
                 return Ok(Self::Msrv(
                     args.map(|arg| arg.as_ref().to_owned()).collect(),
@@ -126,6 +144,12 @@ impl Command {
                     .check_docs()
                     .map_err(rules("check the book and the documentation's links"));
             }
+            Self::LintCrates(crates) => {
+                let crates: Vec<&str> = crates.iter().map(String::as_str).collect();
+                return Workspace::new(root)
+                    .lint_each(&crates)
+                    .map_err(rules("lint each crate alone"));
+            }
             Self::Help => println!("{USAGE}"),
         }
         Ok(ExitCode::SUCCESS)
@@ -161,6 +185,11 @@ mod tests {
             (&["rules"], Command::Rules),
             (&["skills"], Command::Skills),
             (&["docs"], Command::Docs),
+            (&["lint-crates"], Command::LintCrates(Vec::new())),
+            (
+                &["lint-crates", "--package", "a", "-p", "b", "--package=c"],
+                Command::LintCrates(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]),
+            ),
             (&["msrv"], Command::Msrv(Vec::new())),
             (
                 &["msrv", "--all-features"],
@@ -177,6 +206,9 @@ mod tests {
             &["rules", "--fix"],
             &["skills", "extra"],
             &["docs", "--offline"],
+            &["lint-crates", "core"],
+            &["lint-crates", "--package"],
+            &["lint-crates", "--package", "a", "--all-targets"],
         ] {
             assert!(
                 matches!(parse(args), Err(RunError::Usage(_))),

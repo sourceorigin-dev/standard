@@ -17,18 +17,10 @@ fmt:
 fmt-check:
     @cargo fmt --all -- --check
 
-# The workspace pass unifies features across crates, so a crate can compile
-# there only because another crate enables a feature it needs: linting each
-# crate alone catches that.
 # Clippy with warnings denied: the workspace, then each crate alone.
 lint:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    shopt -s nullglob
-    cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-    for manifest in crates/*/Cargo.toml tools/*/Cargo.toml; do
-        cargo clippy --locked --manifest-path "$manifest" --all-targets -- -D warnings
-    done
+    @cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+    @cargo xtask standard lint-crates
 
 # The standard's rules; `cargo xtask standard rules` lists them.
 standard:

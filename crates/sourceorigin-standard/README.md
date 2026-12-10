@@ -74,6 +74,7 @@ A repository adopts the standard in seven steps:
 - `anyhow-edges`: No library depends on `anyhow` (dev-dependencies aside), unless `standard.toml`'s `anyhow-crates` lists it as a binary's edge, such as a crate holding a CLI's commands. Each listed name is a workspace crate.
 - `crate-boundaries`: No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds depends on a crate its `forbidden` lists, of the workspace or not. Its normal and build dependencies count, directly or through workspace crates; its dev-dependencies don't. Each bounded crate is a workspace crate. The rule doesn't follow the dependencies of external crates: ban those in `deny.toml`.
 - `recipes`: The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`, `standard`, `test`, `doc`, `doc-test`, `audit`, `unused` and `check-changed`. `just` alone runs `validate` or `check-changed`; `validate` runs `fmt` first (or `fmt-check`, so that it changes no files, but never both), then at least `lint`, `standard`, `test`, `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`, defaulting to `--workspace`.
+- `lint-crates`: `just lint` runs `cargo xtask standard lint-crates`, itself or through a recipe it runs, as does a recipe a step of `.github/workflows/ci.yml` runs. The command runs Clippy on each crate alone, warnings denied: the workspace's run unifies the features its crates turn on, so a crate that builds only with another's passes there.
 - `recipes-only`: Every script of `t3.json` runs `just` first. No line of a workflow's or composite action's `run:` runs `cargo` in any of its commands, including in a `$(…)`, backticks or a subshell, read as `cargo-locked` reads them, unless `standard.toml`'s `cargo-in-ci` lists the whole line that holds `cargo`. Each listed line is one a `run:` holds.
 - `t3-setup`: A recipe `t3.json` runs on worktree creation that runs Cargo, itself or through the recipes it runs with `just` as a command word, read as `cargo-locked` reads them (as in `just build` or `nix develop --command just build`), sets `CARGO_BUILD_JOBS` to a default, half the cores, that a set one overrides (or exports it only when `cargo config get build.jobs` finds no setting), and runs the build with `nice -n 10`, both in its own body.
 - `ci-shape`: `.github/workflows/ci.yml` runs on `merge_group`, and has a `ci` job that runs `if: always()` or `if: ${{ !cancelled() }}`, the second skipping it in a cancelled run (a skipped required check counts as passing, so cancelling a run by hand lets its pull request merge), and so only `always()` beside a job calling the standard's `fail-fast.yml`, which cancels a failed run. `ci` needs every other job but those that need it, directly or through other jobs, and so run after it, and never that call, which watches it from outside: with `standard / pr-checks`, it is one of the repository's two required checks.
@@ -272,6 +273,13 @@ arguments after `standard`, and `--help` prints its usage:
   resolves to the checkout when it points at `main`, and fails on any
   other branch or commit. The `docs-check` rule wants `just docs` to run
   it, and CI to run it through a recipe.
+- `cargo xtask standard lint-crates [--package <crate>]...` runs `cargo
+  clippy --locked --package <crate> --all-targets -- -D warnings` on each
+  crate it names, or on every crate of the workspace, one at a time. Cargo
+  unifies the features the crates of one run turn on, so a crate that
+  builds only with a feature another enables passes the workspace's run
+  and fails here. The `lint-crates` rule wants `just lint` to run it, and
+  CI to run it through a recipe.
 
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
 [`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
@@ -655,7 +663,7 @@ const CI: Ci = Ci {
     ],
 };
 
-/// `cargo xtask standard [--fix | report | rules | skills | msrv [options] | docs]` and
+/// `cargo xtask standard [--fix | report | rules | skills | msrv [options] | docs | lint-crates [--package <crate>]...]` and
 /// `cargo xtask check-changed [base]`. A real xtask parses its tasks with
 /// clap or by hand, and wraps errors with anyhow's context.
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
@@ -666,7 +674,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         ["check-changed", base @ ..] => {
             Ok(CI.run(root, base.first().copied().unwrap_or(DEFAULT_BASE))?)
         }
-        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options] | docs] | check-changed [base])".into()),
+        _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills | msrv [options] | docs | lint-crates [--package <crate>]...] | check-changed [base])".into()),
     }
 }
 
