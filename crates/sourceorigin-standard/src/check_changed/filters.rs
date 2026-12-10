@@ -8,6 +8,7 @@ use globset::{GlobBuilder, GlobMatcher};
 use yaml_rust2::{Yaml, YamlLoader};
 
 use super::Error;
+use crate::File;
 
 /// Where the filters live, from the repository's root.
 pub(super) const PATH: &str = ".github/filters.yml";
@@ -115,8 +116,7 @@ pub(super) struct Filters {
 impl Filters {
     /// Loads the filters under `root`, to match with `quantifier`.
     pub(super) fn load(root: &Path, quantifier: Quantifier) -> Result<Self, Error> {
-        let path = root.join(PATH);
-        let yaml = std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })?;
+        let yaml = File(&root.join(PATH)).required_text()?;
         Self::parse(&yaml, quantifier)
     }
 

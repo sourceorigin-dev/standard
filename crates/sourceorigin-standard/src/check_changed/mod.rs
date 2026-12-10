@@ -18,14 +18,14 @@ mod workflow;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use crate::config::{Builds, Config, ConfigError};
 use crate::metadata::{Metadata, MetadataError};
 use crate::noun::Noun;
 use crate::workspace::Workspace;
-use crate::{CommandError, JustDumpError};
+use crate::{CommandError, JustDumpError, ReadError};
 use change::{Outcome, Scope, Step};
 use filters::Filters;
 use modules::{Called, Modules};
@@ -90,15 +90,9 @@ pub enum Run {
 /// Why `check-changed` couldn't decide or run the checks.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// A file it reads couldn't be read.
-    #[error("read {}", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why it couldn't be read.
-        #[source]
-        source: std::io::Error,
-    },
+    /// A file it reads is missing, couldn't be read, or isn't UTF-8 text.
+    #[error(transparent)]
+    Read(#[from] ReadError),
     /// A file it reads isn't valid YAML.
     #[error("parse {file}")]
     Yaml {

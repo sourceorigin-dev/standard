@@ -1,4 +1,6 @@
 # Each crate's number of `#[expect]` lints (the standard's `budget` rule):
-# standard_lints's are on `register_lints`.
+# standard_lints's are on `register_lints`, and sourceorigin-standard's on
+# `File::bytes`, the one `std::fs::read` Clippy allows.
 [expect]
+sourceorigin-standard = 1
 standard_lints = 2

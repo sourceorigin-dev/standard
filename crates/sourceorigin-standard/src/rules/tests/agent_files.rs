@@ -128,7 +128,7 @@ fn fix_keeps_the_synced_skill_behind_the_symlink() {
     let fixture = Fixture::new();
     let synced = ".agents/skills/standard/SKILL.md";
     let root = fixture.0.root();
-    let text = std::fs::read_to_string(root.join(synced)).expect("the skill is synced");
+    let text = fixture.read(synced);
     let copy = ".claude/skills/standard/SKILL.md";
     fixture
         .add_crate("core", INHERITS)

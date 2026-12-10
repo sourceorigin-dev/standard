@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use sourceorigin_standard::rules;
+use sourceorigin_standard::{File, rules};
 
 /// The line before the list.
 const START: &str = "<!-- rules:start: generated from the docs of `Rule` by `just readme` -->";
@@ -35,8 +35,7 @@ fn render(readme: &str) -> Result<String> {
 /// Writes the rules' list into the README.
 pub fn write() -> Result<()> {
     let path = path();
-    let readme =
-        std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+    let readme = File(&path).required_text()?;
     std::fs::write(&path, render(&readme)?).with_context(|| format!("write {}", path.display()))
 }
 
@@ -44,7 +43,9 @@ pub fn write() -> Result<()> {
 mod tests {
     #[test]
     fn the_readme_lists_the_rules_as_documented() {
-        let readme = std::fs::read_to_string(super::path()).expect("the README is read");
+        let readme = sourceorigin_standard::File(&super::path())
+            .required_text()
+            .expect("the README is read");
         let rendered = super::render(&readme).expect("the README has its markers");
         assert_eq!(
             rendered, readme,

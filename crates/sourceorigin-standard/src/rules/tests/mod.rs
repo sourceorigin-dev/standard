@@ -122,7 +122,9 @@ impl Fixture {
 
     /// The text of the file at `path`, from the root.
     fn read(&self, path: &str) -> String {
-        std::fs::read_to_string(self.0.root().join(path)).expect("the file is read")
+        crate::File(&self.0.root().join(path))
+            .required_text()
+            .expect("the file is read")
     }
 
     /// Makes every fix, and returns what each changed. Panics unless the

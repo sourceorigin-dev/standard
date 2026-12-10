@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use super::{Error, Finding, Rule};
+use crate::File;
 use crate::config::{self, Deviation, Stale};
 
 /// A mechanical edit to one file, which `cargo xtask standard --fix` makes.
@@ -182,25 +183,13 @@ impl Fix {
             .iter()
             .any(|fix| matches!(fix.edit, Edit::Toml(_) | Edit::Lines(..) | Edit::Write(_)));
         if writes_content {
-            let bytes = match std::fs::read(&file) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(source) => {
-                    return Err(Error::Read {
-                        path: file.clone(),
-                        source,
-                    });
-                }
-            };
-            let crlf = bytes.windows(2).any(|pair| pair == b"\r\n");
             let whole = edits.iter().any(|fix| matches!(fix.edit, Edit::Write(_)));
-            let text = if whole {
-                String::new()
+            let (crlf, text) = if whole {
+                let bytes = File(&file).bytes()?.unwrap_or_default();
+                (bytes.windows(2).any(|pair| pair == b"\r\n"), String::new())
             } else {
-                String::from_utf8(bytes).map_err(|error| Error::Read {
-                    path: file.clone(),
-                    source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
-                })?
+                let text = File(&file).text()?.unwrap_or_default();
+                (text.contains("\r\n"), text)
             };
             let mut written = Self::content(path, &text, edits)?;
             if crlf {

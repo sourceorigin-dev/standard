@@ -75,6 +75,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use crate::ReadError;
 use crate::config::{self, Config, ConfigError, Stale};
 use crate::metadata::{Metadata, MetadataError};
 use crate::workspace::{CommandError, Workspace};
@@ -429,15 +430,9 @@ pub enum Error {
     /// `cargo metadata` couldn't list the workspace's crates.
     #[error(transparent)]
     Metadata(#[from] MetadataError),
-    /// A file a rule reads couldn't be read.
-    #[error("read {}", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why it couldn't be read.
-        #[source]
-        source: std::io::Error,
-    },
+    /// A file a rule reads couldn't be read, or isn't UTF-8 text.
+    #[error(transparent)]
+    Read(#[from] ReadError),
     /// git couldn't list the repository's files.
     #[error(transparent)]
     Command(#[from] crate::CommandError),

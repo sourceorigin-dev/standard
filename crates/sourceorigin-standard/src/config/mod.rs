@@ -4,7 +4,7 @@
 mod tests;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use globset::{GlobBuilder, GlobMatcher};
 use serde::Deserialize;
@@ -18,15 +18,9 @@ pub(crate) const PATH: &str = "standard.toml";
 /// Why `standard.toml` couldn't be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    /// It exists but couldn't be read.
-    #[error("read {}", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why it couldn't be read.
-        #[source]
-        source: std::io::Error,
-    },
+    /// It exists but couldn't be read, or isn't UTF-8 text.
+    #[error(transparent)]
+    Read(#[from] crate::ReadError),
     /// It isn't valid TOML, or holds a key or value the standard doesn't
     /// know, such as a misspelled rule.
     #[error("parse {PATH}")]
@@ -471,11 +465,9 @@ impl Config {
     /// Loads `standard.toml` under `root`, or the defaults when there is
     /// none.
     pub(crate) fn load(root: &Path) -> Result<Self, ConfigError> {
-        let path = root.join(PATH);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Self::parse(&text),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(source) => Err(ConfigError::Read { path, source }),
+        match crate::File(&root.join(PATH)).text()? {
+            Some(text) => Self::parse(&text),
+            None => Ok(Self::default()),
         }
     }
 

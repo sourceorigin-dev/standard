@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::fix::{Checked, Fix};
 use super::{Error, Finding, Repository};
+use crate::File;
 use crate::workspace::Workspace;
 
 /// Where a repository's skills live, from its root.
@@ -114,10 +115,8 @@ impl Synced {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
-            let contents = match std::fs::read(root.join(&path)) {
-                Ok(contents) => contents,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(source) => return Err(Error::Read { path, source }),
+            let Some(contents) = File(&root.join(&path)).bytes()? else {
+                continue;
             };
             let dir = synced.0.entry(name).or_default();
             if tracked.contains(&listed) {
