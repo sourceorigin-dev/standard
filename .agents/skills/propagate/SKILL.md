@@ -99,8 +99,9 @@ stack without the owner.
    code, and ask the owner when it changes behaviour, which code it allows, or
    who approves what.
 8. **Dylint lints**, once the consumer uses them: bump the `rev` pinned in its
-   Dylint configuration to the release commit. A lint the release adds at
-   `Allow` is report-only: run it with
+   Dylint configuration to the release commit, following *In a repository*
+   in `lints/README.md`. A lint the release adds at `Allow` is report-only:
+   run it with
    `DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --all-targets`, and
    list its findings in the pull request, a count and a sample, without
    fixing them. File what it gets wrong as an issue on the standard. A lint
@@ -119,11 +120,13 @@ unwatch.
 
 ### Undo what an older version forced
 
-A loosened or removed rule or lint leaves behind the code it forced. Each
-pull request that made one lists that code in a `## Consumers can undo`
-section. Collect the sections of every pull request merged between the
-consumer's current pin, its crate version or its lints `rev`, whichever is
-older, and the new one, from this repository:
+A loosened or removed rule or lint leaves behind the code it forced, and
+not only as exceptions: a sweep may have reshaped code to satisfy it, such as
+the wrapper enums piqueld's `string_literal_logic` sweep added (piqueld#809
+to #825). Each pull request that loosens or removes one lists that code in a
+`## Consumers can undo` section. Collect the sections of every pull request
+merged between the consumer's current pin, its crate version or its lints
+`rev`, whichever is older, and the new one, from this repository:
 
 ```sh
 git log --format=%s <old>..<new> | grep -o '(#[0-9]*)$' | tr -d '(#)' |
@@ -135,9 +138,19 @@ git log --format=%s <old>..<new> | grep -o '(#[0-9]*)$' | tr -d '(#)' |
    `just standard`, `unfulfilled_lint_expectations` or an unknown lint now
    flags, and lower `budget.toml` with `--fix`. These go in the bump's pull
    request, whose CI fails without them.
-2. **Shapes:** revert each listed shape where the result is simpler, in pull
-   requests of their own, separate from the bump and kept small: one shape
-   or one area each. List them in the report.
+2. **Shapes:** find the code each removed or changed rule or lint reshaped
+   in the consumer's whole history, not only what the sections list and the
+   exceptions left: an older sweep may predate the sections. Search for its
+   name in the consumer's commits and their changes:
+
+   ```sh
+   git log --oneline -i --grep=<name> origin/main
+   git log --oneline -S<name> origin/main
+   ```
+
+   Revert each shape where the result is simpler, in pull requests of their
+   own, separate from the bump and kept small: one shape or one area each.
+   List them in the report.
 
 ## 3. Report
 

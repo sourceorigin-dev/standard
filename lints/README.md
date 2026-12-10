@@ -36,6 +36,10 @@ it runs; it needs `cargo install cargo-dylint dylint-link`:
 DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
 ```
 
+When cargo can't fetch the library's git repository but the `git` command
+can, prefix the command with `CARGO_NET_GIT_FETCH_WITH_CLI=true`, so cargo
+fetches with `git`.
+
 A CI job runs that recipe, with `cargo-dylint` and `dylint-link` installed at
 the version this crate's `Cargo.toml` pins `dylint_linting` to. The
 standard's `dylint-lints` rule fails a repository that doesn't load the
@@ -50,6 +54,19 @@ without Dylint too:
 ```
 
 A lint that is wrong more than once is changed here instead.
+
+To move a repository to a new commit of the lints:
+
+1. Set `rev` to the commit.
+2. Delete `target/dylint`. Dylint keeps the library it built there, and can
+   go on running the old lints.
+3. Remove every exception that names a lint the new commit removes, in
+   `#[expect(...)]` and in `#[cfg_attr(dylint_lib = "standard_lints",
+   expect(...))]`. rustc warns about an unknown lint, and `just lint`'s
+   `-D warnings` fails on it. For example, `string_literal_logic`, removed
+   in [#151](https://github.com/sourceorigin-dev/standard/pull/151), fails
+   every file that still expects it. Then lower `budget.toml` with
+   `cargo xtask standard --fix`.
 
 A lint that replaces Clippy's (`map_err_ignore`) does so
 because Clippy's can't be configured to spare what it spares, such as an
