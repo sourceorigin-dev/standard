@@ -1,5 +1,6 @@
 use super::{Fixture, INHERITS};
 use crate::rules::Rule;
+use crate::rules::dylint_lints::{DYLINT, NIGHTLY};
 
 /// The fixtures' declaration of the cfg the lints' exceptions use.
 const UNEXPECTED_CFGS: &str =
@@ -35,8 +36,8 @@ fn a_repository_loads_the_lints_declares_their_cfg_and_runs_them_in_ci() {
         fixture.violations(Rule::DylintLints),
         [
             ".github/workflows/ci.yml:1: no job installs `cargo-dylint`, so none runs the Dylint \
-             lints: install it and `dylint-link` in the job that runs the recipe running them \
-             (dylint-lints)",
+             lints: install it and `dylint-link` at `@6.3.2` in the job that runs the recipe \
+             running them, with the `nightly-2026-08-20` toolchain (dylint-lints)",
             "Cargo.toml:5: the workspace doesn't load the standard's Dylint lints: add `{ git = \
              \"https://github.com/sourceorigin-dev/standard\", rev = \"<commit hash>\", pattern = \
              \"lints\" }`, or `tag = \"<tag>\"` in place of `rev`, to `libraries` under \
@@ -66,8 +67,9 @@ fn a_repository_loads_the_lints_declares_their_cfg_and_runs_them_in_ci() {
         )
         .write(
             ".github/workflows/ci.yml",
-            "jobs:\n  rust:\n    steps:\n      - uses: baptiste0928/cargo-install@v3\n        \
-             with:\n          crate: cargo-dylint\n      - run: just rust lint\n",
+            "jobs:\n  rust:\n    steps:\n      - uses: taiki-e/install-action@v2\n        \
+             with:\n          tool: just,cargo-dylint@6.3.2,dylint-link@6.3.2\n      \
+             - run: just rust lint\n",
         );
     assert_eq!(fixture.violations(Rule::DylintLints), Vec::<String>::new());
 }
@@ -130,7 +132,7 @@ fn a_check_cfg_list_is_added_to_a_table_without_one() {
         .write("justfile", "lint:\n    cargo dylint --all\n")
         .write(
             ".github/workflows/ci.yml",
-            "jobs:\n  rust:\n    steps:\n      - run: cargo install cargo-dylint\n",
+            "jobs:\n  rust:\n    steps:\n      - run: cargo install cargo-dylint@6.3.2\n",
         );
     assert_eq!(
         fixture.violations(Rule::DylintLints),
@@ -142,4 +144,62 @@ fn a_check_cfg_list_is_added_to_a_table_without_one() {
     fixture.fix_rule(Rule::DylintLints);
     assert_eq!(fixture.read("Cargo.toml"), manifest(&loaded));
     assert_eq!(fixture.violations(Rule::DylintLints), Vec::<String>::new());
+}
+
+#[test]
+fn ci_installs_the_dylint_version_and_nightly_the_lints_build_with() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS.replace(
+        "libraries = []",
+        "libraries = [{ git = \"https://github.com/sourceorigin-dev/standard\", tag = \"v0.2.0\", \
+         pattern = \"lints\" }]",
+    );
+    fixture
+        .add_crate("core", INHERITS)
+        .write(
+            "Cargo.toml",
+            &format!("[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n\n{lints}"),
+        )
+        .write("justfile", "lint:\n    cargo dylint --all\n")
+        .write(
+            ".github/workflows/ci.yml",
+            "jobs:\n  rust:\n    steps:\n      - uses: taiki-e/install-action@v2\n        \
+             with:\n          tool: just,cargo-dylint@6.3.1,dylint-link\n      \
+             - run: |\n          rustup toolchain install nightly-2026-01-01 --profile minimal\n          \
+             just lint\n  fuzz:\n    steps:\n      - run: rustup toolchain install nightly-2025-01-01\n",
+        );
+    assert_eq!(
+        fixture.violations(Rule::DylintLints),
+        [
+            ".github/workflows/ci.yml:6: `cargo-dylint` is installed at `6.3.1`, not at the 6.3.2 \
+             the standard's lints build against: install `cargo-dylint@6.3.2` (dylint-lints)",
+            ".github/workflows/ci.yml:6: `dylint-link` is installed at no version, not at the \
+             6.3.2 the standard's lints build against: install `dylint-link@6.3.2` \
+             (dylint-lints)",
+            ".github/workflows/ci.yml:8: `nightly-2026-01-01` isn't the nightly-2026-08-20 the \
+             standard's lints build on: install `nightly-2026-08-20` (dylint-lints)",
+        ]
+    );
+}
+
+#[test]
+fn the_pins_are_the_lints_own() {
+    let lints = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lints");
+    let read = |file: &str| {
+        crate::File(&lints.join(file))
+            .required_text()
+            .expect("lints/ is read")
+    };
+    assert!(
+        read("Cargo.toml")
+            .lines()
+            .any(|line| line == format!("dylint_linting = \"={DYLINT}\"")),
+        "DYLINT is lints/Cargo.toml's dylint_linting pin"
+    );
+    assert!(
+        read("rust-toolchain.toml")
+            .lines()
+            .any(|line| line == format!("channel = \"{NIGHTLY}\"")),
+        "NIGHTLY is lints/rust-toolchain.toml's channel"
+    );
 }

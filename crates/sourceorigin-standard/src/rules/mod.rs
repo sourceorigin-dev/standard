@@ -160,10 +160,12 @@ rules! {
     /// Dylint lints from `https://github.com/sourceorigin-dev/standard` at a
     /// commit hash (`rev`) or a `tag`, with `pattern = "lints"`, and
     /// `unexpected_cfgs` in `[workspace.lints.rust]` lists
-    /// `cfg(dylint_lib, values(any()))`, the cfg their exceptions use, in its
-    /// `check-cfg`. A recipe of a justfile (or `*.just` file) runs
-    /// `cargo dylint` as a command, and a step of `.github/workflows/ci.yml`
-    /// names `cargo-dylint` in its `run` or a `with` input, to install it.
+    /// `cfg(dylint_lib, values(any()))` in its `check-cfg`. A recipe runs
+    /// `cargo dylint`, and a step of `.github/workflows/ci.yml` names
+    /// `cargo-dylint` in its `run` or a `with` input; in that job, every
+    /// `cargo-dylint` and `dylint-link` is `@` the `dylint_linting` version
+    /// the lints of this crate's release pin, and every dated nightly
+    /// (`nightly-YYYY-MM-DD`) the one they build on.
     DylintLints = "dylint-lints" => dylint_lints,
     /// Every Rust file git tracks or would track is UTF-8 text and parses
     /// as Rust.

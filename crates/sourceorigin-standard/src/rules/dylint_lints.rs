@@ -26,6 +26,82 @@ const CI: &str = ".github/workflows/ci.yml";
 /// The tool that runs the lints, which CI installs.
 const TOOL: &str = "cargo-dylint";
 
+/// The linker their libraries build with, which CI installs too.
+const LINK: &str = "dylint-link";
+
+/// The Dylint version the lints build against: `lints/Cargo.toml`'s
+/// `dylint_linting` pin, which CI installs `cargo-dylint` and `dylint-link`
+/// at. A test keeps it equal to the pin.
+pub(super) const DYLINT: &str = "6.3.2";
+
+/// The nightly the lints build on: `lints/rust-toolchain.toml`'s channel,
+/// which CI installs. A test keeps it equal to the file.
+pub(super) const NIGHTLY: &str = "nightly-2026-08-20";
+
+/// The prefix of a dated nightly.
+const DATED: &str = "nightly-";
+
+impl Workflow {
+    /// Each line of the steps of a job of it that installs `cargo-dylint`,
+    /// in a step's `run` or a `with` input, with its line in the file; none
+    /// when no job does.
+    fn dylint_lines(&self) -> Vec<(usize, &str)> {
+        self.jobs()
+            .iter()
+            .map(|(_, job)| {
+                job.get("steps")
+                    .map_or_default(Node::items)
+                    .iter()
+                    .flat_map(|step| {
+                        let with = step.get("with").map_or_default(Node::entries);
+                        with.iter()
+                            .map(|(_, value)| value)
+                            .chain(step.get("run"))
+                            .flat_map(Node::lines)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .filter(|lines| lines.iter().any(|(_, text)| text.contains(TOOL)))
+            .flatten()
+            .collect()
+    }
+}
+
+/// A word of a job that installs `cargo-dylint`, such as
+/// `cargo-dylint@6.3.1` or `nightly-2026-01-01`.
+struct InstallWord<'a>(&'a str);
+
+impl InstallWord<'_> {
+    /// What is wrong with it: an install of `cargo-dylint` or `dylint-link`
+    /// at another version than [`DYLINT`], or at none, or a dated nightly
+    /// other than [`NIGHTLY`].
+    fn mismatch(&self) -> Option<String> {
+        let word = self.0;
+        for tool in [TOOL, LINK] {
+            let Some(rest) = word.strip_prefix(tool) else {
+                continue;
+            };
+            let version = match rest.strip_prefix('@') {
+                Some(version) if version == DYLINT => return None,
+                Some(version) => format!("at `{version}`"),
+                None if rest.is_empty() => "at no version".to_owned(),
+                None => return None,
+            };
+            return Some(format!(
+                "`{tool}` is installed {version}, not at the {DYLINT} the standard's lints build \
+                 against: install `{tool}@{DYLINT}`"
+            ));
+        }
+        let date = word.strip_prefix(DATED)?;
+        let dated = date.len() == 10 && date.chars().all(|c| c.is_ascii_digit() || c == '-');
+        (dated && word != NIGHTLY).then(|| {
+            format!(
+                "`{word}` isn't the {NIGHTLY} the standard's lints build on: install `{NIGHTLY}`"
+            )
+        })
+    }
+}
+
 impl Dylint {
     /// Whether one of its libraries is the standard's: from `GIT`, with or
     /// without a `.git` suffix or a trailing `/`, at a commit hash (`rev`)
@@ -50,9 +126,11 @@ impl Dylint {
 impl Repository {
     /// A root manifest that doesn't load the library from this repository's
     /// git at a commit or tag, or doesn't declare the `dylint_lib` cfg,
-    /// which `--fix` declares; no recipe running `cargo dylint`; and a
-    /// `ci.yml` that doesn't install `cargo-dylint`. A file that doesn't
-    /// parse is `config-syntax`'s.
+    /// which `--fix` declares; no recipe running `cargo dylint`; a `ci.yml`
+    /// that doesn't install `cargo-dylint`; and in a job of it that does,
+    /// each install of `cargo-dylint` or `dylint-link` not at `DYLINT`, and
+    /// each dated nightly other than `NIGHTLY`. A file that doesn't parse
+    /// is `config-syntax`'s.
     pub(super) fn dylint_lints(&self) -> Checked {
         let mut checked = self.dylint_manifest();
         let recipe = self.justfiles.iter().any(|justfile| {
@@ -72,28 +150,38 @@ impl Repository {
                     .to_owned(),
             });
         }
-        let installs = self
+        if self.unreadable.contains(CI) {
+            return checked;
+        }
+        let lines = self
             .workflows
             .iter()
-            .filter(|workflow| workflow.path == Path::new(CI))
-            .flat_map(Workflow::steps)
-            .any(|step| {
-                let with = step.get("with").map_or_default(Node::entries);
-                with.iter()
-                    .map(|(_, value)| value)
-                    .chain(step.get("run"))
-                    .filter_map(Node::as_str)
-                    .any(|text| text.contains(TOOL))
-            });
-        if !installs && !self.unreadable.contains(CI) {
+            .find(|workflow| workflow.path == Path::new(CI))
+            .map_or_else(Vec::new, Workflow::dylint_lines);
+        if lines.is_empty() {
             checked.findings.push(Finding {
                 path: CI.into(),
                 line: 1,
                 message: format!(
                     "no job installs `{TOOL}`, so none runs the Dylint lints: install it and \
-                     `dylint-link` in the job that runs the recipe running them"
+                     `{LINK}` at `@{DYLINT}` in the job that runs the recipe running them, with \
+                     the `{NIGHTLY}` toolchain"
                 ),
             });
+        }
+        for (line, text) in lines {
+            let words = text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '"' | '\''));
+            checked
+                .findings
+                .extend(
+                    words
+                        .filter_map(|word| InstallWord(word).mismatch())
+                        .map(|message| Finding {
+                            path: CI.into(),
+                            line,
+                            message,
+                        }),
+                );
         }
         checked
     }

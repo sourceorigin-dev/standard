@@ -1,5 +1,6 @@
 # The nightly the dylint_linting and clippy_utils of Cargo.toml build against;
-# they move together.
+# they move together. The crate's `NIGHTLY` holds it too, which a test keeps
+# equal, and `dylint-lints` makes every repository's CI install it.
 [toolchain]
 channel = "nightly-2026-08-20"
 components = ["rustc-dev", "llvm-tools-preview", "rustfmt", "clippy"]

@@ -37,10 +37,15 @@ DYLINT_RUSTFLAGS='-D warnings' cargo dylint --all -- --locked --all-targets
 ```
 
 A CI job runs that recipe, with `cargo-dylint` and `dylint-link` installed at
-the version this crate's `Cargo.toml` pins `dylint_linting` to. The
+the version this crate's `Cargo.toml` pins `dylint_linting` to, such as
+`cargo-dylint@6.3.2`, and the nightly its `rust-toolchain.toml` pins. The
 standard's `dylint-lints` rule fails a repository that doesn't load the
 library at a commit or tag, declare the cfg, run `cargo dylint` in a recipe,
-or install `cargo-dylint` in `.github/workflows/ci.yml`.
+or install `cargo-dylint` in `.github/workflows/ci.yml`, and a job of it that
+installs either tool at another version, or a dated nightly other than this
+one. The rule knows them as the release of sourceorigin-standard the
+repository uses ships them, so the lints' `rev` moves with the crate's
+version.
 
 An exception names the lint and says why it is wrong there, and compiles
 without Dylint too:

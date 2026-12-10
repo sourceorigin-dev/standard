@@ -68,9 +68,9 @@ edition = "2024"
 
 [workspace.dependencies]
 # Pinned to the toolchain's nightly (rust-toolchain.toml), which each release
-# builds against. dylint_linting's is the one place the Dylint version is
-# written: CI installs cargo-dylint and dylint-link at it, reading the line
-# exactly as `dylint_linting = "=X.Y.Z"`.
+# builds against. dylint_linting's is the Dylint version: the crate's
+# `DYLINT` holds it too, which a test keeps equal, and `dylint-lints` makes
+# every repository's CI install cargo-dylint and dylint-link at it.
 clippy_utils = "=0.1.100"
 dylint_linting = "=6.3.2"
 # `dylint.toml`'s tables.

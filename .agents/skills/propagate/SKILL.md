@@ -99,7 +99,9 @@ stack without the owner.
    code, and ask the owner when it changes behaviour, which code it allows, or
    who approves what.
 8. **Dylint lints**, once the consumer uses them: bump the `rev` pinned in its
-   Dylint configuration to the release commit. A lint the release adds at
+   Dylint configuration to the release commit. When the release moves the
+   Dylint version or the lints' nightly, `dylint-lints` names each install
+   in `ci.yml` to move with it. A lint the release adds at
    `Allow` is report-only: run it with
    `DYLINT_RUSTFLAGS='-W <lint>' cargo dylint --all -- --all-targets`, and
    list its findings in the pull request, a count and a sample, without
