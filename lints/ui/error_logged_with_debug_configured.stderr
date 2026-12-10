@@ -1,5 +1,5 @@
 warning: this error is logged through `Debug`
-  --> $DIR/error_logged_with_debug_configured.rs:4:5
+  --> $DIR/error_logged_with_debug_configured.rs:41:5
    |
 LL |     tracing::error!(?error, "read failed");
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -8,5 +8,59 @@ LL |     tracing::error!(?error, "read failed");
    = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
    = note: `#[warn(error_logged_with_debug)]` on by default
 
-warning: 1 warning emitted
+warning: this error is logged through a bare `Display`, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:43:5
+   |
+LL |     tracing::error!(%error, "read failed");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: log it through `Display` with `%ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this error is logged through a bare `Display`, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:44:29
+   |
+LL |     tracing::warn!(error = %boxed, "plugin failed");
+   |                             ^^^^^
+   |
+   = help: log it through `Display` with `%ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this error is formatted with `{}` in a `tracing` event, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:45:5
+   |
+LL |     tracing::error!("read failed: {error}");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: format it with `{}` as `ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this error is formatted with `{}` in a `tracing` event, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:46:5
+   |
+LL |     tracing::warn!("plugin failed: {}", boxed);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: format it with `{}` as `ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this error is logged through a bare `Display`, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:47:5
+   |
+LL |     tracing::warn!(%failure, "delivery failed");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: log it through `Display` with `%ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this error is formatted with `{}` in a `tracing` event, which drops its source chain
+  --> $DIR/error_logged_with_debug_configured.rs:48:5
+   |
+LL |     tracing::warn!("delivery failed: {failure}");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: format it with `{}` as `ErrorChain(&error)`, which prints its source chain
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(error_logged_with_debug, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 7 warnings emitted
 
