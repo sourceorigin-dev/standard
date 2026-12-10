@@ -152,9 +152,9 @@ rules! {
     /// `pedantic` groups at a negative priority, so a single lint can override
     /// them, each Clippy lint it turns off to `allow`, and every other lint to
     /// `warn` or `allow`. It turns off `too_many_lines`, as it caps no
-    /// function's length, `self_named_module_files`, which `parent-mod-rs`
-    /// replaces, and, where `[workspace.metadata.dylint]` loads the Dylint
-    /// lints, `map_err_ignore`, which the Dylint lint of that name replaces.
+    /// function's length, `trivially_copy_pass_by_ref`, as serde passes fields
+    /// by reference, and those a rule or Dylint lint replaces:
+    /// `self_named_module_files` and, with the Dylint lints, `map_err_ignore`.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// The root manifest's `[workspace.metadata.dylint]` loads the standard's
     /// Dylint lints from `https://github.com/sourceorigin-dev/standard` at a

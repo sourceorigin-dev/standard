@@ -104,6 +104,7 @@ undocumented_unsafe_blocks = "warn"
 # The standard turns these off, as in ../Cargo.toml.
 self_named_module_files = "allow"
 too_many_lines = "allow"
+trivially_copy_pass_by_ref = "allow"
 
 [package.metadata.rust-analyzer]
 rustc_private = true

@@ -23,7 +23,9 @@ A repository adopts the standard in seven steps:
    `just lint` passes `-D warnings`; a lint outside that set may be `allow`
    there, in one reviewed place. Each Clippy lint the standard turns off is
    `allow` there, and counts against no budget: `too_many_lines`, as it caps
-   no function's length, and those it replaces with a rule or one of its
+   no function's length, `trivially_copy_pass_by_ref`, as serde passes a
+   field by reference to the functions its attributes name, and those it
+   replaces with a rule or one of its
    [Dylint lints](https://github.com/sourceorigin-dev/standard/tree/main/lints),
    as Clippy's can't be configured to match.
 4. It runs those
@@ -47,7 +49,7 @@ A repository adopts the standard in seven steps:
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
-- `workspace-lints`: In every Cargo workspace whose root manifest git tracks or would track, each crate's manifest has `[lints] workspace = true`, and `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, Clippy's `all` and `pedantic` groups at a negative priority, so a single lint can override them, each Clippy lint it turns off to `allow`, and every other lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no function's length, `self_named_module_files`, which `parent-mod-rs` replaces, and, where `[workspace.metadata.dylint]` loads the Dylint lints, `map_err_ignore`, which the Dylint lint of that name replaces.
+- `workspace-lints`: In every Cargo workspace whose root manifest git tracks or would track, each crate's manifest has `[lints] workspace = true`, and `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, Clippy's `all` and `pedantic` groups at a negative priority, so a single lint can override them, each Clippy lint it turns off to `allow`, and every other lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no function's length, `trivially_copy_pass_by_ref`, as serde passes fields by reference, and those a rule or Dylint lint replaces: `self_named_module_files` and, with the Dylint lints, `map_err_ignore`.
 - `dylint-lints`: The root manifest's `[workspace.metadata.dylint]` loads the standard's Dylint lints from `https://github.com/sourceorigin-dev/standard` at a commit hash (`rev`) or a `tag`, with `pattern = "lints"`, and `unexpected_cfgs` in `[workspace.lints.rust]` lists `cfg(dylint_lib, values(any()))`, the cfg their exceptions use, in its `check-cfg`. A recipe of a justfile (or `*.just` file) runs `cargo dylint` as a command, and a step of `.github/workflows/ci.yml` names `cargo-dylint` in its `run` or a `with` input, to install it.
 - `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, each workspace's cargo-deny configuration and toolchain file, `rustfmt.toml`, `clippy.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.

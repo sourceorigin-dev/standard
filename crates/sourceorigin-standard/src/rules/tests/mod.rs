@@ -305,6 +305,7 @@ allow_attributes_without_reason = \"warn\"
 undocumented_unsafe_blocks = \"warn\"
 self_named_module_files = \"allow\"
 too_many_lines = \"allow\"
+trivially_copy_pass_by_ref = \"allow\"
 map_err_ignore = \"allow\"
 ";
 
