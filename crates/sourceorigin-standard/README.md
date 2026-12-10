@@ -292,11 +292,10 @@ its `SKILL.md` saying it is synced and where to change it, and appends
 line marks it, so GitHub collapses the copies in diffs. The
 `skills-synced` rule fails while a copy is missing, differs from the
 crate's or isn't marked generated, or the crate no longer ships it, and
-`--fix` syncs them. What differs per
-repository comes from the repository's own files: its issue tracker,
-surfaces and hazards from `AGENTS.md`, its documentation page, and its areas
-from the workspace's layout. Skills of the repository's own, without the
-marker, are left alone.
+`--fix` syncs them. What differs per repository comes from the
+repository's own files: its issue tracker, surfaces and hazards from
+`AGENTS.md`, its documentation page, and its areas from the workspace's
+layout. Skills of the repository's own, without the marker, are left alone.
 
 ## Pull request checks
 
