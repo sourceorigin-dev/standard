@@ -2,15 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-/// The file at a path, to read whole: [`File::bytes`] and [`File::text`]
-/// give `None` when there is none, and [`File::required_text`] an error.
+/// The file at a path, to read whole, as [`File::required_text`] reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct File<'a>(pub &'a Path);
 
 /// Why a file couldn't be read.
 #[derive(Debug, thiserror::Error)]
 pub enum ReadError {
-    /// It exists but couldn't be read.
+    /// It couldn't be read, as when there is none.
     #[error("read {}", path.display())]
     Io {
         /// The file.
@@ -18,12 +17,6 @@ pub enum ReadError {
         /// Why it couldn't be read.
         #[source]
         source: std::io::Error,
-    },
-    /// It must exist, and there is none.
-    #[error("read {}: there is no such file", path.display())]
-    Missing {
-        /// The file.
-        path: PathBuf,
     },
     /// It isn't UTF-8 text.
     #[error("read {}: line {line} isn't UTF-8 text", path.display())]
@@ -39,55 +32,55 @@ pub enum ReadError {
 }
 
 impl File<'_> {
-    /// Its bytes, or `None` when there is no file.
-    ///
-    /// # Errors
-    ///
-    /// [`ReadError::Io`] when it exists but can't be read.
+    /// Its bytes.
     #[expect(
         clippy::disallowed_methods,
         reason = "the one read every other goes through"
     )]
-    pub fn bytes(self) -> Result<Option<Vec<u8>>, ReadError> {
-        match std::fs::read(self.0) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(ReadError::Io {
-                path: self.0.to_owned(),
-                source,
-            }),
+    fn read(self) -> Result<Vec<u8>, ReadError> {
+        std::fs::read(self.0).map_err(|source| ReadError::Io {
+            path: self.0.to_owned(),
+            source,
+        })
+    }
+
+    /// Its bytes, or `None` when there is no file. Errors as
+    /// [`File::required_text`] does, but for a missing file.
+    pub(crate) fn bytes(self) -> Result<Option<Vec<u8>>, ReadError> {
+        match self.read() {
+            Err(ReadError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+                Ok(None)
+            }
+            read => read.map(Some),
         }
     }
 
-    /// Its text, or `None` when there is no file.
-    ///
-    /// # Errors
-    ///
-    /// [`ReadError::Io`] when it exists but can't be read, and
-    /// [`ReadError::NotText`] when it isn't UTF-8.
-    pub fn text(self) -> Result<Option<String>, ReadError> {
-        let Some(bytes) = self.bytes()? else {
-            return Ok(None);
-        };
-        String::from_utf8(bytes).map(Some).map_err(|source| {
-            let valid = &source.as_bytes()[..source.utf8_error().valid_up_to()];
-            ReadError::NotText {
-                path: self.0.to_owned(),
-                line: std::str::from_utf8(valid).map_or(1, |valid| valid.split('\n').count()),
-                source,
-            }
-        })
+    /// Its text, or `None` when there is no file. Errors as
+    /// [`File::required_text`] does, but for a missing file.
+    pub(crate) fn text(self) -> Result<Option<String>, ReadError> {
+        self.bytes()?.map(|bytes| self.utf8(bytes)).transpose()
     }
 
     /// Its text, from a file that must exist.
     ///
     /// # Errors
     ///
-    /// [`ReadError::Missing`] when there is no file, and those of
-    /// [`File::text`].
+    /// [`ReadError::Io`] when it can't be read, as when there is none, and
+    /// [`ReadError::NotText`] when it isn't UTF-8.
     pub fn required_text(self) -> Result<String, ReadError> {
-        self.text()?.ok_or_else(|| ReadError::Missing {
-            path: self.0.to_owned(),
+        self.utf8(self.read()?)
+    }
+
+    /// `bytes` as text, or [`ReadError::NotText`] naming the line where they
+    /// stop being UTF-8.
+    fn utf8(self, bytes: Vec<u8>) -> Result<String, ReadError> {
+        String::from_utf8(bytes).map_err(|source| {
+            let valid = &source.as_bytes()[..source.utf8_error().valid_up_to()];
+            ReadError::NotText {
+                path: self.0.to_owned(),
+                line: valid.split(|&byte| byte == b'\n').count(),
+                source,
+            }
         })
     }
 }
