@@ -38,3 +38,30 @@ fn a_bounded_crate_reaches_no_forbidden_crate_but_through_its_tests() {
         ]
     );
 }
+
+#[test]
+fn dev_dependencies_count_only_the_bounded_crates_own() {
+    let fixture = Fixture::new();
+    fixture
+        .add_crate(
+            "client",
+            "\n[dependencies]\nstore = { path = \"../store\" }\n\n[dev-dependencies]\nhttp = \"1\"\n",
+        )
+        .add_crate(
+            "store",
+            "\n[dependencies]\n\n[dev-dependencies]\nsqlx = \"0.8\"\n",
+        )
+        .write(
+            "standard.toml",
+            "[[crate-boundaries]]\ncrate = \"client\"\nforbidden = [\"http\", \"sqlx\"]\n\
+             dev-dependencies = true\nreason = \"is the client\"\n",
+        );
+    assert_eq!(
+        fixture.violations(Rule::CrateBoundaries),
+        [
+            "crates/client/Cargo.toml:9: `client` depends on `http`, but it is the client: \
+             remove the dependency, or move the code that needs it to a crate its boundary \
+             allows (crate-boundaries)",
+        ]
+    );
+}

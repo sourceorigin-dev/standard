@@ -73,7 +73,7 @@ A repository adopts the standard in seven steps:
 - `workspace-dependencies`: Every dependency of a crate, of every kind and target, is inherited with `workspace = true` from its workspace's `[workspace.dependencies]`, where each `path` dependency also has a `version` unless its crate sets `publish = false`. A crate's dependency on itself, as its tests take to turn on a feature, stays in its own manifest.
 - `deny-config`: `deny.toml` (or the first of `.deny.toml`, `.cargo/deny.toml` and `.config/deny.toml` cargo-deny finds), and each other workspace's own, if it has one rather than the root's, sets `unknown-registry` and `unknown-git` under `[sources]`, and `wildcards` under `[bans]`, to `"deny"`, allows at least one license, and gives every ignored advisory a `reason`: `{ id = "…", reason = "…" }`.
 - `anyhow-edges`: No library depends on `anyhow` (dev-dependencies aside), unless `standard.toml`'s `anyhow-crates` lists it as a binary's edge, such as a crate holding a CLI's commands. Each listed name is a workspace crate.
-- `crate-boundaries`: No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds depends on a crate its `forbidden` lists, of the workspace or not. Its normal and build dependencies count, directly or through workspace crates; its dev-dependencies don't. Each bounded crate is a workspace crate. The rule doesn't follow the dependencies of external crates: ban those in `deny.toml`.
+- `crate-boundaries`: No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds depends on a crate its `forbidden` lists, of the workspace or not. Its normal and build dependencies count, directly or through workspace crates; its own dev-dependencies count only when the entry sets `dev-dependencies = true`. Each bounded crate is a workspace crate. The rule doesn't follow the dependencies of external crates: ban those in `deny.toml`.
 - `recipes`: The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`, `standard`, `test`, `doc`, `doc-test`, `audit`, `unused` and `check-changed`. `just` alone runs `validate` or `check-changed`; `validate` runs `fmt` first (or `fmt-check`, so that it changes no files, but never both), then at least `lint`, `standard`, `test`, `doc`, `doc-test`, `audit` and `unused`; `test` takes `*ARGS`, defaulting to `--workspace`.
 - `lint-crates`: `just lint` runs `cargo xtask standard lint-crates`, itself or through a recipe it runs, as does a recipe a step of `.github/workflows/ci.yml` runs. The command runs Clippy on each crate alone, warnings denied: the workspace's run unifies the features its crates turn on, so a crate that builds only with another's passes there.
 - `recipes-only`: Every script of `t3.json` runs `just` first. No line of a workflow's or composite action's `run:` runs `cargo` in any of its commands, including in a `$(…)`, backticks or a subshell, read as `cargo-locked` reads them, unless `standard.toml`'s `cargo-in-ci` lists the whole line that holds `cargo`. Each listed line is one a `run:` holds.
@@ -156,11 +156,13 @@ owned-literals = ["my_api::error::ErrorCode"]
 denied-fields = ["token", "secret", "cookie", "user_agent", "ip"]
 
 # A crate that must not depend on the crates `forbidden` names, of the
-# workspace or not, directly or through workspace crates; its tests may.
+# workspace or not, directly or through workspace crates; its tests may,
+# unless `dev-dependencies = true` counts its own dev-dependencies too.
 # The reason says what the crate is, completing "but it …".
 [[crate-boundaries]]
 crate = "my-core"
 forbidden = ["my-server", "axum", "sqlx"]
+dev-dependencies = true
 reason = "holds the shared contracts, without a server or database"
 
 # Rules the repository departs from, each with its reason: everywhere, or

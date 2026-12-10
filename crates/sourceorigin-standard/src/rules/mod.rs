@@ -308,8 +308,9 @@ rules! {
     /// No crate a `[[crate-boundaries]]` entry of `standard.toml` bounds
     /// depends on a crate its `forbidden` lists, of the workspace or not.
     /// Its normal and build dependencies count, directly or through
-    /// workspace crates; its dev-dependencies don't. Each bounded crate is a
-    /// workspace crate. The rule doesn't follow the dependencies of external
+    /// workspace crates; its own dev-dependencies count only when the entry
+    /// sets `dev-dependencies = true`. Each bounded crate is a workspace
+    /// crate. The rule doesn't follow the dependencies of external
     /// crates: ban those in `deny.toml`.
     CrateBoundaries = "crate-boundaries" => crate_boundaries,
     /// The justfile has the recipes `validate`, `fmt`, `fmt-check`, `lint`,

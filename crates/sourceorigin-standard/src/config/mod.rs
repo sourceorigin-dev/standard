@@ -268,6 +268,9 @@ pub(crate) struct CrateBoundary {
     pub(crate) krate: Listed,
     /// The crates, of the workspace or not, it must not depend on.
     pub(crate) forbidden: Vec<String>,
+    /// Whether the crate's own dev-dependencies count too, as its normal
+    /// and build dependencies do.
+    pub(crate) dev_dependencies: bool,
     /// What the crate is, completing a violation's "but it …", such as
     /// `holds the shared contracts`.
     pub(crate) reason: String,
@@ -422,6 +425,8 @@ struct WrittenBoundary {
     #[serde(rename = "crate")]
     krate: Spanned<String>,
     forbidden: Vec<String>,
+    #[serde(default, rename = "dev-dependencies")]
+    dev_dependencies: bool,
     reason: String,
 }
 
@@ -549,6 +554,7 @@ impl Config {
                 .map(|boundary| CrateBoundary {
                     krate: Listed::new(text, boundary.krate),
                     forbidden: boundary.forbidden,
+                    dev_dependencies: boundary.dev_dependencies,
                     reason: boundary.reason,
                 })
                 .collect(),
