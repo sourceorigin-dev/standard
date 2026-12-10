@@ -418,7 +418,9 @@ rules! {
     /// timeout or size is a named constant. Test code is what a test
     /// attribute such as `#[tokio::test]`, or a `cfg` requiring `test` or a
     /// feature named for tests (`test-util`), marks, the files such a
-    /// module declares, and integration tests and benchmarks.
+    /// module declares, and integration tests and benchmarks. No rule that
+    /// walks a file's syntax, this one included, reads a Dylint library's UI
+    /// cases, a lint's inputs.
     InlineLimits = "inline-limits" => inline_limits,
     /// Code outside tests, in the crates `standard.toml`'s `no-json-macro`
     /// lists, invokes no `json!`: it serializes structs. Each name there is
