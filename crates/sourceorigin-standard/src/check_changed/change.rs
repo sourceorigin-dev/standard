@@ -8,7 +8,7 @@ use super::{Error, Run};
 use crate::CommandError;
 use crate::config::Builds;
 use crate::metadata::Metadata;
-use crate::workspace::Workspace;
+use crate::workspace::{CommandExt as _, Workspace};
 
 impl Workspace<'_> {
     /// The merge base of HEAD and `base`, and the paths changed since,
@@ -17,13 +17,13 @@ impl Workspace<'_> {
     /// file counts under both paths, as paths-filter counts it.
     pub(super) fn changed_paths(self, base: &str) -> Result<(String, BTreeSet<String>), Error> {
         let merge_base = self
-            .output("git", &["merge-base", base, "HEAD"])
+            .command("git")
+            .args(["merge-base", base, "HEAD"])
+            .read()
             .map_err(|source| Error::MergeBase {
                 base: base.to_owned(),
                 source,
-            })?
-            .trim()
-            .to_owned();
+            })?;
         let mut paths =
             self.git_paths(&["diff", "--name-only", "--no-renames", "-z", &merge_base])?;
         paths.extend(self.git_paths(&[

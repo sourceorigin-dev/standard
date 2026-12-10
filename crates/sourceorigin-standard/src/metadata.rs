@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::CommandError;
-use crate::workspace::Workspace;
+use crate::workspace::{CommandExt as _, Workspace};
 
 /// Why `cargo metadata` couldn't describe the workspace.
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +31,8 @@ pub(crate) struct Metadata {
     pub(crate) packages: Vec<Package>,
     /// The workspace's root, which changed paths are relative to.
     pub(crate) workspace_root: PathBuf,
+    /// The directory Cargo builds into.
+    pub(crate) target_directory: PathBuf,
 }
 
 /// A workspace crate.
@@ -134,7 +136,7 @@ impl Metadata {
             command.extend(["--manifest-path", manifest]);
         }
         command.extend(["--color", "never"]);
-        let json = workspace.output("cargo", &command)?;
+        let json = workspace.command("cargo").args(&command).read()?;
         serde_json::from_str(&json).map_err(|source| MetadataError::Parse {
             manifest: manifest.unwrap_or("Cargo.toml").into(),
             source,

@@ -15,7 +15,9 @@ const END: &str = "<!-- rules:end -->";
 
 /// The crate's README.
 fn path() -> PathBuf {
-    crate::root().join("crates/sourceorigin-standard/README.md")
+    sourceorigin_standard::workspace!()
+        .root()
+        .join("crates/sourceorigin-standard/README.md")
 }
 
 /// `readme` with the list between its markers replaced by the rules'.

@@ -594,11 +594,10 @@ workspace. Here the `lint`, `test` and `doc-test` recipes take
 runs here as `just build`:
 
 ```rust,no_run
-use std::path::Path;
 use std::process::ExitCode;
 
 use sourceorigin_standard::check_changed::{Ci, DEFAULT_BASE, Recipe, Run};
-use sourceorigin_standard::rules;
+use sourceorigin_standard::{rules, workspace};
 
 /// The recipes of .github/workflows/ci.yml that don't run as
 /// `just <recipe>` on the whole workspace.
@@ -613,19 +612,16 @@ const CI: Ci = Ci {
     ],
 };
 
-fn root() -> &'static Path {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-}
-
 /// `cargo xtask standard [--fix | report | rules | skills]` and
 /// `cargo xtask check-changed [base]`. A real xtask parses its tasks with
 /// clap or by hand, and wraps errors with anyhow's context.
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let root = workspace!().root();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["standard", rest @ ..] => Ok(rules::run(root(), rest)?),
+        ["standard", rest @ ..] => Ok(rules::run(root, rest)?),
         ["check-changed", base @ ..] => {
-            Ok(CI.run(root(), base.first().copied().unwrap_or(DEFAULT_BASE))?)
+            Ok(CI.run(root, base.first().copied().unwrap_or(DEFAULT_BASE))?)
         }
         _ => Err("usage: cargo xtask (standard [--fix | report | rules | skills] | check-changed [base])".into()),
     }
@@ -634,7 +630,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
 /// Fails while `check-changed` can't follow ci.yml with the table.
 #[test]
 fn ci_matches_the_workflow() {
-    CI.check_workflow(root()).expect("check-changed follows ci.yml and filters.yml");
+    CI.check_workflow(workspace!().root()).expect("check-changed follows ci.yml and filters.yml");
 }
 ```
 
@@ -664,6 +660,52 @@ standard:
 check-changed *ARGS:
     @cargo xtask check-changed "$@"
 ```
+
+## Running commands from an xtask
+
+An xtask's own tasks, such as a release or a benchmark, run their commands
+through the crate's [`Workspace`], as its checks do:
+
+```rust,no_run
+use sourceorigin_standard::{CommandExt, workspace};
+
+fn bench() -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    workspace
+        .command("cargo")
+        .args(["build", "--locked", "--release", "--package", "my-cli"])
+        .run()?;
+    let binary = workspace.target_dir()?.join("release/my-cli");
+    let commit = workspace.command("git").args(["rev-parse", "HEAD"]).read()?;
+    println!("benchmarking {} at {commit}", binary.display());
+    Ok(())
+}
+```
+
+- [`workspace!`] is the repository's root, from the xtask's own
+  `CARGO_MANIFEST_DIR`, two directories up, where the `layout` rule puts
+  `tools/xtask`. Its path holds no `..`, so it equals the paths git prints.
+- [`Workspace::command`] runs a program from the root, without the
+  `CARGO_PKG_*` and `CARGO_MANIFEST_DIR` variables `cargo run` gave the
+  xtask: build scripts that track them would make every nested build, and
+  the next ordinary one, recompile. Cargo takes `--locked` after the
+  subcommand: before it, an external subcommand such as `llvm-cov` never
+  sees it.
+- [`Workspace::target_dir`] is the directory Cargo builds into, as
+  `cargo metadata` names it, `CARGO_TARGET_DIR` and Cargo's configuration
+  included.
+- [`CommandExt::run`] runs a command with the terminal's streams, and
+  [`CommandExt::read`] returns its standard output without trailing
+  whitespace. Each fails with a [`CommandError`] naming the command, its
+  exit status and, for `read`, its standard error.
+
+[`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
+[`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
+[`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
+[`Workspace::target_dir`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.target_dir
+[`CommandExt::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/trait.CommandExt.html#tymethod.run
+[`CommandExt::read`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/trait.CommandExt.html#tymethod.read
+[`CommandError`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/enum.CommandError.html
 
 ## Requirements
 
