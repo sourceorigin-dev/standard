@@ -6,11 +6,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::Error;
+use crate::JustDumpError;
 use crate::workspace::Workspace;
-
-/// Where the justfile lives, from the repository's root.
-const PATH: &str = "justfile";
 
 /// A justfile, or one of its modules: the modules and recipes it holds.
 /// With no justfile it holds nothing.
@@ -27,12 +24,8 @@ pub(super) struct Modules {
 impl Modules {
     /// The modules of the justfile under `root`, none when there is no
     /// justfile.
-    pub(super) fn load(root: &Path) -> Result<Self, Error> {
-        if !root.join(PATH).is_file() {
-            return Ok(Self::default());
-        }
-        let json = Workspace::new(root).output("just", &["--dump", "--dump-format", "json"])?;
-        serde_json::from_str(&json).map_err(|source| Error::JustDump { source })
+    pub(super) fn load(root: &Path) -> Result<Self, JustDumpError> {
+        Ok(Workspace::new(root).just_dump()?.unwrap_or_default())
     }
 
     /// What the words after `just` call, redirects such as `2>&1` aside:

@@ -9,7 +9,7 @@ use yaml_rust2::YamlLoader;
 use super::source::Unparsed;
 use super::{Error, Finding, Repository};
 use crate::config::line_of;
-use crate::workspace::Workspace;
+use crate::workspace::{JUSTFILE, Workspace};
 
 /// The TOML files the standard knows, beside the manifests and
 /// `budget.toml`, which their rules load.
@@ -29,9 +29,6 @@ const YAML: [&str; 2] = [":(glob).github/**/*.yml", ":(glob).github/**/*.yaml"];
 
 /// T3 Code's scripts.
 const JSON: &str = "t3.json";
-
-/// The justfile `just --dump` reads, with the modules it imports.
-const JUSTFILE: &str = "justfile";
 
 /// The configuration files that don't parse, by path: one violation each.
 #[derive(Debug, Default)]

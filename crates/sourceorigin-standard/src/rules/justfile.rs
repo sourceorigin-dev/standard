@@ -6,10 +6,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::workspace::Workspace;
-
-/// The justfile, from the repository's root.
-pub(super) const PATH: &str = "justfile";
+use crate::workspace::{JustDumpError, Workspace};
 
 /// The justfile's recipes.
 #[derive(Debug, Deserialize)]
@@ -44,16 +41,14 @@ pub(super) struct Parameter {
 }
 
 impl Justfile {
-    /// The justfile under `root`: `None` when there is none, or when
-    /// `just --dump` can't read it, which `config-syntax` reports.
-    pub(super) fn load(root: &Path) -> Option<Self> {
-        if !root.join(PATH).is_file() {
-            return None;
+    /// The justfile under `root`: `None` when there is none or `just --dump`
+    /// fails on it, and [`JustDumpError::Json`] when the dump's JSON doesn't
+    /// fit.
+    pub(super) fn load(root: &Path) -> Result<Option<Self>, JustDumpError> {
+        match Workspace::new(root).just_dump() {
+            Err(JustDumpError::Command(_)) => Ok(None),
+            dump => dump,
         }
-        let json = Workspace::new(root)
-            .output("just", &["--dump", "--dump-format", "json"])
-            .ok()?;
-        serde_json::from_str(&json).ok()
     }
 
     /// The names of the recipes `name` depends on, in order.

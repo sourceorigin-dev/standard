@@ -12,4 +12,4 @@ mod workspace;
 
 pub use config::ConfigError;
 pub use metadata::MetadataError;
-pub use workspace::CommandError;
+pub use workspace::{CommandError, JustDumpError};
