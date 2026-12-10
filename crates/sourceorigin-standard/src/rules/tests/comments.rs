@@ -68,6 +68,53 @@ fn an_external_comment_needs_a_link() {
     );
 }
 
+/// mdBook anchors, a plain line after one, and a name with a space.
+const ANCHORED: &str = "\
+// ANCHOR: router
+fn router() {}
+// ANCHOR_END: router
+// ANCHOR: handlers
+fn handlers() {}
+// ANCHOR_END: handlers
+
+// ANCHOR: home
+// The home page.
+fn home() {}
+// ANCHOR_END:home
+// ANCHOR: and why
+";
+
+#[test]
+fn mdbook_anchors_pass_only_with_a_book() {
+    let fixture = Fixture::new();
+    fixture
+        .add_crate("core", INHERITS)
+        .write("crates/core/src/lib.rs", ANCHORED);
+    let plain = |line: usize, anchors: &str| {
+        format!(
+            "crates/core/src/lib.rs:{line}: a plain comment: move it into the item's `///` \
+             docs, or remove it; only SAFETY:, INVARIANT:, wall-clock: and EXTERNAL: comments \
+             stay{anchors} (rust-comments)"
+        )
+    };
+    assert_eq!(
+        fixture.violations(Rule::RustComments),
+        [
+            plain(1, ""),
+            plain(3, ""),
+            plain(6, ""),
+            plain(8, ""),
+            plain(11, "")
+        ]
+    );
+    fixture.write("book.toml", "[book]\ntitle = \"Docs\"\n");
+    let anchors = ", and mdBook's `ANCHOR: <name>` and `ANCHOR_END: <name>` lines";
+    assert_eq!(
+        fixture.violations(Rule::RustComments),
+        [plain(8, anchors), plain(11, anchors)]
+    );
+}
+
 #[test]
 fn docs_span_at_most_the_configured_lines() {
     let fixture = Fixture::new();
