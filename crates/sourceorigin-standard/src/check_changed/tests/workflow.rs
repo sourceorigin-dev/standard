@@ -49,6 +49,7 @@ jobs:
       - run: just ui-check
       - run: just test-playwright
   docs:
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - run: nix develop --command just docs
@@ -279,6 +280,14 @@ fn drifts_are_named() {
             }],
         ),
         (
+            "  docs:\n",
+            "  docs:\n    if: always() && needs.changes.outputs.rust == 'true'\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "if: always() && needs.changes.outputs.rust == 'true'".to_owned(),
+            }],
+        ),
+        (
             "    runs-on: ubuntu-latest\n",
             "    defaults:\n      run:\n        working-directory: site\n",
             vec![Drift::Unreadable {
@@ -370,8 +379,9 @@ fn a_step_runs_when_its_own_if_holds() {
     }
 }
 
-/// A recipe two steps run keeps each call in its place, with its own step's `if:`: `ui-check` runs
-/// on `rust` before `test-playwright`, and again on `deny` after it.
+/// A recipe two steps run keeps each call in its place, with its own step's
+/// `if:`: `ui-check` runs on `rust` before `test-playwright`, and again on
+/// `deny` after it.
 #[test]
 fn a_recipe_several_steps_run_keeps_each_call() {
     let source = WORKFLOW.replace(
@@ -434,16 +444,15 @@ const MODULE_CI: Ci = Ci {
     }],
 };
 
-/// A module's recipe matches the table by its whole path, so `just web`
-/// (the module's default recipe) or `just web lint` isn't `just web test`,
-/// while its arguments may differ. A recipe the table doesn't give runs as
-/// `just <path>` on the whole workspace, but only when CI passes it no
-/// arguments, and a redirect is none. A `just` in a subshell calls its
-/// recipe, and one that isn't the command word calls none; only options call
-/// none either, unless one picks another justfile or directory. A first word
-/// that is neither a module nor a recipe, such as a flag, an expression after
-/// a module, or no word, a redirect aside, calls nothing `check-changed` can
-/// read.
+/// A module's recipe matches the table by its whole path, so `just web` (the
+/// module's default recipe) or `just web lint` isn't `just web test`, while its
+/// arguments may differ. A recipe the table doesn't give runs as `just <path>`
+/// on the whole workspace, but only when CI passes it no arguments, and a
+/// redirect is none. A `just` in a subshell calls its recipe, and one that
+/// isn't the command word calls none; only options call none either, when one
+/// only prints information, as `--list` does. A first word that is neither a
+/// module nor a recipe, such as a flag, an expression after a module, or no
+/// word, a redirect aside, calls nothing `check-changed` can read.
 #[test]
 fn a_module_recipe_matches_the_table_by_its_path() {
     let modules = || {
@@ -502,6 +511,17 @@ fn a_module_recipe_matches_the_table_by_its_path() {
         ("just web test 2>&1 | tee log", vec![]),
         ("just web test > log", vec![]),
         ("just --list", vec![unused.clone()]),
+        ("just --justfile=site/justfile --list", vec![unused.clone()]),
+        (
+            "just --quiet",
+            vec![
+                Drift::Unreadable {
+                    job: "web".to_owned(),
+                    script: "just --quiet".to_owned(),
+                },
+                unused.clone(),
+            ],
+        ),
         (
             "just -fsite/justfile",
             vec![
@@ -581,10 +601,13 @@ fn the_paths_filter_step_must_read_the_filters_file() {
 }
 
 /// A step calling a recipe fails closed when its `if:` holds on something
-/// check-changed doesn't read, such as an output compared otherwise than
-/// with `'true'`, a status function, `runner.os`, or text around its
-/// `${{ … }}`, which CI reads as a string. A step calling none may have any
-/// `if:`.
+/// check-changed doesn't read: an output compared otherwise than with
+/// `'true'`; a function call, even a status function after an operand that
+/// decides the rest, as it replaces the implicit `success()`, or one before
+/// such an operand, as it may fail first; `runner.os`, or another unknown
+/// comparison before such an operand; a string that isn't ASCII; text around
+/// its `${{ … }}`, which CI reads as a string; or a scalar such as `false`.
+/// A step calling none may have any `if:`.
 #[test]
 fn a_step_if_check_changed_cant_read_fails_closed() {
     for gate in [
@@ -592,8 +615,13 @@ fn a_step_if_check_changed_cant_read_fails_closed() {
         "needs.changes.outputs.deny != 'true'",
         "always()",
         "failure() || needs.changes.outputs.deny == 'true'",
+        "github.event_name == 'pull_request' || always()",
+        "fromJSON('invalid') || github.event_name == 'pull_request'",
         "runner.os == 'Linux'",
+        "steps.cache.outputs.cache-hit == 'true' || github.event_name == 'pull_request'",
+        "\"'É' == 'é'\"",
         "\"${{ needs.changes.outputs.deny == 'true' }} \"",
+        "false",
     ] {
         let source = WORKFLOW.replace(
             "      - if: needs.changes.outputs.deny == 'true'",
@@ -618,23 +646,40 @@ fn a_step_if_check_changed_cant_read_fails_closed() {
     assert_eq!(CI.drifts(&workflow, &filters()), []);
 }
 
-/// A `changes` output whose definition check-changed can't read, such as
-/// one that negates its filter, fails closed once a job or step calling a
-/// recipe runs on it, and only then.
+/// A `changes` output whose definition check-changed can't read fails
+/// closed once a job or step calling a recipe runs on it, and only then:
+/// one that negates its filter, one that may export a string other than
+/// `true` or `false`, and one with text around its `${{ … }}`.
 #[test]
 fn an_output_check_changed_cant_read_fails_closed_when_a_recipe_runs_on_it() {
-    let reversed = WORKFLOW.replace(
-        "      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}",
-        "      rust: ${{ steps.filter.outputs.rust != 'true' }}",
-    );
-    let workflow = Workflow::parse(&reversed, Modules::default()).expect("the workflow parses");
-    assert_eq!(
-        CI.drifts(&workflow, &filters()),
-        [Drift::Unreadable {
-            job: "changes".to_owned(),
-            script: "rust: ${{ steps.filter.outputs.rust != 'true' }}".to_owned(),
-        }]
-    );
+    for (definition, script) in [
+        (
+            "${{ steps.filter.outputs.rust != 'true' }}",
+            "${{ steps.filter.outputs.rust != 'true' }}",
+        ),
+        (
+            "${{ github.event_name == 'pull_request' && 'false' }}",
+            "${{ github.event_name == 'pull_request' && 'false' }}",
+        ),
+        (
+            "\" ${{ steps.filter.outputs.rust == 'true' }}\"",
+            " ${{ steps.filter.outputs.rust == 'true' }}",
+        ),
+    ] {
+        let source = WORKFLOW.replace(
+            "      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}",
+            &format!("      rust: {definition}"),
+        );
+        let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
+        assert_eq!(
+            CI.drifts(&workflow, &filters()),
+            [Drift::Unreadable {
+                job: "changes".to_owned(),
+                script: format!("rust: {script}"),
+            }],
+            "{definition}"
+        );
+    }
     let unread = WORKFLOW.replace(
         "    outputs:\n",
         "    outputs:\n      run: ${{ github.run_id }}\n",
@@ -643,55 +688,71 @@ fn an_output_check_changed_cant_read_fails_closed_when_a_recipe_runs_on_it() {
     assert_eq!(CI.drifts(&workflow, &filters()), []);
 }
 
-/// A job runs only when each job it needs runs: on the narrower outputs when one job's outputs
-/// contain the other's, never after a job that never runs on a pull request, and failing closed
-/// otherwise, as after a job whose `if:` check-changed can't read, even one calling no recipe.
+/// The paths-filter step must run on a ready pull request: otherwise CI
+/// leaves the outputs unset.
 #[test]
-fn a_job_runs_only_when_the_jobs_it_needs_run() {
-    let docs = |gate: &str, needs: &str| {
+fn the_paths_filter_step_must_run_on_a_pull_request() {
+    let gated = |gate: &str| {
         let source = WORKFLOW.replace(
-            "  docs:\n    runs-on: ubuntu-latest\n",
+            "      - id: filter\n",
+            &format!("      - if: {gate}\n        id: filter\n"),
+        );
+        let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
+        CI.drifts(&workflow, &filters())
+    };
+    assert_eq!(gated("github.event_name == 'pull_request'"), []);
+    assert_eq!(
+        gated("github.event_name == 'push'"),
+        [Drift::Unreadable {
+            job: "changes".to_owned(),
+            script: "if: github.event_name == 'push'".to_owned(),
+        }]
+    );
+}
+
+/// A job calling a recipe may need only `changes`, which must run on every
+/// ready pull request, as check-changed doesn't plan the order and outcome
+/// of other jobs; and its `if:` reads `needs.changes.outputs` only when it
+/// needs `changes` itself, as CI gives it nothing otherwise. A job calling
+/// none may need any job.
+#[test]
+fn a_job_calling_a_recipe_needs_only_changes() {
+    let docs = |docs: &str| {
+        let source = WORKFLOW.replace(
+            "  docs:\n    needs: changes\n",
             &format!(
-                "  prepare:\n    if: {gate}\n    steps:\n      - run: echo\n  docs:\n    \
-                 if: needs.changes.outputs.rust == 'true'\n    needs: {needs}\n    \
-                 runs-on: ubuntu-latest\n"
+                "  prepare:\n    needs: changes\n    if: needs.changes.outputs.rust == 'true'\n    \
+                 steps:\n      - run: echo\n  docs:\n{docs}"
             ),
         );
         let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
-        let job = workflow
-            .jobs
-            .iter()
-            .find(|job| job.id == "docs")
-            .expect("the workflow has `docs`");
-        (
-            workflow.condition(&job.gate).to_string(),
-            CI.drifts(&workflow, &filters()),
-        )
+        CI.drifts(&workflow, &filters())
     };
-    let unreadable = |needs: &str| {
+    let unreadable = |script: &str| {
         vec![Drift::Unreadable {
             job: "docs".to_owned(),
-            script: format!("needs: {needs}"),
+            script: script.to_owned(),
         }]
     };
+    assert_eq!(docs("    needs: changes\n"), []);
     assert_eq!(
-        docs(
-            "needs.changes.outputs.rust == 'true' || needs.changes.outputs.deny == 'true'",
-            "[changes, prepare]"
-        ),
-        ("`rust`".to_owned(), vec![])
+        docs("    needs: [changes, prepare]\n"),
+        unreadable("needs: prepare")
     );
     assert_eq!(
-        docs("github.event_name == 'push'", "prepare"),
-        ("no change".to_owned(), vec![])
+        docs("    needs: prepare\n    if: needs.changes.outputs.rust == 'true'\n"),
+        unreadable("if: needs.changes.outputs.rust == 'true'")
     );
-    assert_eq!(
-        docs("github.ref == 'refs/heads/main'", "prepare").1,
-        unreadable("prepare")
+    let source = WORKFLOW.replace(
+        "    outputs:\n",
+        "    if: github.event_name == 'push'\n    outputs:\n",
     );
-    assert_eq!(
-        docs("needs.changes.outputs.deny == 'true'", "prepare").1,
-        unreadable("prepare")
+    let workflow = Workflow::parse(&source, Modules::default()).expect("the workflow parses");
+    assert!(
+        CI.drifts(&workflow, &filters())
+            .contains(&Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "needs: changes".to_owned(),
+            })
     );
-    assert_eq!(docs("always()", "missing").1, unreadable("missing"));
 }

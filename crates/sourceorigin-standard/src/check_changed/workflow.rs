@@ -35,6 +35,9 @@ pub(super) struct Workflow {
     pub(super) quantifier: Quantifier,
     /// Each output of the `changes` job, by its name.
     pub(super) outputs: BTreeMap<String, Output>,
+    /// The paths-filter step's `if:`, as `if: <expression>`, when it may
+    /// not run on a ready pull request, which leaves the outputs unset.
+    pub(super) filter_if: Option<String>,
     /// Each job but `changes`, in the workflow's order, a matrix job as one
     /// job per leg.
     pub(super) jobs: Vec<WorkflowJob>,
@@ -66,13 +69,13 @@ pub(super) struct WorkflowJob {
     /// `rust (lint)`: the entry's `name`, else the first line of its script
     /// that isn't blank, else its position, as when two legs share a name.
     pub(super) id: String,
-    /// The `changes` outputs it runs on, as [`Workflow::reach`] reads its
-    /// `if:` and those of the jobs it needs: on every change when it can't.
+    /// The `changes` outputs its `if:` runs it on, as [`Workflow::gate`]
+    /// reads it: on every change when it can't.
     pub(super) gate: Condition,
     /// The `changes` outputs its `if:` and its steps' `if:`s read.
     pub(super) reads: BTreeSet<String>,
-    /// The `just` recipes its steps' `run:` scripts call, one per call in order, so a recipe two
-    /// steps run appears twice.
+    /// The `just` recipes its steps' `run:` scripts call, one per call in
+    /// order, so a recipe two steps run appears twice.
     pub(super) calls: Vec<Call>,
     /// The lines of its `run:` scripts that call no recipe `check-changed`
     /// can read, such as `just ${{ matrix.recipe }}`, a command that is an
@@ -80,8 +83,8 @@ pub(super) struct WorkflowJob {
     /// `run`, or a `just` run in a `working-directory` other than `.` or
     /// after a `cd` or `pushd`; and, when it calls a recipe, its `if:` or a
     /// step's that calls one, as `if: <expression>`, which
-    /// [`Workflow::gate`] can't read, or a job it needs, as `needs: <job>`,
-    /// which [`Workflow::reach`] can't.
+    /// [`Workflow::gate`] can't read, or a job it needs other than a
+    /// `changes` that always runs, as `needs: <job>`.
     pub(super) unreadable: Vec<String>,
 }
 
@@ -130,8 +133,7 @@ impl Workflow {
                 file: PATH,
                 expected: "a map of jobs",
             })?;
-        let all = &documents[0]["jobs"];
-        let changes = &all[CHANGES];
+        let changes = &documents[0]["jobs"][CHANGES];
         let step = changes["steps"]
             .as_vec()
             .into_iter()
@@ -156,18 +158,21 @@ impl Workflow {
             Some(input) => Quantifier::parse(input)?,
             None => Quantifier::default(),
         };
+        let filter_if = (Self::gate(&step["if"], None) != Some(Condition::Always))
+            .then(|| format!("if: {}", Self::scalar(&step["if"])));
+        let changes_runs = Self::gate(&changes["if"], None) == Some(Condition::Always);
         let filter_prefix = format!("steps.{id}.outputs.");
         let outputs = changes["outputs"]
             .as_hash()
             .into_iter()
             .flatten()
             .filter_map(|(name, definition)| {
-                let definition = definition.as_str().unwrap_or_default();
+                let definition = Self::scalar(definition);
                 let output = Output {
-                    definition: definition.to_owned(),
-                    condition: Self::expression(definition)
-                        .and_then(|inner| Expression::new(inner).condition(&filter_prefix)),
-                    filters: Expression::new(definition).reads(&filter_prefix),
+                    condition: Self::wrapped(&definition)
+                        .and_then(|inner| Expression::new(inner).condition(Some(&filter_prefix))),
+                    filters: Expression::new(&definition).reads(&filter_prefix),
+                    definition,
                 };
                 Some((name.as_str()?.to_owned(), output))
             })
@@ -179,7 +184,6 @@ impl Workflow {
                 continue;
             };
             let steps = job["steps"].as_vec().map_or_default(Vec::as_slice);
-            let gate = Self::reach(all, job, jobs.len());
             let directory = job["defaults"]["run"]["working-directory"]
                 .as_str()
                 .or(directory);
@@ -215,7 +219,7 @@ impl Workflow {
                         workflow_jobs.push(WorkflowJob::new(
                             format!("{id} ({name})"),
                             job,
-                            gate.clone(),
+                            changes_runs,
                             steps,
                             entry,
                             directory,
@@ -226,7 +230,7 @@ impl Workflow {
                 _ => workflow_jobs.push(WorkflowJob::new(
                     id.to_owned(),
                     job,
-                    gate,
+                    changes_runs,
                     steps,
                     &Yaml::BadValue,
                     directory,
@@ -237,51 +241,54 @@ impl Workflow {
         Ok(Self {
             quantifier,
             outputs,
+            filter_if,
             jobs: workflow_jobs,
             modules,
         })
     }
 
-    /// The `changes` outputs a job's or step's `if:` runs it on, as [`Expression::condition`] reads
-    /// it, bare or inside a `${{ … }}` that is the whole value: [`Condition::Always`] with no
-    /// `if:`, `None` for one that isn't a string or has text around its `${{ … }}`.
-    fn gate(expression: &Yaml) -> Option<Condition> {
-        let Some(expression) = expression.as_str() else {
+    /// The `changes` outputs a job's or step's `if:` runs it on, as
+    /// [`Expression::condition`] reads it with `prefix`, bare or inside a
+    /// `${{ … }}` that is the whole value: [`Condition::Always`] with no
+    /// `if:`, `None` for one that isn't a string or has text around its
+    /// `${{ … }}`.
+    fn gate(expression: &Yaml, prefix: Option<&str>) -> Option<Condition> {
+        let Some(text) = expression.as_str() else {
             return expression.is_badvalue().then_some(Condition::Always);
         };
-        let expression = match expression.strip_prefix("${{") {
-            Some(inner) => inner.strip_suffix("}}")?,
-            None if expression.contains("${{") => return None,
-            None => expression,
+        let expression = match Self::wrapped(text) {
+            Some(inner) => inner,
+            None if text.contains("${{") => return None,
+            None => text,
         };
-        Expression::new(expression).condition(NEEDS)
+        Expression::new(expression).condition(prefix)
     }
 
-    /// The `changes` outputs `job` in `jobs` runs on: those its `if:` runs it on, as [`Self::gate`]
-    /// reads it, joined by [`Condition::and`] with those of each job it needs, as GitHub skips a
-    /// job whose need it skipped. `Err` with the line `check-changed` can't read: `if:
-    /// <expression>` for its own `if:`, or `needs: <job>` for a job it needs that is missing, needs
-    /// others more than `depth` deep, has an `if:` or need it can't read, or whose outputs no
-    /// [`Condition`] can join to its own.
-    fn reach(jobs: &Yaml, job: &Yaml, depth: usize) -> Result<Condition, String> {
-        let mut gate = Self::gate(&job["if"])
-            .ok_or_else(|| format!("if: {}", job["if"].as_str().unwrap_or_default()))?;
+    /// The jobs `job` needs, by their keys.
+    fn needs(job: &Yaml) -> Vec<&str> {
         let needs = &job["needs"];
-        for need in needs.as_str().into_iter().chain(
-            needs
-                .as_vec()
-                .into_iter()
-                .flatten()
-                .filter_map(Yaml::as_str),
-        ) {
-            let needed = &jobs[need];
-            gate = Some(needed)
-                .filter(|needed| !needed.is_badvalue() && depth > 0)
-                .and_then(|needed| Self::reach(jobs, needed, depth - 1).ok())
-                .and_then(|needed| gate.and(needed))
-                .ok_or_else(|| format!("needs: {need}"))?;
+        needs
+            .as_str()
+            .into_iter()
+            .chain(
+                needs
+                    .as_vec()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Yaml::as_str),
+            )
+            .collect()
+    }
+
+    /// `yaml` as written when it is a scalar, such as `false` for
+    /// `if: false`; empty otherwise.
+    fn scalar(yaml: &Yaml) -> String {
+        match yaml {
+            Yaml::String(text) | Yaml::Real(text) => text.clone(),
+            Yaml::Integer(number) => number.to_string(),
+            Yaml::Boolean(value) => value.to_string(),
+            _ => String::new(),
         }
-        Ok(gate)
     }
 
     /// The `changes` outputs an `if:` names, as [`Expression::reads`] finds
@@ -290,16 +297,20 @@ impl Workflow {
         Expression::new(expression.as_str().unwrap_or_default()).reads(NEEDS)
     }
 
-    /// The expression inside `text` when it is only `${{ <expression> }}`.
-    fn expression(text: &str) -> Option<&str> {
-        let expression = text.trim().strip_prefix("${{")?.strip_suffix("}}")?;
-        Some(expression.trim())
+    /// The expression inside `text` when it is only `${{ <expression> }}`,
+    /// with nothing around it.
+    fn wrapped(text: &str) -> Option<&str> {
+        text.strip_prefix("${{")?.strip_suffix("}}")
     }
 
     /// The matrix key a `run:` script that is only `${{ matrix.<key> }}`
     /// runs, such as `run` for `${{ matrix.run }}`.
     fn matrix_key(script: &str) -> Option<&str> {
-        Self::name(Self::expression(script)?.strip_prefix("matrix.")?)
+        Self::name(
+            Self::wrapped(script.trim())?
+                .trim()
+                .strip_prefix("matrix.")?,
+        )
     }
 
     /// `text` when it is a whole name: ASCII letters, digits, `_` and `-`.
@@ -333,25 +344,37 @@ impl Workflow {
 }
 
 impl WorkflowJob {
-    /// The job `id` whose YAML is `job`, running on `gate`, as [`Workflow::reach`] reads it, and
-    /// `steps` in order through the justfile's `modules`, with `leg` the matrix entry whose values
-    /// a step's `${{ matrix.<key> }}` runs, or [`Yaml::BadValue`] outside a matrix, and `directory`
-    /// the `working-directory` its steps run in unless they give their own. A job whose `gate` is
-    /// `Err`, or a step whose `if:` can't be read, runs on every change, but holds the line it
-    /// can't read as unreadable when it, or that step, calls a recipe.
+    /// The job `id` whose YAML is `job`, running `steps` in order through
+    /// the justfile's `modules`, with `leg` the matrix entry whose values a
+    /// step's `${{ matrix.<key> }}` runs, or [`Yaml::BadValue`] outside a
+    /// matrix, and `directory` the `working-directory` its steps run in
+    /// unless they give their own. Its `if:` and its steps' read the
+    /// `changes` outputs only when it needs `changes`, which `changes_runs`
+    /// says runs on every ready pull request. A job or step whose `if:` it
+    /// can't read, or a job needing another job, whose order and outcome it
+    /// doesn't plan, runs on every change, but holds the line it can't read
+    /// as unreadable when it, or that step, calls a recipe.
     fn new(
         id: String,
         job: &Yaml,
-        gate: Result<Condition, String>,
+        changes_runs: bool,
         steps: &[Yaml],
         leg: &Yaml,
         directory: Option<&str>,
         modules: &Modules,
     ) -> Self {
-        let (gate, line) = match gate {
-            Ok(gate) => (gate, None),
-            Err(line) => (Condition::Always, Some(line)),
+        let needs = Workflow::needs(job);
+        let prefix = needs.contains(&CHANGES).then_some(NEEDS);
+        let gate = Workflow::gate(&job["if"], prefix);
+        let line = if gate.is_none() {
+            Some(format!("if: {}", Workflow::scalar(&job["if"])))
+        } else {
+            needs
+                .iter()
+                .find(|&&need| need != CHANGES || !changes_runs)
+                .map(|need| format!("needs: {need}"))
         };
+        let gate = gate.unwrap_or(Condition::Always);
         let mut read = Self {
             id,
             reads: Workflow::reads(&job["if"]),
@@ -364,7 +387,7 @@ impl WorkflowJob {
             let Some(run) = step["run"].as_str() else {
                 continue;
             };
-            let gate = Workflow::gate(&step["if"]);
+            let gate = Workflow::gate(&step["if"], prefix);
             let elsewhere = step["working-directory"]
                 .as_str()
                 .or(directory)
@@ -377,7 +400,7 @@ impl WorkflowJob {
                 Some(_) => read.unreadable.push(run.trim().to_owned()),
             }
             if gate.is_none() && read.calls.len() > calls {
-                let expression = step["if"].as_str().unwrap_or_default();
+                let expression = Workflow::scalar(&step["if"]);
                 read.unreadable.push(format!("if: {expression}"));
             }
         }

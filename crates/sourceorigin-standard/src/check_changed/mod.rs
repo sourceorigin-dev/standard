@@ -208,13 +208,15 @@ pub enum Drift {
         /// The recipe's path through the justfile's modules.
         recipe: String,
     },
-    /// A line `check-changed` can't plan as CI runs it, as the crate's README lists them: a `run:`
-    /// script's `just` with no recipe it can read, such as `just ${{ matrix.recipe }}`, or run
-    /// outside the root, as after a `cd`; a command that is an expression no matrix entry gives;
-    /// the `if:` of a job or step calling a recipe that holds on more than `changes` outputs
-    /// compared with `'true'`, such as `always()`; a job it needs, by such a job, whose `if:` it
-    /// can't read or whose outputs it can't join to its own; or, with `changes` as `job`, an output
-    /// such an `if:` reads whose definition it can't read.
+    /// A line `check-changed` can't plan as CI runs it, as the crate's README
+    /// lists them: a `run:` script's `just` with no recipe it can read, such as
+    /// `just ${{ matrix.recipe }}`, or run outside the root, as after a `cd`; a
+    /// command that is an expression no matrix entry gives; the `if:` of a job
+    /// or step calling a recipe that holds on more than `changes` outputs
+    /// compared with `'true'`, such as `always()`; a job other than a `changes`
+    /// that always runs, which such a job needs; or, with `changes` as `job`,
+    /// the paths-filter step's `if:` when it may not run, or an output such an
+    /// `if:` reads whose definition it can't read.
     #[error("job `{job}` has `{script}`, which check-changed can't read")]
     Unreadable {
         /// The job's key, and its matrix leg's name, such as `rust (lint)`.
@@ -461,6 +463,10 @@ impl Ci {
                     }),
             );
         }
+        drifts.extend(workflow.filter_if.iter().map(|line| Drift::Unreadable {
+            job: workflow::CHANGES.to_owned(),
+            script: line.clone(),
+        }));
         let gated: BTreeSet<&String> = workflow
             .jobs
             .iter()

@@ -25,8 +25,8 @@ pub(super) enum Condition {
 pub(super) struct Expression<'a> {
     tokens: Vec<Token<'a>>,
     /// Whether each of its characters belongs to a token or a space: a
-    /// character the expression syntax has but `check-changed` doesn't
-    /// read, such as `[` or `<`, leaves it partial.
+    /// character `check-changed` doesn't read, such as `,`, `[` or `<`,
+    /// leaves it partial.
     whole: bool,
 }
 
@@ -38,31 +38,40 @@ enum Token<'a> {
     Name(&'a str),
     /// A string literal's text, between its single quotes.
     Text(&'a str),
-    /// An operator, a parenthesis or a comma.
+    /// An operator or a parenthesis.
     Symbol(&'static str),
 }
 
-/// A value an expression's part evaluates to.
-enum Value<'a> {
-    /// A truth value: `None` when `check-changed` can't tell when it holds.
-    Truth(Option<Condition>),
-    /// A string literal's text.
-    Text(&'a str),
-    /// A context's property path.
-    Name(&'a str),
+/// The value of a boolean part of an expression on a ready pull request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Truth {
+    /// One `check-changed` knows.
+    Known(Condition),
+    /// One that depends on what it doesn't read, such as `runner.os`, and
+    /// that can't fail: a comparison or a property's truthiness.
+    Opaque,
 }
 
-/// Reads an expression's tokens from `at` by GitHub's precedence, `!`
-/// before `==` and `!=`, before `&&`, before `||`, reading as a filter or
-/// output the names after `prefix` compared with `'true'`.
+/// An operand of `==` or `!=`.
+#[derive(Clone, Copy)]
+enum Operand<'a> {
+    /// A context's property path.
+    Path(&'a str),
+    /// A string literal's text.
+    Text(&'a str),
+}
+
+/// Reads an expression's tokens from `at` as a boolean, by GitHub's
+/// precedence, reading `<prefix><name> == 'true'` as `name` holding when
+/// `prefix` is given.
 struct Parser<'e, 'a> {
     tokens: &'e [Token<'a>],
     at: usize,
-    prefix: &'e str,
+    prefix: Option<&'e str>,
 }
 
 /// The symbols of an expression, longest first.
-const SYMBOLS: [&str; 8] = ["==", "!=", "&&", "||", "!", "(", ")", ","];
+const SYMBOLS: [&str; 7] = ["==", "!=", "&&", "||", "!", "(", ")"];
 
 impl Condition {
     /// Whether a change matching the names `matched` runs it.
@@ -113,9 +122,9 @@ impl Condition {
         }
     }
 
-    /// Holds when both it and `other` hold: `None` when both are sets of names and neither contains
-    /// the other.
-    pub(super) fn and(self, other: Self) -> Option<Self> {
+    /// Holds when both it and `other` hold: `None` when both are sets of
+    /// names and neither contains the other.
+    fn and(self, other: Self) -> Option<Self> {
         match (self, other) {
             (Self::Never, _) | (_, Self::Never) => Some(Self::Never),
             (Self::Always, other) | (other, Self::Always) => Some(other),
@@ -125,36 +134,6 @@ impl Condition {
             (Self::Any(names), Self::Any(others)) => {
                 others.is_subset(&names).then_some(Self::Any(others))
             }
-        }
-    }
-
-    /// [`Self::or`] of two truth values, either of which may be unknown: `Always` when one is
-    /// `Always`, else unknown when one is.
-    fn either(left: Option<Self>, right: Option<Self>) -> Option<Self> {
-        match (left, right) {
-            (Some(left), Some(right)) => Some(left.or(right)),
-            (Some(Self::Always), None) | (None, Some(Self::Always)) => Some(Self::Always),
-            _ => None,
-        }
-    }
-
-    /// [`Self::and`] of two truth values, either of which may be unknown: `Never` when one is
-    /// `Never`, else unknown when one is.
-    fn both(left: Option<Self>, right: Option<Self>) -> Option<Self> {
-        match (left, right) {
-            (Some(left), Some(right)) => left.and(right),
-            (Some(Self::Never), None) | (None, Some(Self::Never)) => Some(Self::Never),
-            _ => None,
-        }
-    }
-
-    /// The negation of a truth value: `None` unless it always or never
-    /// holds.
-    fn negate(truth: Option<Self>) -> Option<Self> {
-        match truth? {
-            Self::Always => Some(Self::Never),
-            Self::Never => Some(Self::Always),
-            Self::Any(_) => None,
         }
     }
 
@@ -170,6 +149,41 @@ impl fmt::Display for Condition {
             Self::Always => f.write_str("every change"),
             Self::Never => f.write_str("no change"),
             Self::Any(names) => Names(names).fmt(f),
+        }
+    }
+}
+
+impl Truth {
+    /// `self || right`, read left to right as GitHub does: `right` only
+    /// counts when `self` doesn't decide, and `Opaque` decides nothing.
+    fn or(self, right: Self) -> Self {
+        match (self, right) {
+            (Self::Known(Condition::Always), _) => Self::Known(Condition::Always),
+            (Self::Known(left), Self::Known(right)) => Self::Known(left.or(right)),
+            (Self::Known(Condition::Never), right) => right,
+            _ => Self::Opaque,
+        }
+    }
+
+    /// `self && right`, read left to right as [`Self::or`] is: `Opaque`
+    /// when the two sets of names can't be joined.
+    fn and(self, right: Self) -> Self {
+        match (self, right) {
+            (Self::Known(Condition::Never), _) => Self::Known(Condition::Never),
+            (Self::Known(left), Self::Known(right)) => {
+                left.and(right).map_or(Self::Opaque, Self::Known)
+            }
+            (Self::Known(Condition::Always), right) => right,
+            _ => Self::Opaque,
+        }
+    }
+
+    /// `!self`: `Opaque` unless it always or never holds.
+    fn not(self) -> Self {
+        match self {
+            Self::Known(Condition::Always) => Self::Known(Condition::Never),
+            Self::Known(Condition::Never) => Self::Known(Condition::Always),
+            Self::Known(Condition::Any(_)) | Self::Opaque => Self::Opaque,
         }
     }
 }
@@ -231,14 +245,17 @@ impl<'a> Expression<'a> {
             .collect()
     }
 
-    /// When it holds on a ready pull request, reading `<prefix><name> ==
-    /// 'true'` as `name` holding: `github.event_name` is `pull_request`,
-    /// `github.event.pull_request.draft` is false, and strings compare
-    /// ignoring case. `None` when it isn't whole or well formed, or its
-    /// truth depends on anything else that no `&&` or `||` settles, such as
-    /// a status function like `always()`, `runner.os`, or an output
-    /// compared otherwise.
-    pub(super) fn condition(&self, prefix: &str) -> Option<Condition> {
+    /// When it holds on a ready pull request: `github.event_name` is
+    /// `pull_request`, `github.event.pull_request.draft` is false, and an
+    /// ASCII string compares ignoring case. With a `prefix`,
+    /// `<prefix><name> == 'true'` holds when `name` does. It reads only `||`,
+    /// `&&` and parentheses joining comparisons of a property and a string
+    /// with `==` or `!=`, and `!` before one of those or a property, so its
+    /// value is a boolean. `None` when it reads anything else, such as a
+    /// function call like `always()` or a bare string, or its truth depends on
+    /// a comparison it doesn't know, such as `runner.os == 'Linux'`, that no
+    /// operand before it decides.
+    pub(super) fn condition(&self, prefix: Option<&str>) -> Option<Condition> {
         if !self.whole {
             return None;
         }
@@ -247,139 +264,126 @@ impl<'a> Expression<'a> {
             at: 0,
             prefix,
         };
-        let value = parser.or()?;
+        let truth = parser.or()?;
         if parser.at < self.tokens.len() {
             return None;
         }
-        value.truth()
-    }
-}
-
-impl Value<'_> {
-    /// When it is truthy: a non-empty string always is, and `github.event.pull_request.draft`
-    /// never. `None` for any other property path.
-    fn truth(self) -> Option<Condition> {
-        match self {
-            Self::Truth(truth) => truth,
-            Self::Text(text) => Some(Condition::constant(!text.is_empty())),
-            Self::Name(name) => {
-                (name == "github.event.pull_request.draft").then_some(Condition::Never)
-            }
+        match truth {
+            Truth::Known(condition) => Some(condition),
+            Truth::Opaque => None,
         }
     }
 }
 
 impl<'a> Parser<'_, 'a> {
-    /// Moves past the next token when it is `symbol`, and returns whether it was.
+    /// Moves past the next token when it is `symbol`, and returns whether it
+    /// was.
     fn eat(&mut self, symbol: &'static str) -> bool {
         let found = self.tokens.get(self.at) == Some(&Token::Symbol(symbol));
         self.at += usize::from(found);
         found
     }
 
-    /// `and ('||' and)*`; `None` when it is malformed.
-    fn or(&mut self) -> Option<Value<'a>> {
-        let mut left = self.and()?;
+    /// `and ('||' and)*`; `None` when it is malformed or reads what
+    /// [`Expression::condition`] doesn't.
+    fn or(&mut self) -> Option<Truth> {
+        let mut truth = self.and()?;
         while self.eat("||") {
-            let right = self.and()?;
-            left = Value::Truth(Condition::either(left.truth(), right.truth()));
+            truth = truth.or(self.and()?);
         }
-        Some(left)
+        Some(truth)
     }
 
-    /// `comparison ('&&' comparison)*`.
-    fn and(&mut self) -> Option<Value<'a>> {
-        let mut left = self.comparison()?;
+    /// `term ('&&' term)*`.
+    fn and(&mut self) -> Option<Truth> {
+        let mut truth = self.term()?;
         while self.eat("&&") {
-            let right = self.comparison()?;
-            left = Value::Truth(Condition::both(left.truth(), right.truth()));
+            truth = truth.and(self.term()?);
         }
-        Some(left)
+        Some(truth)
     }
 
-    /// `unary (('==' | '!=') unary)*`.
-    fn comparison(&mut self) -> Option<Value<'a>> {
-        let mut left = self.unary()?;
-        loop {
-            let negated = if self.eat("==") {
-                false
-            } else if self.eat("!=") {
-                true
-            } else {
-                return Some(left);
-            };
-            let right = self.unary()?;
-            let equal = self.equals(&left, &right);
-            left = Value::Truth(if negated {
-                Condition::negate(equal)
-            } else {
-                equal
-            });
+    /// `unary | operand ('==' | '!=') operand`.
+    fn term(&mut self) -> Option<Truth> {
+        if let Token::Symbol("!" | "(") = self.tokens.get(self.at)? {
+            return self.unary();
         }
-    }
-
-    /// `'!' unary | primary`.
-    fn unary(&mut self) -> Option<Value<'a>> {
-        if self.eat("!") {
-            let operand = self.unary()?;
-            return Some(Value::Truth(Condition::negate(operand.truth())));
-        }
-        self.primary()
-    }
-
-    /// `'(' or ')'`, a string literal, a property path, or a function call,
-    /// whose value is unknown.
-    fn primary(&mut self) -> Option<Value<'a>> {
-        let token = *self.tokens.get(self.at)?;
-        self.at += 1;
-        match token {
-            Token::Symbol("(") => {
-                let inner = self.or()?;
-                self.eat(")").then_some(inner)
-            }
-            Token::Text(text) => Some(Value::Text(text)),
-            Token::Name(_) if self.eat("(") => {
-                if !self.eat(")") {
-                    loop {
-                        self.or()?;
-                        if self.eat(")") {
-                            break;
-                        }
-                        if !self.eat(",") {
-                            return None;
-                        }
-                    }
-                }
-                Some(Value::Truth(None))
-            }
-            Token::Name(name) => Some(Value::Name(name)),
-            Token::Symbol(_) => None,
-        }
-    }
-
-    /// When `left == right` holds, in either order: for `<prefix><name>` and `'true'`, when `name`
-    /// does; for `github.event_name` and a string, whether it is `pull_request`; for two strings,
-    /// whether they match ignoring case. `None` for anything else, such as `<prefix><name>` and
-    /// another string.
-    fn equals(&self, left: &Value<'a>, right: &Value<'a>) -> Option<Condition> {
-        let (name, text) = match (left, right) {
-            (Value::Name(name), Value::Text(text)) | (Value::Text(text), Value::Name(name)) => {
-                (*name, *text)
-            }
-            (Value::Text(left), Value::Text(right)) => {
-                return Some(Condition::constant(left.eq_ignore_ascii_case(right)));
-            }
-            _ => return None,
+        let left = self.operand()?;
+        let negated = if self.eat("==") {
+            false
+        } else if self.eat("!=") {
+            true
+        } else {
+            return None;
         };
-        if let Some(read) = name
-            .strip_prefix(self.prefix)
-            .filter(|read| !read.is_empty() && !read.contains('.'))
-        {
-            return text
-                .eq_ignore_ascii_case("true")
-                .then(|| Condition::Any(BTreeSet::from([read.to_owned()])));
+        let right = self.operand()?;
+        let equal = self.equals(left, right)?;
+        Some(if negated { equal.not() } else { equal })
+    }
+
+    /// `'(' or ')' | '!' (unary | property)`: a property is truthy never
+    /// when it is `github.event.pull_request.draft`, else `Opaque`.
+    fn unary(&mut self) -> Option<Truth> {
+        if self.eat("(") {
+            let inner = self.or()?;
+            return self.eat(")").then_some(inner);
         }
-        (name == "github.event_name")
-            .then(|| Condition::constant(text.eq_ignore_ascii_case("pull_request")))
+        if !self.eat("!") {
+            return None;
+        }
+        let Some(Token::Name(path)) = self.tokens.get(self.at) else {
+            return Some(self.unary()?.not());
+        };
+        self.at += 1;
+        let truthy = if *path == "github.event.pull_request.draft" {
+            Truth::Known(Condition::Never)
+        } else {
+            Truth::Opaque
+        };
+        Some(truthy.not())
+    }
+
+    /// A property path or a string literal.
+    fn operand(&mut self) -> Option<Operand<'a>> {
+        let operand = match *self.tokens.get(self.at)? {
+            Token::Name(path) => Operand::Path(path),
+            Token::Text(text) => Operand::Text(text),
+            Token::Symbol(_) => return None,
+        };
+        self.at += 1;
+        Some(operand)
+    }
+
+    /// When `left == right` holds, in either order: for `<prefix><name>` and
+    /// `'true'`, when `name` does; for `github.event_name` and a string,
+    /// whether it is `pull_request`; for two strings, whether they match.
+    /// `Opaque` for any other property. `None` when a string isn't ASCII,
+    /// which GitHub compares ignoring a case `check-changed` doesn't fold.
+    fn equals(&self, left: Operand<'a>, right: Operand<'a>) -> Option<Truth> {
+        let (path, text) = match (left, right) {
+            (Operand::Path(path), Operand::Text(text))
+            | (Operand::Text(text), Operand::Path(path)) => (path, text),
+            (Operand::Text(left), Operand::Text(right)) => {
+                return (left.is_ascii() && right.is_ascii())
+                    .then(|| Truth::Known(Condition::constant(left.eq_ignore_ascii_case(right))));
+            }
+            (Operand::Path(_), Operand::Path(_)) => return Some(Truth::Opaque),
+        };
+        if !text.is_ascii() {
+            return None;
+        }
+        let read = self
+            .prefix
+            .and_then(|prefix| path.strip_prefix(prefix))
+            .filter(|read| !read.is_empty() && !read.contains('.'));
+        Some(match read {
+            Some(read) if text.eq_ignore_ascii_case("true") => {
+                Truth::Known(Condition::Any(BTreeSet::from([read.to_owned()])))
+            }
+            None if path == "github.event_name" => Truth::Known(Condition::constant(
+                text.eq_ignore_ascii_case("pull_request"),
+            )),
+            _ => Truth::Opaque,
+        })
     }
 }
