@@ -18,7 +18,7 @@ mod tests {
     #[test]
     fn ci_matches_the_workflow() {
         super::CI
-            .check_workflow(crate::root())
+            .check_workflow(sourceorigin_standard::workspace!().root())
             .expect("check-changed follows ci.yml and filters.yml");
     }
 }

@@ -42,6 +42,7 @@ fn metadata(packages: Vec<Package>) -> Metadata {
     Metadata {
         packages,
         workspace_root: PathBuf::from("/w"),
+        target_directory: PathBuf::from("/w/target"),
     }
 }
 

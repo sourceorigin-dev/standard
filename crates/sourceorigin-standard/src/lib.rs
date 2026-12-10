@@ -14,4 +14,4 @@ mod workspace;
 pub use config::ConfigError;
 pub use file::{File, ReadError};
 pub use metadata::MetadataError;
-pub use workspace::{CommandError, JustDumpError};
+pub use workspace::{CommandError, CommandExt, JustDumpError, Workspace};
