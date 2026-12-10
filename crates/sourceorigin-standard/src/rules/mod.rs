@@ -186,7 +186,8 @@ rules! {
     /// `build_script_build` (a target's root module is its crate's name),
     /// and every listed module holds one.
     UnsafeModules = "unsafe-modules" => unsafe_modules,
-    /// Every `unsafe fn`, private, nested and a trait's methods included,
+    /// Every `unsafe fn` outside generated files, private, nested, a trait's
+    /// methods and those an `unsafe extern` block declares `unsafe` included,
     /// has a `Safety` heading in its docs, at any level (`# Safety`,
     /// `## Safety`) and outside code blocks, saying what a caller must
     /// uphold. A trait impl's methods take their trait's. Clippy's

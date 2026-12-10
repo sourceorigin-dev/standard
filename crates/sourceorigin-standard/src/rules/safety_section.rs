@@ -51,11 +51,13 @@ impl SafetySections {
 }
 
 impl Repository {
-    /// Each `unsafe fn` whose docs have no `# Safety` heading, private and
-    /// nested ones included, but a trait impl's methods.
+    /// Each `unsafe fn`, in a file that isn't generated, whose docs have no
+    /// `# Safety` heading, private, nested and `extern` ones included, but a
+    /// trait impl's methods.
     pub(super) fn safety_section(&self) -> Vec<Finding> {
         self.sources
             .iter()
+            .filter(|source| !source.generated)
             .flat_map(|source| self.walk(source, &mut SafetySections))
             .collect()
     }

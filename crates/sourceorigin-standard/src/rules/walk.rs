@@ -72,7 +72,8 @@ impl Found<'_> {
 pub(super) struct Function<'a> {
     pub(super) attributes: &'a [syn::Attribute],
     pub(super) signature: &'a syn::Signature,
-    /// None for a trait's method without a default.
+    /// None for a trait's method without a default, or a function an
+    /// `extern` block declares.
     pub(super) body: Option<&'a syn::Block>,
 }
 
@@ -151,6 +152,8 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_trait_item_fn(syn::TraitItemFn)
             const |node: &syn::TraitItemFn| node.sig.constness.is_some(),
             fn |node: &'ast syn::TraitItemFn| (&node.sig, node.default.as_ref());
+        visit_foreign_item_fn(syn::ForeignItemFn),
+            fn |node: &'ast syn::ForeignItemFn| (&node.sig, None);
         visit_item_const(syn::ItemConst) const |_| true;
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;
