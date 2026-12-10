@@ -48,6 +48,7 @@ mod recipes_only;
 mod report;
 mod route_literals;
 mod rustfmt_config;
+mod safety_section;
 mod scheduled_audit;
 mod settings;
 mod skills;
@@ -185,6 +186,13 @@ rules! {
     /// `build_script_build` (a target's root module is its crate's name),
     /// and every listed module holds one.
     UnsafeModules = "unsafe-modules" => unsafe_modules,
+    /// Every `unsafe fn` outside generated files, private, nested, a trait's
+    /// methods and those an `unsafe extern` block declares `unsafe` included,
+    /// has a `Safety` heading in its docs, at any level (`# Safety`,
+    /// `## Safety`) and outside code blocks, saying what a caller must
+    /// uphold. A trait impl's methods take their trait's. Clippy's
+    /// `missing_safety_doc` checks only public items.
+    SafetySection = "safety-section" => safety_section,
     /// Each crate's `#[expect]` lints (each lint an `#[expect]` names, inner,
     /// outer, through `cfg_attr` or in a `macro_rules!` body) number exactly
     /// what `budget.toml`'s `[expect]` table gives it, its lines starting

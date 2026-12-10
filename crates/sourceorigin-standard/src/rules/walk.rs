@@ -24,6 +24,9 @@ pub(super) struct Scope {
     /// The first line, from 1, of the innermost statement it sits in, its
     /// attributes included; 0 outside any.
     pub(super) statement: usize,
+    /// Directly among the items of a trait impl, `impl Trait for Type`,
+    /// whose docs are its trait's.
+    pub(super) trait_impl: bool,
 }
 
 /// What a rule inspects as a [`Walk`] passes it. Each method sees every
@@ -39,7 +42,7 @@ pub(super) trait Inspect {
     /// A macro invocation, such as `json!({})`.
     fn macro_call(&mut self, _call: &syn::Macro, _scope: Scope, _found: &mut Found<'_>) {}
 
-    /// A function or method with a body, before the nodes inside it.
+    /// A function or method, before the nodes inside it.
     fn function(&mut self, _function: Function<'_>, _scope: Scope, _found: &mut Found<'_>) {}
 
     /// An attribute, inner or outer, in the scope of the item it is on;
@@ -64,12 +67,14 @@ impl Found<'_> {
     }
 }
 
-/// A function or method with a body.
+/// A function or method.
 #[derive(Clone, Copy)]
 pub(super) struct Function<'a> {
     pub(super) attributes: &'a [syn::Attribute],
     pub(super) signature: &'a syn::Signature,
-    pub(super) body: &'a syn::Block,
+    /// None for a trait's method without a default, or a function an
+    /// `extern` block declares.
+    pub(super) body: Option<&'a syn::Block>,
 }
 
 /// A walk over one file, passing its nodes to an [`Inspect`].
@@ -92,6 +97,7 @@ impl Repository {
                 test: self.workspace.modules.is_test(&source.path) || source.syntax.attrs.test(),
                 constant: false,
                 statement: 0,
+                trait_impl: false,
             },
             in_macro: false,
             found: Found {
@@ -106,24 +112,25 @@ impl Repository {
 
 /// Visits each item kind in the scope its attributes set, in a constant
 /// scope where `const` holds of it, and passes the function `fn` finds in
-/// it to [`Inspect::function`].
+/// it to [`Inspect::function`]. Its own items are a trait impl's where
+/// `impl` holds of it.
 macro_rules! scoped {
-    ($($visit:ident($node:ty) $(const $constant:expr)? $(, fn $function:expr)?;)*) => {
+    ($($visit:ident($node:ty) $(const $constant:expr)? $(, fn $function:expr)? $(, impl $trait_impl:expr)?;)*) => {
         $(
             fn $visit(&mut self, node: &'ast $node) {
                 let outer = self.scope;
                 self.scope.test |= node.attrs.test();
                 $(self.scope.constant |= $constant(node);)?
                 $(
-                    if let Some((signature, body)) = $function(node) {
-                        let function = Function {
-                            attributes: &node.attrs,
-                            signature,
-                            body,
-                        };
-                        self.inspect.function(function, self.scope, &mut self.found);
-                    }
+                    let (signature, body) = $function(node);
+                    let function = Function {
+                        attributes: &node.attrs,
+                        signature,
+                        body,
+                    };
+                    self.inspect.function(function, self.scope, &mut self.found);
                 )?
+                self.scope.trait_impl = false $(|| $trait_impl(node))?;
                 visit::$visit(self, node);
                 self.scope = outer;
             }
@@ -134,17 +141,19 @@ macro_rules! scoped {
 impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
     scoped! {
         visit_item_mod(syn::ItemMod);
-        visit_item_impl(syn::ItemImpl);
+        visit_item_impl(syn::ItemImpl), impl |node: &syn::ItemImpl| node.trait_.is_some();
         visit_item_trait(syn::ItemTrait);
         visit_item_fn(syn::ItemFn)
             const |node: &syn::ItemFn| node.sig.constness.is_some(),
-            fn |node: &'ast syn::ItemFn| Some((&node.sig, &*node.block));
+            fn |node: &'ast syn::ItemFn| (&node.sig, Some(&*node.block));
         visit_impl_item_fn(syn::ImplItemFn)
             const |node: &syn::ImplItemFn| node.sig.constness.is_some(),
-            fn |node: &'ast syn::ImplItemFn| Some((&node.sig, &node.block));
+            fn |node: &'ast syn::ImplItemFn| (&node.sig, Some(&node.block));
         visit_trait_item_fn(syn::TraitItemFn)
             const |node: &syn::TraitItemFn| node.sig.constness.is_some(),
-            fn |node: &'ast syn::TraitItemFn| node.default.as_ref().map(|body| (&node.sig, body));
+            fn |node: &'ast syn::TraitItemFn| (&node.sig, node.default.as_ref());
+        visit_foreign_item_fn(syn::ForeignItemFn),
+            fn |node: &'ast syn::ForeignItemFn| (&node.sig, None);
         visit_item_const(syn::ItemConst) const |_| true;
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;

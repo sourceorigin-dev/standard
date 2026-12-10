@@ -148,7 +148,9 @@ impl Bodies<'_, '_> {
 
 impl Inspect for Bodies<'_, '_> {
     fn function(&mut self, function: Function<'_>, scope: Scope, _found: &mut Found<'_>) {
-        let (signature, block) = (function.signature, function.body);
+        let (signature, Some(block)) = (function.signature, function.body) else {
+            return;
+        };
         if scope.test {
             return;
         }

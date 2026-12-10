@@ -17,25 +17,36 @@ pub(super) struct MarkdownLine<'a> {
 impl TextFile {
     /// Its lines outside fenced code blocks.
     pub(super) fn markdown_lines(&self) -> impl Iterator<Item = MarkdownLine<'_>> {
-        let mut fenced = false;
-        self.text
-            .lines()
-            .enumerate()
-            .filter_map(move |(index, text)| {
-                let trimmed = text.trim_start();
-                let fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
-                if fence {
-                    fenced = !fenced;
-                }
-                (!fence && !fenced).then_some(MarkdownLine {
-                    number: index + 1,
-                    text,
-                })
-            })
+        MarkdownLine::all(&self.text)
     }
 }
 
-impl MarkdownLine<'_> {
+impl<'a> MarkdownLine<'a> {
+    /// The lines of the Markdown `text` outside fenced code blocks.
+    pub(super) fn all(text: &'a str) -> impl Iterator<Item = Self> {
+        let mut fenced = false;
+        text.lines().enumerate().filter_map(move |(index, text)| {
+            let trimmed = text.trim_start();
+            let fence = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+            if fence {
+                fenced = !fenced;
+            }
+            (!fence && !fenced).then_some(Self {
+                number: index + 1,
+                text,
+            })
+        })
+    }
+
+    /// The text of the line as an ATX heading, `#` to `######` then a
+    /// space, as `# Safety` is: `Some("Safety")`. `#Safety` is no heading.
+    pub(super) fn heading(&self) -> Option<&'a str> {
+        let line = self.text.trim();
+        let text = line.trim_start_matches('#');
+        let level = line.len() - text.len();
+        ((1..=6).contains(&level) && text.starts_with(' ')).then(|| text.trim())
+    }
+
     /// Which of its bytes are inline code, backticks included.
     fn code(&self) -> Vec<bool> {
         let mut code = vec![false; self.text.len()];
