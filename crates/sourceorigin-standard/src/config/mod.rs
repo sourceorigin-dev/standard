@@ -112,9 +112,6 @@ pub(crate) struct Config {
     /// The lines of workflows' `run:` that may run Cargo rather than a
     /// recipe.
     pub(crate) cargo_in_ci: Vec<Listed>,
-    /// The jobs of the CI workflow that watch its `ci` job from outside,
-    /// such as one polling the run through the API, which `ci` can't need.
-    pub(crate) ci_watchers: Vec<Listed>,
     /// The spellings the docs reject: [`DEFAULT_WORDING`], with the
     /// `[wording]` table on top.
     pub(crate) wording: Wording,
@@ -400,7 +397,6 @@ struct File {
     anyhow_crates: Vec<Spanned<String>>,
     crate_boundaries: Vec<WrittenBoundary>,
     cargo_in_ci: Vec<Spanned<String>>,
-    ci_watchers: Vec<Spanned<String>>,
     wording: BTreeMap<Spanned<String>, String>,
     /// The settings of the pull request checks (`.github/workflows/pr-checks.yml`
     /// in sourceorigin-standard), which read and validate it themselves.
@@ -543,7 +539,6 @@ impl Config {
                 })
                 .collect(),
             cargo_in_ci: listed(file.cargo_in_ci),
-            ci_watchers: listed(file.ci_watchers),
             wording: Wording::with(text, file.wording)?,
         })
     }

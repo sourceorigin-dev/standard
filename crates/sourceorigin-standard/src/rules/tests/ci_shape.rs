@@ -23,8 +23,9 @@ jobs:
 /// The violation of a `ci` job whose `needs`, at `line`, misses `job`.
 fn unneeded(line: usize, job: &str) -> String {
     format!(
-        ".github/workflows/ci.yml:{line}: the `ci` job doesn't need `{job}`: add it to `needs`, \
-         or list it in standard.toml's `ci-watchers` if it watches `ci` from outside (ci-shape)"
+        ".github/workflows/ci.yml:{line}: the `ci` job doesn't need `{job}`: add it to `needs`; \
+         a job that cancels the run on a failure calls the standard's fail-fast workflow instead \
+         (ci-shape)"
     )
 }
 
@@ -77,29 +78,59 @@ fn ci_doesnt_need_the_jobs_that_run_after_it() {
     assert_eq!(fixture.violations(Rule::CiShape), [unneeded(15, "docs")]);
 }
 
-/// A job `ci-watchers` lists watches `ci` from outside, as by polling the
-/// run, so `ci` needn't need it; a listed name that is no job is stale.
+/// A job calling the standard's fail-fast workflow watches `ci` from
+/// outside, so `ci` needn't need it; a job running its own copy is no
+/// such call, nor is the workflow's local path outside the standard's own
+/// repository. Cancelling the run would skip a `ci` running
+/// `if: ${{ !cancelled() }}`.
 #[test]
-fn ci_doesnt_need_the_jobs_that_watch_it() {
+fn ci_doesnt_need_the_fail_fast_workflow() {
+    let jobs = |condition: &str| {
+        format!(
+            "{}  fail-fast:\n    uses: sourceorigin-dev/standard/.github/workflows/\
+             fail-fast.yml@0123456789abcdef0123456789abcdef01234567 # v0.2.0\n  cancel:\n    \
+             uses: ./.github/actions/fail-fast\n  local:\n    \
+             uses: ./.github/workflows/fail-fast.yml\n",
+            CI.replace("always()", condition)
+        )
+    };
     let fixture = Fixture::new();
     fixture
         .add_crate("core", INHERITS)
-        .write(
-            ".github/workflows/ci.yml",
-            &format!("{CI}  fail-fast:\n    runs-on: ubuntu-latest\n"),
-        )
-        .write("standard.toml", "ci-watchers = [\"fail-fast\"]\n");
-    assert_eq!(fixture.violations(Rule::CiShape), Vec::<String>::new());
+        .write(".github/workflows/ci.yml", &jobs("always()"));
+    assert_eq!(
+        fixture.violations(Rule::CiShape),
+        [unneeded(15, "cancel"), unneeded(15, "local")]
+    );
+
+    fixture.write(".github/workflows/ci.yml", &jobs("${{ !cancelled() }}"));
+    assert_eq!(
+        fixture.violations(Rule::CiShape),
+        [
+            ".github/workflows/ci.yml:14: the `ci` job runs `if: ${{ !cancelled() }}`, but \
+             `fail-fast` cancels the run at a failure, which skips `ci`, and a skipped required \
+             check counts as passing: run it `if: always()` (ci-shape)"
+                .to_owned(),
+            unneeded(15, "cancel"),
+            unneeded(15, "local"),
+        ]
+    );
+
+    fixture
+        .add_crate("sourceorigin-standard", INHERITS)
+        .write(".github/workflows/ci.yml", &jobs("always()"));
+    assert_eq!(fixture.violations(Rule::CiShape), [unneeded(15, "cancel")]);
 
     fixture.write(
-        "standard.toml",
-        "ci-watchers = [\"fail-fast\", \"cancel\"]\n",
+        ".github/workflows/ci.yml",
+        &jobs("always()").replace("[changes, rust]", "[changes, rust, cancel, fail-fast]"),
     );
     assert_eq!(
         fixture.violations(Rule::CiShape),
         [
-            "standard.toml:1: `ci-watchers` lists `cancel`, which is no job of \
-          .github/workflows/ci.yml: remove it (ci-shape)"
+            ".github/workflows/ci.yml:15: the `ci` job needs `fail-fast`, which runs until `ci` \
+             starts, so a merge group that passes waits out its timeout and fails: drop it from \
+             `needs` (ci-shape)"
         ]
     );
 }

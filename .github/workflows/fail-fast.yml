@@ -1,0 +1,38 @@
+# Cancels a merge group's CI run at its first failed job, so the queue moves
+# on without waiting for the rest. A repository's ci.yml calls it as a job
+# `ci` doesn't need (see the crate's README): it polls the run and ends once
+# `ci` starts, as `ci` reports the run's result from then on.
+
+name: Fail fast
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: cancel
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run when a job fails
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
+        # Polls every 30 seconds to stay under the token's rate limit.
+        run: |
+          while sleep 30; do
+            jobs=$(gh api "$JOBS" --jq '.jobs[] | "\(.name)\t\(.conclusion)"') || continue
+            if grep -qP '^ci\t' <<<"$jobs"; then
+              exit
+            fi
+            if grep -qP '\t(failure|cancelled|timed_out)$' <<<"$jobs"; then
+              gh run cancel "$RUN" && exit
+            fi
+          done

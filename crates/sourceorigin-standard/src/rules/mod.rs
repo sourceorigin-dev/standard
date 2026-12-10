@@ -315,10 +315,10 @@ rules! {
     /// that runs `if: always()` or `if: ${{ !cancelled() }}`, the second
     /// skipping it in a cancelled run (a skipped required check counts as
     /// passing, so cancelling a run by hand lets its pull request merge),
-    /// and needs every other job but those that
-    /// need it, directly or through other jobs, and so run after it, and
-    /// those `standard.toml`'s `ci-watchers` lists, which watch it from
-    /// outside, such as by polling the run; each listed name is a job: with
+    /// and so only `always()` beside a job calling the standard's
+    /// `fail-fast.yml`, which cancels a failed run. `ci` needs every other
+    /// job but those that need it, directly or through other jobs, and so
+    /// run after it, and never that call, which watches it from outside: with
     /// `standard / pr-checks`, it is one of the repository's two required
     /// checks.
     CiShape = "ci-shape" => ci_shape,

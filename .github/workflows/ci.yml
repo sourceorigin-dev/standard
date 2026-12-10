@@ -154,6 +154,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: just lints
 
+  # Merge queue: cancels the run at the first failed job.
+  fail-fast:
+    uses: ./.github/workflows/fail-fast.yml
+    permissions:
+      actions: write
+
   ci:
     name: ci
     if: always()
