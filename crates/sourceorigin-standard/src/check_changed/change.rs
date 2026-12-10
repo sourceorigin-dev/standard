@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use super::{Error, Run};
-use crate::CommandError;
 use crate::config::Builds;
 use crate::metadata::Metadata;
 use crate::workspace::{CommandExt as _, Workspace};
@@ -164,14 +163,9 @@ impl Step {
         else {
             return Ok(());
         };
-        let command = self.command.join(" ");
-        println!("\n==> {}: {command}", self.job);
-        let status = workspace
-            .command(program)
-            .args(args)
-            .status()
-            .map_err(|source| CommandError::Start { command, source })?;
-        self.outcome = if status.success() {
+        println!("\n==> {}: {}", self.job, self.command.join(" "));
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.outcome = if workspace.status(program, &args, &[])? {
             Outcome::Passed
         } else {
             Outcome::Failed

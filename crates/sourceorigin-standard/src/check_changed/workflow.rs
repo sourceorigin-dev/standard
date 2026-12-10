@@ -30,7 +30,7 @@ const EXPRESSION: &str = "${{}}";
 
 /// The workflow's jobs, and what they read of the `changes` job.
 #[derive(Debug)]
-pub(super) struct Workflow {
+pub(crate) struct Workflow {
     /// How its paths-filter step combines a filter's patterns.
     pub(super) quantifier: Quantifier,
     /// Each output of the `changes` job, by its name in lower case, as
@@ -131,19 +131,34 @@ impl Workflow {
         Self::parse(&yaml, Modules::load(root)?)
     }
 
+    /// The path of each recipe the jobs of the workflow `yaml` call through
+    /// `modules`, such as `web test`, each leg of a matrix job apart, as
+    /// `check-changed` reads them: none when `yaml` doesn't parse.
+    pub(crate) fn recipes(yaml: &str, modules: &Modules) -> Vec<String> {
+        let documents = YamlLoader::load_from_str(yaml).unwrap_or_default();
+        documents
+            .first()
+            .map(|document| WorkflowJob::read_all(document, false, modules))
+            .into_iter()
+            .flatten()
+            .flat_map(|job| job.calls)
+            .map(|call| call.recipe)
+            .collect()
+    }
+
     /// Parses a workflow whose `changes` job runs paths-filter on
     /// `.github/filters.yml`, reading its recipes through `modules`.
     pub(super) fn parse(yaml: &str, modules: Modules) -> Result<Self, Error> {
         let documents =
             YamlLoader::load_from_str(yaml).map_err(|source| Error::Yaml { file: PATH, source })?;
-        let jobs = documents
+        let document = documents
             .first()
-            .and_then(|document| document["jobs"].as_hash())
+            .filter(|document| document["jobs"].as_hash().is_some())
             .ok_or(Error::Shape {
                 file: PATH,
                 expected: "a map of jobs",
             })?;
-        let changes = &documents[0]["jobs"][CHANGES];
+        let changes = &document["jobs"][CHANGES];
         let step = changes["steps"]
             .as_vec()
             .into_iter()
@@ -191,67 +206,7 @@ impl Workflow {
                 Some((name.to_ascii_lowercase(), output))
             })
             .collect();
-        let directory = documents[0]["defaults"]["run"]["working-directory"].as_str();
-        let mut workflow_jobs = Vec::new();
-        for (id, job) in jobs {
-            let Some(id) = id.as_str().filter(|&id| id != CHANGES) else {
-                continue;
-            };
-            let steps = job["steps"].as_vec().map_or_default(Vec::as_slice);
-            let directory = job["defaults"]["run"]["working-directory"]
-                .as_str()
-                .or(directory);
-            let key = steps
-                .iter()
-                .find_map(|step| Self::matrix_key(step["run"].as_str()?));
-            let matrix = &job["strategy"]["matrix"];
-            let entries = matrix["include"].as_vec().filter(|entries| {
-                !entries.is_empty() && matrix.as_hash().is_some_and(|matrix| matrix.len() == 1)
-            });
-            match (key, entries) {
-                (Some(key), Some(entries)) => {
-                    let names: Vec<&str> = entries
-                        .iter()
-                        .map(|entry| {
-                            entry["name"]
-                                .as_str()
-                                .into_iter()
-                                .chain(entry[key].as_str().into_iter().flat_map(str::lines))
-                                .map(str::trim)
-                                .find(|name| !name.is_empty())
-                                .unwrap_or_default()
-                        })
-                        .collect();
-                    for (index, (entry, &name)) in entries.iter().zip(&names).enumerate() {
-                        let unique = !name.is_empty()
-                            && names.iter().filter(|&&other| other == name).count() == 1;
-                        let name = if unique {
-                            name.to_owned()
-                        } else {
-                            (index + 1).to_string()
-                        };
-                        workflow_jobs.push(WorkflowJob::new(
-                            format!("{id} ({name})"),
-                            job,
-                            changes_runs,
-                            steps,
-                            entry,
-                            directory,
-                            &modules,
-                        ));
-                    }
-                }
-                _ => workflow_jobs.push(WorkflowJob::new(
-                    id.to_owned(),
-                    job,
-                    changes_runs,
-                    steps,
-                    &Yaml::BadValue,
-                    directory,
-                    &modules,
-                )),
-            }
-        }
+        let workflow_jobs = WorkflowJob::read_all(document, changes_runs, &modules);
         Ok(Self {
             quantifier,
             outputs,
@@ -361,6 +316,74 @@ impl Workflow {
 }
 
 impl WorkflowJob {
+    /// Each job but `changes` of the workflow `document`, a matrix job as
+    /// one job per leg, as [`WorkflowJob::new`] reads it, with
+    /// `changes_runs` whether `changes` runs on every ready pull request.
+    fn read_all(document: &Yaml, changes_runs: bool, modules: &Modules) -> Vec<Self> {
+        let directory = document["defaults"]["run"]["working-directory"].as_str();
+        let mut workflow_jobs = Vec::new();
+        for (id, job) in document["jobs"].as_hash().into_iter().flatten() {
+            let Some(id) = id.as_str().filter(|&id| id != CHANGES) else {
+                continue;
+            };
+            let steps = job["steps"].as_vec().map_or_default(Vec::as_slice);
+            let directory = job["defaults"]["run"]["working-directory"]
+                .as_str()
+                .or(directory);
+            let key = steps
+                .iter()
+                .find_map(|step| Workflow::matrix_key(step["run"].as_str()?));
+            let matrix = &job["strategy"]["matrix"];
+            let entries = matrix["include"].as_vec().filter(|entries| {
+                !entries.is_empty() && matrix.as_hash().is_some_and(|matrix| matrix.len() == 1)
+            });
+            match (key, entries) {
+                (Some(key), Some(entries)) => {
+                    let names: Vec<&str> = entries
+                        .iter()
+                        .map(|entry| {
+                            entry["name"]
+                                .as_str()
+                                .into_iter()
+                                .chain(entry[key].as_str().into_iter().flat_map(str::lines))
+                                .map(str::trim)
+                                .find(|name| !name.is_empty())
+                                .unwrap_or_default()
+                        })
+                        .collect();
+                    for (index, (entry, &name)) in entries.iter().zip(&names).enumerate() {
+                        let unique = !name.is_empty()
+                            && names.iter().filter(|&&other| other == name).count() == 1;
+                        let name = if unique {
+                            name.to_owned()
+                        } else {
+                            (index + 1).to_string()
+                        };
+                        workflow_jobs.push(WorkflowJob::new(
+                            format!("{id} ({name})"),
+                            job,
+                            changes_runs,
+                            steps,
+                            entry,
+                            directory,
+                            modules,
+                        ));
+                    }
+                }
+                _ => workflow_jobs.push(WorkflowJob::new(
+                    id.to_owned(),
+                    job,
+                    changes_runs,
+                    steps,
+                    &Yaml::BadValue,
+                    directory,
+                    modules,
+                )),
+            }
+        }
+        workflow_jobs
+    }
+
     /// The job `id` whose YAML is `job`, running `steps` in order through
     /// the justfile's `modules`, with `leg` the matrix entry whose values a
     /// step's `${{ matrix.<key> }}` runs, or [`Yaml::BadValue`] outside a

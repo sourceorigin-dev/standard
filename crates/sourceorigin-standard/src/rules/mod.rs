@@ -36,6 +36,7 @@ mod level;
 mod manifest;
 mod markdown;
 mod modules;
+mod msrv;
 mod nextest_config;
 mod no_json_macro;
 mod parent_mod_rs;
@@ -223,6 +224,15 @@ rules! {
     /// `[workspace.package]`, and every crate of it inherits the edition
     /// with `edition.workspace = true`.
     WorkspaceManifest = "workspace-manifest" => workspace_manifest,
+    /// When the root manifest's `[workspace.package]` sets `rust-version`,
+    /// every crate of the root workspace that can be published inherits it
+    /// with `rust-version.workspace = true`, and `just msrv` runs `cargo
+    /// xtask standard msrv`, itself or through a recipe it runs, as does a
+    /// recipe a step of `.github/workflows/ci.yml` runs. The command installs that
+    /// Rust, with the targets `rust-toolchain.toml` lists, fails unless
+    /// `rustc` is then that Rust, and runs `cargo check --locked` with it on
+    /// those crates.
+    Msrv = "msrv" => msrv,
     /// Every workspace crate lives under `crates/`, `apps/` or `tools/`, the
     /// `xtask` crate in `tools/xtask`, and `.cargo/config.toml` aliases
     /// `cargo xtask` to `run --locked --package xtask --`.
@@ -466,7 +476,7 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A file `--fix` edits isn't valid TOML.
+    /// A file `--fix` edits, or a command of [`run`] reads, isn't valid TOML.
     #[error("parse {}", path.display())]
     Toml {
         /// The file, from the repository's root.

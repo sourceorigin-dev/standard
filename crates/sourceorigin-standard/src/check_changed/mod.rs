@@ -30,8 +30,9 @@ use crate::{CommandError, JustDumpError, ReadError};
 use change::{Outcome, Scope, Step};
 use expression::Condition;
 use filters::Filters;
-use modules::{Called, Modules};
-use workflow::Workflow;
+use modules::Called;
+pub(crate) use modules::Modules;
+pub(crate) use workflow::Workflow;
 
 /// The branch a change merges into, unless the developer names another.
 pub const DEFAULT_BASE: &str = "origin/main";

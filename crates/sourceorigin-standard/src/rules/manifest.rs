@@ -93,6 +93,8 @@ pub(super) enum Setting {
 #[derive(Deserialize)]
 pub(super) struct WorkspacePackage {
     pub(super) edition: Option<Spanned<String>>,
+    #[serde(rename = "rust-version")]
+    pub(super) rust_version: Option<Spanned<String>>,
 }
 
 /// A table of dependencies, each a version or a table.
@@ -164,8 +166,34 @@ impl Manifest {
 /// A crate's `[package]`.
 #[derive(Deserialize)]
 pub(super) struct Package {
-    /// A string, or `{ workspace = true }`.
-    pub(super) edition: Option<Spanned<toml::Value>>,
+    pub(super) edition: Option<Spanned<Field>>,
+    #[serde(rename = "rust-version")]
+    pub(super) rust_version: Option<Spanned<Field>>,
+}
+
+/// A `[package]` field a crate may inherit from `[workspace.package]`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Field {
+    /// `{ workspace = true }`, or `false`.
+    Inherited { workspace: bool },
+    /// Its own value, such as `"2024"`.
+    Own(toml::Value),
+}
+
+impl Field {
+    /// Whether it is `{ workspace = true }`.
+    pub(super) fn inherits(&self) -> bool {
+        matches!(self, Self::Inherited { workspace: true })
+    }
+
+    /// Its own value, when it is a string.
+    pub(super) fn own(&self) -> Option<&str> {
+        match self {
+            Self::Own(value) => value.as_str(),
+            Self::Inherited { .. } => None,
+        }
+    }
 }
 
 impl TomlFile<Manifest> {

@@ -102,6 +102,22 @@ impl Fix {
         }
     }
 
+    /// A fix making the crate whose manifest is `path` inherit its
+    /// `[package]` field `key`, such as `edition`, with
+    /// `<key>.workspace = true`.
+    pub(super) fn inherit(path: impl Into<PathBuf>, key: &'static str) -> Self {
+        Self::toml(
+            path,
+            format!("inherit the workspace's `{key}`"),
+            move |document| {
+                let mut inherited = toml_edit::Table::new();
+                inherited.set_dotted(true);
+                inherited["workspace"] = toml_edit::value(true);
+                document["package"][key] = Item::Table(inherited);
+            },
+        )
+    }
+
     /// The table `[workspace.lints.<tool>]` of a root manifest's
     /// `document`, made a table of its own, under an implicit
     /// `[workspace.lints]`, where it is missing.

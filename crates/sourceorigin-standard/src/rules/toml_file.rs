@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 use toml::Spanned;
+use toml_edit::DocumentMut;
 
 use super::Error;
 use super::config_syntax::Unreadable;
+use crate::File;
 use crate::config::line_of;
+use crate::workspace::Workspace;
 
 /// A TOML file, as `T` reads it.
 pub(super) struct TomlFile<T> {
@@ -91,5 +94,19 @@ impl<T> TomlFile<T> {
     /// The line, from 1, holding byte `offset`.
     pub(super) fn line_at(&self, offset: usize) -> usize {
         line_of(&self.text, offset)
+    }
+}
+
+impl Workspace<'_> {
+    /// The TOML file at `path`, from the root, to read a few keys of: `None`
+    /// when there is none. [`Error::Toml`] when it doesn't parse.
+    pub(super) fn toml(self, path: &str) -> Result<Option<DocumentMut>, Error> {
+        let Some(text) = File(&self.root().join(path)).text()? else {
+            return Ok(None);
+        };
+        text.parse().map(Some).map_err(|source| Error::Toml {
+            path: path.into(),
+            source: Box::new(source),
+        })
     }
 }

@@ -5,9 +5,11 @@ use std::process::ExitCode;
 
 use super::Error;
 use crate::noun::Noun;
+use crate::workspace::Workspace;
 
 /// What `cargo xtask standard` takes.
-const USAGE: &str = "usage: cargo xtask standard [--fix | report | rules | skills]";
+const USAGE: &str =
+    "usage: cargo xtask standard [--fix | report | rules | skills | msrv [cargo check options]]";
 
 /// Why `cargo xtask standard` couldn't run.
 #[derive(Debug, thiserror::Error)]
@@ -30,7 +32,7 @@ pub enum RunError {
 }
 
 /// A form of `cargo xtask standard`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Command {
     /// Checks the rules, first making their mechanical fixes if `fix`.
     Check {
@@ -43,6 +45,9 @@ enum Command {
     Rules,
     /// Runs [`super::sync_skills`].
     Skills,
+    /// Checks the published crates with the Rust `rust-version` promises,
+    /// passing these options on to `cargo check`.
+    Msrv(Vec<String>),
     /// Prints the usage.
     Help,
 }
@@ -57,6 +62,11 @@ impl Command {
             Some("report") => Self::Report,
             Some("rules") => Self::Rules,
             Some("skills") => Self::Skills,
+            Some("msrv") => {
+                return Ok(Self::Msrv(
+                    args.map(|arg| arg.as_ref().to_owned()).collect(),
+                ));
+            }
             Some("help" | "--help" | "-h") => Self::Help,
             Some(other) => return Err(RunError::Usage(other.to_owned())),
         };
@@ -103,6 +113,12 @@ impl Command {
                     println!("synced {synced}");
                 }
             }
+            Self::Msrv(args) => {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                return Workspace::new(root).check_msrv(&args).map_err(rules(
+                    "check the published crates with their `rust-version`",
+                ));
+            }
             Self::Help => println!("{USAGE}"),
         }
         Ok(ExitCode::SUCCESS)
@@ -110,17 +126,16 @@ impl Command {
 }
 
 /// Runs `cargo xtask standard` on the repository at `root`, given the
-/// arguments after `standard`: none checks the rules and prints each
-/// violation, `--fix` first makes their mechanical fixes, `report` prints
-/// the report as JSON, `rules` lists the rules, `skills` syncs the skills,
-/// and `--help`, `-h` or `help` prints the usage. Returns
-/// [`ExitCode::FAILURE`] when a rule is violated. An xtask passes it its
-/// arguments as they come.
+/// arguments after `standard`, as an xtask gets them: none checks the rules
+/// and prints each violation, `--fix` first makes their mechanical fixes,
+/// and each other form the crate's README lists, such as `report` or
+/// `msrv`, does what it says there. Returns [`ExitCode::FAILURE`] when a
+/// rule is violated or a check fails.
 ///
 /// # Errors
 ///
-/// When the arguments are none of those forms, or the repository can't be
-/// read or written.
+/// When the arguments are none of those forms, the repository can't be read
+/// or written, or a command doesn't start.
 pub fn run<I: IntoIterator<Item: AsRef<str>>>(root: &Path, args: I) -> Result<ExitCode, RunError> {
     Command::parse(args)?.run(root)
 }
@@ -138,6 +153,11 @@ mod tests {
             (&["report"], Command::Report),
             (&["rules"], Command::Rules),
             (&["skills"], Command::Skills),
+            (&["msrv"], Command::Msrv(Vec::new())),
+            (
+                &["msrv", "--all-features"],
+                Command::Msrv(vec!["--all-features".to_owned()]),
+            ),
             (&["--help"], Command::Help),
             (&["-h"], Command::Help),
             (&["help"], Command::Help),

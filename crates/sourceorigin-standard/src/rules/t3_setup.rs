@@ -1,9 +1,6 @@
 //! `t3-setup`: the build T3 Code starts in each new worktree leaves the
 //! machine usable.
 
-use std::collections::BTreeSet;
-
-use super::justfile::Justfile;
 use super::t3;
 use super::{Finding, Repository};
 use crate::shell::Command;
@@ -18,36 +15,6 @@ const NICE: &str = "nice -n 10";
 const CONFIGURED: &str = "config get build.jobs";
 const EXPORT: &str = "export CARGO_BUILD_JOBS=";
 const HALF: &str = "/ 2";
-
-impl Justfile {
-    /// Whether `recipe` runs Cargo, in its body, a dependency, or a recipe
-    /// its body runs with `just`, even behind another command, as in
-    /// `nix develop --command just build`.
-    fn builds<'a>(&'a self, recipe: &'a str, seen: &mut BTreeSet<&'a str>) -> bool {
-        if !seen.insert(recipe) {
-            return false;
-        }
-        let Some(found) = self.recipes.get(recipe) else {
-            return false;
-        };
-        let body = found.script();
-        let commands = Command::script(&body);
-        let called: Vec<&'a str> = commands
-            .iter()
-            .filter_map(|command| command.runs("just")?.get(1).filter(|recipe| !recipe.quoted))
-            .filter_map(|recipe| self.recipes.get_key_value(recipe.text))
-            .map(|(name, _)| name.as_str())
-            .collect();
-        commands
-            .iter()
-            .any(|command| command.runs("cargo").is_some())
-            || self
-                .dependencies(recipe)
-                .into_iter()
-                .chain(called)
-                .any(|other| self.builds(other, seen))
-    }
-}
 
 impl Repository {
     /// Each script `t3.json` runs on worktree creation that builds without
@@ -66,7 +33,7 @@ impl Repository {
                     .get(1)
                     .filter(|recipe| !recipe.quoted)?
                     .text;
-                if !justfile.builds(recipe, &mut BTreeSet::new()) {
+                if !justfile.reaches(recipe, |command| command.runs("cargo").is_some()) {
                     return None;
                 }
                 let body = justfile.recipes.get(recipe)?.script();
