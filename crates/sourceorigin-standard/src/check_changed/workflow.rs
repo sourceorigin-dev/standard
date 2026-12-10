@@ -10,6 +10,7 @@ use yaml_rust2::{Yaml, YamlLoader};
 use super::filters::{self, Filters, Quantifier};
 use super::modules::{Called, Modules};
 use super::{Error, Names};
+use crate::File;
 use crate::shell::Command;
 
 /// Where the workflow lives, from the repository's root.
@@ -121,8 +122,7 @@ impl Workflow {
 
     /// Loads the workflow under `root`, and the modules of its justfile.
     pub(super) fn load(root: &Path) -> Result<Self, Error> {
-        let path = root.join(PATH);
-        let yaml = std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })?;
+        let yaml = File(&root.join(PATH)).required_text()?;
         Self::parse(&yaml, Modules::load(root)?)
     }
 

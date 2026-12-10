@@ -128,7 +128,9 @@ fn apply(existing: &[(&str, &str)], mut fixes: Vec<Fix>) -> Result<Vec<(String, 
         if !path.starts_with(".git") {
             found.push((
                 path,
-                std::fs::read_to_string(&entry).expect("the file is read"),
+                crate::File(&entry)
+                    .required_text()
+                    .expect("the file is read"),
             ));
         }
     }

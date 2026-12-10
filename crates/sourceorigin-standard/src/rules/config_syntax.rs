@@ -10,6 +10,7 @@ use super::source::Unparsed;
 use super::{Error, Finding, Repository};
 use crate::config::line_of;
 use crate::workspace::{JUSTFILE, Workspace};
+use crate::{File, ReadError};
 
 /// The TOML files the standard knows, beside the manifests and
 /// `budget.toml`, which their rules load.
@@ -158,24 +159,15 @@ impl Unparsed {
     /// The text of `path`, from `root`: `None` when there is none, else the
     /// text, or where it stops being UTF-8, the line a violation names.
     pub(super) fn read(root: &Path, path: &Path) -> Result<Option<Result<String, Self>>, Error> {
-        let bytes = match std::fs::read(root.join(path)) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(source) => {
-                return Err(Error::Read {
-                    path: path.to_owned(),
-                    source,
-                });
-            }
-        };
-        Ok(Some(String::from_utf8(bytes).map_err(|error| {
-            let valid = &error.as_bytes()[..error.utf8_error().valid_up_to()];
-            Self {
+        match File(&root.join(path)).text() {
+            Ok(text) => Ok(text.map(Ok)),
+            Err(ReadError::NotText { line, .. }) => Ok(Some(Err(Self {
                 path: path.to_owned(),
-                line: std::str::from_utf8(valid).map_or(1, |valid| valid.split('\n').count()),
+                line,
                 message: "it isn't UTF-8 text".to_owned(),
-            }
-        })))
+            }))),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// The file a failed `cargo metadata` couldn't read, as cargo names it
