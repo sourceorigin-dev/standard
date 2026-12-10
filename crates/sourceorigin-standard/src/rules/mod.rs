@@ -43,6 +43,7 @@ mod modules;
 mod msrv;
 mod nextest_config;
 mod no_json_macro;
+mod owned_literals;
 mod parent_mod_rs;
 mod pr_template;
 mod recipes;
@@ -459,6 +460,17 @@ rules! {
     /// paths those modules name. Each listed module is a file of a library
     /// or binary.
     RouteLiterals = "route-literals" => route_literals,
+    /// Code outside test code, as `inline-limits` defines it, generated files
+    /// and each listed enum's own module (whose `as_str` or `FromStr` spells its
+    /// values) writes no value of an enum `standard.toml`'s `owned-literals`
+    /// lists as a string literal, or between single quotes in one: it names the
+    /// variant. A value is a variant's serde `rename`, its name in a
+    /// `snake_case` or `SCREAMING_SNAKE_CASE` `rename_all`, or the string after
+    /// its name in an enum a macro declares (`Variant => "value"`). Only values
+    /// holding a `_` count. A macro's literals count, such as `json!`'s, unless
+    /// it declares an enum; attributes and doc comments don't. Each listed enum
+    /// has such a value.
+    OwnedLiterals = "owned-literals" => owned_literals,
     /// No function body outside test code with at least 20 tokens repeats
     /// another, token for token once its local bindings (parameters and
     /// the names its patterns bind) are renamed in the order they appear;

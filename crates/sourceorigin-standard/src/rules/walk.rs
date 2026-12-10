@@ -58,6 +58,9 @@ pub(super) trait Inspect {
     /// An enum, such as `enum Error { … }`, in the scope its attributes
     /// set.
     fn item_enum(&mut self, _item: &syn::ItemEnum, _scope: Scope, _found: &mut Found<'_>) {}
+
+    /// A string literal outside attributes, so not a doc comment.
+    fn literal(&mut self, _literal: &syn::LitStr, _scope: Scope, _found: &mut Found<'_>) {}
 }
 
 /// The findings of a walk over one file.
@@ -93,6 +96,8 @@ struct Walk<'a, I> {
     scope: Scope,
     /// Inside a macro's arguments.
     in_macro: bool,
+    /// Inside an attribute.
+    in_attribute: bool,
     found: Found<'a>,
 }
 
@@ -117,6 +122,7 @@ impl Repository {
                 trait_impl: false,
             },
             in_macro: false,
+            in_attribute: false,
             found: Found {
                 path: &source.path,
                 findings: Vec::new(),
@@ -189,7 +195,15 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
             self.inspect
                 .attribute(attribute, self.scope, &mut self.found);
         }
+        let outer = std::mem::replace(&mut self.in_attribute, true);
         visit::visit_attribute(self, attribute);
+        self.in_attribute = outer;
+    }
+
+    fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
+        if !self.in_attribute {
+            self.inspect.literal(literal, self.scope, &mut self.found);
+        }
     }
 
     fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {

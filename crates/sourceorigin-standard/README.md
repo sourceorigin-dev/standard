@@ -98,6 +98,7 @@ A repository adopts the standard in seven steps:
 - `errors-module`: When `standard.toml` sets `errors-module = true`, each library's `enum Error` deriving `Error`, such as `thiserror::Error`, in a module its library target reaches outside test code, is `pub` and lives in `src/errors.rs` (or `src/errors/mod.rs`), beside a generic `pub type Result` naming that `Error` (as `Error`, `self::Error` or `crate::errors::Error`), as its argument or its default: `Result<T, E = Error>` counts. A module's own error, such as `ParseVersionError`, may live in its module, and a binary's `Error` isn't checked.
 - `test-sleeps`: In test code, as `inline-limits` defines it, each call of a function named `sleep` or `sleep_until`, such as `std::thread::sleep` or `tokio::time::sleep`, sits in a statement directly under a `// wall-clock: <why>` comment: a test waits on the event that shows what it waits for, and says why when nothing signals it. Calls in a function whose test attribute sets `start_paused = true` pass.
 - `route-literals`: When `standard.toml`'s `route-modules` lists modules, such as `my_app::routes`, code outside them, tests and examples passes no string literal starting with `/` to `Router::route`, `route_service`, `nest` or `nest_service`, or to a `Redirect` constructor: it uses the paths those modules name. Each listed module is a file of a library or binary.
+- `owned-literals`: Code outside test code, as `inline-limits` defines it, generated files and each listed enum's own module (whose `as_str` or `FromStr` spells its values) writes no value of an enum `standard.toml`'s `owned-literals` lists as a string literal, or between single quotes in one: it names the variant. A value is a variant's serde `rename`, its name in a `snake_case` or `SCREAMING_SNAKE_CASE` `rename_all`, or the string after its name in an enum a macro declares (`Variant => "value"`). Only values holding a `_` count. A macro's literals count, such as `json!`'s, unless it declares an enum; attributes and doc comments don't. Each listed enum has such a value.
 - `duplicate-items`: No function body outside test code with at least 20 tokens repeats another, token for token once its local bindings (parameters and the names its patterns bind) are renamed in the order they appear; paths, fields, methods and types stay as written.
 - `unit-error`: Outside test code, as `inline-limits` defines it, and generated files, no `Result` has `()` as its error, nor does an impl set `type Err = ()` or `type Error = ()`: an error says what failed, and an `Option` stands for an absence. Clippy's `result_unit_err` checks only public functions, not trait impls.
 - `tracing-fields`: Outside tests, no `tracing` event or span macro (`info!`, `info_span!`, `event!`, …) records a field whose name, or a run of its dotted parts, `standard.toml`'s `denied-fields` lists: `query` denies `db.query.text`, `url.query` only `url.query` and `http.url.query`. Nor does an `#[instrument]` function in its `fields(…)`, and each one outside tests has `skip_all`: it records each argument it doesn't skip, which can hold a secret its name doesn't show. Any attribute named `instrument` counts, since an alias hides whose it is: another crate's needs a deviation.
@@ -143,6 +144,11 @@ crate-readme = true
 # The modules that name the HTTP paths routers and redirects use; code
 # elsewhere passes them no `/…` literal. Unset, paths aren't checked.
 route-modules = ["my_app::routes"]
+
+# The enums that own a set of strings, each as `<module>::<enum>`; code
+# outside each enum's module names its variants rather than writing its
+# values. Unset, values aren't checked.
+owned-literals = ["my_api::error::ErrorCode"]
 
 # The field names `tracing` events, spans and `#[instrument]` functions
 # outside tests never record, as a name or a run of its dotted parts. Unset,
