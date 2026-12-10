@@ -208,7 +208,7 @@ impl Metadata {
 
 impl Target {
     /// Whether it is a library of any kind.
-    fn is_library(&self) -> bool {
+    pub(crate) fn is_library(&self) -> bool {
         self.kind.iter().any(|kind| kind.is_library())
     }
 }

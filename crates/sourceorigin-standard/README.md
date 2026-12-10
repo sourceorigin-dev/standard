@@ -88,6 +88,7 @@ A repository adopts the standard in seven steps:
 - `docs-summary`: With a `book.toml`, every Markdown page under its `src` is linked from its `SUMMARY.md`, or included in a page with `{{#include …}}`.
 - `docs-check`: With a `book.toml`, `just docs` runs `cargo xtask standard docs`, itself or through a recipe it runs, as does a recipe a step of `.github/workflows/ci.yml` runs, and `[workspace.package]` names the repository, `repository = "https://github.com/<owner>/<name>"`. The command builds the book, failing on any mdBook warning, then checks the links of every Markdown file and of the built book offline with lychee, failing a link to the repository on GitHub that doesn't point at `main`.
 - `docs-images`: Every image in a Markdown file, outside code and the skills synced from this crate, has alt text: `![what it shows](…)`, or an `<img>` with a non-empty `alt`.
+- `crate-readme`: When `standard.toml` sets `crate-readme = true`, each library crate of the root workspace has a `README.md` beside its manifest, and its library's root includes it as the crate's docs: `#![doc = include_str!("../README.md")]`, the path relative to the root. Only that plain form counts, not one in a `cfg_attr` or built with `concat!` or `env!`.
 - `wording`: No Markdown file but a synced skill's, nor `///` or `//!` comment in a Rust file that isn't generated, holds, as a word of its prose (not code, a link's destination, an HTML tag or a URL, nor part of a name such as `my_lib`, `lib.rs` or `lib@example.com`), a spelling the crate's defaults reject, such as `utilize` for `use` or `in order to` for `to`, or that `standard.toml`'s `[wording]` does, such as `"Source Origin" = "SourceOrigin"`.
 - `childless-mod-rs`: A module is `foo/mod.rs` only when its directory holds another Rust file, parsed or not; otherwise it is `foo.rs`. A `mod.rs` beside an integration test's, benchmark's or example's root, such as `tests/common/mod.rs`, passes, and so does one under `src/bin`, where binaries share modules.
 - `parent-mod-rs`: A module with a child module outside test code is `foo/mod.rs`, not `foo.rs` beside `foo/`: a `foo.rs` whose only children are test code, as `inline-limits` defines it, such as the `foo/tests.rs` its `#[cfg(test)] mod tests;` declares, passes, and so does a target's root. A file no target reaches is no child.
@@ -133,6 +134,11 @@ no-json-macro = ["my_protocol"]
 # Each library's `enum Error` lives in `src/errors.rs`, `pub`, beside a
 # `Result` naming it. Unset, the crates' errors aren't checked.
 errors-module = true
+
+# Each library crate's README.md is its docs, through
+# `#![doc = include_str!("../README.md")]`. Off by default; a crate without
+# one takes a deviation naming it in `crates`.
+crate-readme = true
 
 # The modules that name the HTTP paths routers and redirects use; code
 # elsewhere passes them no `/…` literal. Unset, paths aren't checked.
