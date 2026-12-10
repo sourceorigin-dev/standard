@@ -420,7 +420,8 @@ rules! {
     /// and `.gitattributes` marks its files `linguist-generated`, so GitHub
     /// collapses them in diffs. `cargo xtask standard skills` writes them,
     /// and appends a missing `.agents/skills/<name>/** linguist-generated`
-    /// line.
+    /// line. When another `.gitattributes` unsets `linguist-generated` on a
+    /// copy, it appends nothing: remove the line that unsets it.
     SkillsSynced = "skills-synced" => skills_synced,
 }
 
