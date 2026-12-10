@@ -100,6 +100,8 @@ pub(crate) struct Config {
     /// Whether each library's `Error` lives in `src/errors.rs`; off, the
     /// crates' errors aren't checked.
     pub(crate) errors_module: bool,
+    /// Whether each library's README is its crate documentation.
+    pub(crate) crate_readme: bool,
     /// The modules that own HTTP paths, such as `my_app::routes`.
     pub(crate) route_modules: Vec<Listed>,
     /// The field names `tracing` events and spans never record, such as
@@ -395,6 +397,7 @@ struct File {
     unsafe_modules: Vec<Spanned<String>>,
     no_json_macro: Vec<Spanned<String>>,
     errors_module: bool,
+    crate_readme: bool,
     route_modules: Vec<Spanned<String>>,
     denied_fields: Vec<Spanned<String>>,
     comments: Comments,
@@ -530,6 +533,7 @@ impl Config {
             unsafe_modules: listed(file.unsafe_modules),
             no_json_macro: listed(file.no_json_macro),
             errors_module: file.errors_module,
+            crate_readme: file.crate_readme,
             route_modules: listed(file.route_modules),
             denied_fields: listed(file.denied_fields),
             comments: file.comments,

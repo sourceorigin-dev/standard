@@ -20,6 +20,7 @@ mod comments;
 mod config_comments;
 mod config_syntax;
 mod crate_boundaries;
+mod crate_readme;
 mod deny_config;
 mod docs_check;
 mod docs_images;
@@ -389,6 +390,13 @@ rules! {
     /// from this crate, has alt text: `![what it shows](…)`, or an `<img>`
     /// with a non-empty `alt`.
     DocsImages = "docs-images" => docs_images,
+    /// When `standard.toml` sets `crate-readme = true`, each library crate
+    /// of the root workspace has a `README.md` beside its manifest, and its
+    /// library's root includes it as the crate's docs:
+    /// `#![doc = include_str!("../README.md")]`, the path relative to the
+    /// root. Only that plain form counts, not one in a `cfg_attr` or built
+    /// with `concat!` or `env!`.
+    CrateReadme = "crate-readme" => crate_readme,
     /// No Markdown file but a synced skill's, nor `///` or `//!` comment in
     /// a Rust file that isn't generated, holds, as a word of its prose (not
     /// code, a link's destination, an HTML tag or a URL, nor part of a name

@@ -14,6 +14,7 @@ mod comments;
 mod config_comments;
 mod config_syntax;
 mod crate_boundaries;
+mod crate_readme;
 mod deny_config;
 mod docs_check;
 mod docs_images;
