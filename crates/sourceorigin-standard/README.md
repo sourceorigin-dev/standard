@@ -449,8 +449,11 @@ agent can hand work back without running the whole suite or guessing.
   pattern, and the `predicate-quantifier` (`some`, `every` or
   `some-with-excludes`) of the workflow's paths-filter step.
 - It reads each job of `.github/workflows/ci.yml` in order: the filters
-  that start it, through the `changes` outputs its `if:` reads (every
-  change when it reads none), and the `just` recipes its steps' `run:`
+  that start it, through the `changes` outputs its `if:` compares with
+  `'true'` and joins by `||`, alone or joined by `&&` to
+  `github.event_name != 'push'`, which a local run meets, bare or inside
+  `${{ … }}` (every change when it has no `if:`, or only
+  `github.event_name != 'push'`), and the `just` recipes its steps' `run:`
   scripts call, in the order they appear. It reads each script as the
   shell does: only a `just` that is a command word calls a recipe, as in
   `(just lint)` or `nix develop --command just docs`, not one in quotes, a
@@ -470,9 +473,9 @@ agent can hand work back without running the whole suite or guessing.
   whose step has an `if:` of its own on the `changes` outputs that the
   change doesn't meet: a job that audits dependencies only when they change
   carries `if: needs.changes.outputs.deny == 'true'` on its `just audit`
-  step, and `check-changed` reads that from `ci.yml`. It reads such an
-  `if:` only as outputs compared with `'true'` and joined by `||`, and runs
-  a step with any other `if:` whenever its job runs. Each recipe runs as
+  step, and `check-changed` reads that from `ci.yml`. It reads a step's
+  `if:` as it reads a job's, and runs a step with any other `if:` whenever
+  its job runs. Each recipe runs as
   `just <recipe>` on the whole workspace, unless the repository's table
   gives it. Recipes that take crates run on the crates the change touches
   and every crate depending on them, from `cargo metadata`, plus the
@@ -500,6 +503,10 @@ fails when `check-changed` can't follow the workflow:
 - a job or step whose `if:` reads an output `changes` doesn't set, even
   in an `if:` it doesn't evaluate, or an output that reads a filter
   `.github/filters.yml` doesn't have;
+- a job that calls a recipe whose `if:` it can't read, such as
+  `needs.changes.outputs.rust != 'true'`, or one joining an output with
+  `||` to a condition that holds anyway, such as
+  `github.event_name == 'pull_request'`;
 - a `just` it can't read as a recipe: one followed by an expression, such
   as `just ${{ matrix.recipe }}` or `just web ${{ matrix.recipe }}`, by a
   flag or assignment, such as `just --quiet lint`, by a quoted word, by a

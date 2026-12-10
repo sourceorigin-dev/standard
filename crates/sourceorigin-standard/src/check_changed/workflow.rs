@@ -28,6 +28,10 @@ const NEEDS: &str = "needs.changes.outputs.";
 /// The word a `run:` script's `${{ … }}` expression reads as.
 const EXPRESSION: &str = "${{}}";
 
+/// The condition an `if:` may join by `&&` to its outputs, which
+/// `check-changed` treats as met.
+const NOT_PUSH: &str = "github.event_name != 'push'";
+
 /// The workflow's jobs, and what they read of the `changes` job.
 #[derive(Debug)]
 pub(super) struct Workflow {
@@ -54,7 +58,9 @@ pub(super) struct WorkflowJob {
     /// `rust (lint)`: the entry's `name`, else the first line of its script
     /// that isn't blank, else its position, as when two legs share a name.
     pub(super) id: String,
-    /// The `changes` outputs its `if:` reads.
+    /// The `changes` outputs its `if:` runs it on, as [`Workflow::gate`]
+    /// reads them: none when it runs on every change, as when
+    /// [`Workflow::gate`] can't read its `if:`.
     pub(super) outputs: BTreeSet<String>,
     /// The `changes` outputs its `if:` and its steps' `if:`s read.
     pub(super) reads: BTreeSet<String>,
@@ -64,7 +70,9 @@ pub(super) struct WorkflowJob {
     /// The lines of its `run:` scripts that call no recipe `check-changed`
     /// can read, such as `just ${{ matrix.recipe }}`, a command that is an
     /// expression, such as `${{ matrix.run }}` with no matrix entry holding
-    /// `run`, or a `just` run in a `working-directory` other than `.`.
+    /// `run`, or a `just` run in a `working-directory` other than `.`; and
+    /// its `if:`, as `if: <expression>`, when it calls a recipe and
+    /// [`Workflow::gate`] can't read it.
     pub(super) unreadable: Vec<String>,
 }
 
@@ -242,39 +250,64 @@ impl Workflow {
         })
     }
 
-    /// The `changes` outputs a step's `if:` runs it on, when it is only
-    /// `needs.changes.outputs.<name> == 'true'` terms joined by `||`; none,
-    /// so that the step runs whenever its job does, for any other `if:`,
-    /// which `check-changed` doesn't evaluate.
-    fn gate(expression: &Yaml) -> BTreeSet<String> {
-        let outputs = Self::references(expression, NEEDS);
-        let gated = expression
-            .as_str()
-            .unwrap_or_default()
+    /// The `changes` outputs a job's or step's `if:` runs it on, bare or inside
+    /// `${{ … }}`: those of `needs.changes.outputs.<name> == 'true'` terms
+    /// joined by `||`, in parentheses or not, alone or joined by `&&` to
+    /// `github.event_name != 'push'`. An empty set for no `if:` or only
+    /// `github.event_name != 'push'`; `None` for any other `if:`, which
+    /// `check-changed` doesn't evaluate.
+    fn gate(expression: &Yaml) -> Option<BTreeSet<String>> {
+        let Some(expression) = expression.as_str() else {
+            return expression.is_badvalue().then(BTreeSet::new);
+        };
+        let expression = Self::expression(expression).unwrap_or(expression);
+        let expression = expression.split_whitespace().collect::<Vec<_>>().join(" ");
+        let outputs = match expression.split("&&").map(str::trim).collect::<Vec<_>>()[..] {
+            [NOT_PUSH] | [NOT_PUSH, NOT_PUSH] => return Some(BTreeSet::new()),
+            [outputs] | [NOT_PUSH, outputs] | [outputs, NOT_PUSH] => outputs,
+            _ => return None,
+        };
+        let outputs = outputs
+            .strip_prefix('(')
+            .and_then(|outputs| outputs.strip_suffix(')'))
+            .unwrap_or(outputs);
+        outputs
             .split("||")
-            .all(|term| {
-                let term = term.split_whitespace().collect::<Vec<_>>().join(" ");
-                outputs
-                    .iter()
-                    .any(|output| term == format!("{NEEDS}{output} == 'true'"))
-            });
-        if gated { outputs } else { BTreeSet::new() }
+            .map(|term| {
+                let output = term
+                    .trim()
+                    .strip_prefix(NEEDS)?
+                    .strip_suffix(" == 'true'")?;
+                Self::name(output).map(str::to_owned)
+            })
+            .collect()
+    }
+
+    /// The expression inside `text` when it is only `${{ <expression> }}`.
+    fn expression(text: &str) -> Option<&str> {
+        let expression = text.trim().strip_prefix("${{")?.strip_suffix("}}")?;
+        Some(expression.trim())
     }
 
     /// The matrix key a `run:` script that is only `${{ matrix.<key> }}`
     /// runs, such as `run` for `${{ matrix.run }}`.
     fn matrix_key(script: &str) -> Option<&str> {
-        let key = script
-            .trim()
-            .strip_prefix("${{")?
-            .strip_suffix("}}")?
-            .trim()
-            .strip_prefix("matrix.")?;
-        (!key.is_empty()
-            && key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-        .then_some(key)
+        Self::name(Self::expression(script)?.strip_prefix("matrix.")?)
+    }
+
+    /// `text` when it is a whole name, as [`Self::leading_name`] reads one.
+    fn name(text: &str) -> Option<&str> {
+        let name = Self::leading_name(text);
+        (!name.is_empty() && name.len() == text.len()).then_some(name)
+    }
+
+    /// The name `text` starts with: its leading ASCII letters, digits, `_`
+    /// and `-`, such as `rust` in `rust == 'true'`, or empty when it has none.
+    fn leading_name(text: &str) -> &str {
+        let end = text
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+            .unwrap_or(text.len());
+        &text[..end]
     }
 
     /// `script` as the shell reads it once GitHub substitutes its
@@ -303,13 +336,9 @@ impl Workflow {
         let expression = expression.as_str().unwrap_or_default();
         expression
             .match_indices(prefix)
-            .map(|(start, _)| {
-                expression[start + prefix.len()..]
-                    .chars()
-                    .take_while(|&c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                    .collect::<String>()
-            })
+            .map(|(start, _)| Self::leading_name(&expression[start + prefix.len()..]))
             .filter(|name| !name.is_empty())
+            .map(str::to_owned)
             .collect()
     }
 }
@@ -319,7 +348,9 @@ impl WorkflowJob {
     /// the justfile's `modules`, with `leg` the matrix entry whose values a
     /// step's `${{ matrix.<key> }}` runs, or [`Yaml::BadValue`] outside a
     /// matrix, and `directory` the `working-directory` its steps run in
-    /// unless they give their own.
+    /// unless they give their own. A job whose `if:` [`Workflow::gate`]
+    /// can't read runs on every change, but holds that `if:` as unreadable
+    /// when it calls a recipe.
     fn new(
         id: String,
         job: &Yaml,
@@ -328,11 +359,11 @@ impl WorkflowJob {
         directory: Option<&str>,
         modules: &Modules,
     ) -> Self {
-        let outputs = Workflow::references(&job["if"], NEEDS);
+        let gate = Workflow::gate(&job["if"]);
         let mut read = Self {
             id,
-            reads: outputs.clone(),
-            outputs,
+            reads: Workflow::references(&job["if"], NEEDS),
+            outputs: gate.clone().unwrap_or_default(),
             calls: Vec::new(),
             unreadable: Vec::new(),
         };
@@ -341,7 +372,7 @@ impl WorkflowJob {
             let Some(run) = step["run"].as_str() else {
                 continue;
             };
-            let gate = Workflow::gate(&step["if"]);
+            let gate = Workflow::gate(&step["if"]).unwrap_or_default();
             let elsewhere = step["working-directory"]
                 .as_str()
                 .or(directory)
@@ -351,6 +382,10 @@ impl WorkflowJob {
                 Some(Some(script)) if !elsewhere => read.read(script, &gate, false, modules),
                 Some(_) => read.unreadable.push(run.trim().to_owned()),
             }
+        }
+        if gate.is_none() && !read.calls.is_empty() {
+            let expression = job["if"].as_str().unwrap_or_default();
+            read.unreadable.push(format!("if: {expression}"));
         }
         read
     }

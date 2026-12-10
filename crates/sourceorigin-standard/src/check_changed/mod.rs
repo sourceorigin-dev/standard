@@ -212,12 +212,16 @@ pub enum Drift {
     /// none), runs `just` in a `working-directory` other than `.`, or runs a
     /// command that is an expression, such as `${{ matrix.run }}` with no
     /// matrix entry holding `run`, or whose matrix holds more than a
-    /// non-empty `include`, or after `&&` or an assignment.
-    #[error("job `{job}` runs `{script}`, which calls no recipe check-changed can read")]
+    /// non-empty `include`, or after `&&` or an assignment. Or a job calling a
+    /// recipe has an `if:` other than `changes` outputs compared with `'true'`
+    /// and joined by `||`, `github.event_name != 'push'`, or both joined by
+    /// `&&`, such as one negating an output.
+    #[error("job `{job}` has `{script}`, which check-changed can't read")]
     Unreadable {
         /// The job's key, and its matrix leg's name, such as `rust (lint)`.
         job: String,
-        /// The line of the `run:` script it can't read.
+        /// The line of the `run:` script it can't read, or its `if:` as
+        /// `if: <expression>`.
         script: String,
     },
     /// A job's `if:`, or one of its steps', reads an output the `changes`
@@ -377,12 +381,12 @@ impl Ci {
 
     /// Checks that `check-changed` can follow `ci.yml` and `filters.yml`
     /// under `root` with the table: every `if:` reads only outputs `changes`
-    /// sets, built from filters `filters.yml` has, every `just` call reads
-    /// as a recipe run from the root, every command that is an expression
-    /// reads as a matrix script, every recipe given arguments is in the
-    /// table, and every recipe of the table is one a job runs, given once;
-    /// each [`Drift`] says how. A repository calls it from a unit test;
-    /// [`Ci::run`] checks it too.
+    /// sets, built from filters `filters.yml` has, every job calling a recipe
+    /// has an `if:` it can read, every `just` call reads as a recipe run from
+    /// the root, every command that is an expression reads as a matrix
+    /// script, every recipe given arguments is in the table, and every recipe
+    /// of the table is one a job runs, given once; each [`Drift`] says how. A
+    /// repository calls it from a unit test; [`Ci::run`] checks it too.
     ///
     /// # Errors
     ///
