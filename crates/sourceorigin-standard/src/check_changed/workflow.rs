@@ -250,8 +250,8 @@ impl Workflow {
         })
     }
 
-    /// The `changes` outputs a job's or step's `if:` runs it on, bare or inside
-    /// `${{ … }}`: those of `needs.changes.outputs.<name> == 'true'` terms
+    /// The `changes` outputs a job's or step's `if:` runs it on, bare or
+    /// inside a `${{ … }}` that is the whole value: those of `needs.changes.outputs.<name> == 'true'` terms
     /// joined by `||`, in parentheses or not, alone or joined by `&&` to
     /// `github.event_name != 'push'`. An empty set for no `if:` or only
     /// `github.event_name != 'push'`; `None` for any other `if:`, which
@@ -260,7 +260,11 @@ impl Workflow {
         let Some(expression) = expression.as_str() else {
             return expression.is_badvalue().then(BTreeSet::new);
         };
-        let expression = Self::expression(expression).unwrap_or(expression);
+        let expression = match expression.strip_prefix("${{") {
+            Some(inner) => inner.strip_suffix("}}")?,
+            None if expression.contains("${{") => return None,
+            None => expression,
+        };
         let expression = expression.split_whitespace().collect::<Vec<_>>().join(" ");
         let outputs = match expression.split("&&").map(str::trim).collect::<Vec<_>>()[..] {
             [NOT_PUSH] | [NOT_PUSH, NOT_PUSH] => return Some(BTreeSet::new()),

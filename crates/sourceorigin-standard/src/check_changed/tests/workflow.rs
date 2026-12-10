@@ -287,7 +287,8 @@ fn drifts_are_named() {
 
 /// A step's `if:` reading `changes` outputs, bare or inside `${{ … }}`,
 /// runs it only for their filters; one reading none, such as
-/// `runner.os == 'Linux'`, runs whenever its job does, and so does a recipe
+/// `runner.os == 'Linux'`, or with text around its `${{ … }}`, which CI
+/// reads as a non-empty string, runs whenever its job does, and so does a recipe
 /// another step runs unconditionally.
 #[test]
 fn a_step_runs_when_its_own_if_holds() {
@@ -308,6 +309,10 @@ fn a_step_runs_when_its_own_if_holds() {
         (
             "      - run: just ui-check\n",
             "      - if: runner.os == 'Linux'\n        run: just ui-check\n",
+        ),
+        (
+            "      - run: just ui-check\n",
+            "      - if: \"${{ needs.changes.outputs.deny == 'true' }} \"\n        run: just ui-check\n",
         ),
         (
             "      - run: just ui-check\n",

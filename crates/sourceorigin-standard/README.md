@@ -452,7 +452,7 @@ agent can hand work back without running the whole suite or guessing.
   that start it, through the `changes` outputs its `if:` compares with
   `'true'` and joins by `||`, alone or joined by `&&` to
   `github.event_name != 'push'`, which a local run meets, bare or inside
-  `${{ … }}` (every change when it has no `if:`, or only
+  a `${{ … }}` that is the whole value (every change when it has no `if:`, or only
   `github.event_name != 'push'`), and the `just` recipes its steps' `run:`
   scripts call, in the order they appear. It reads each script as the
   shell does: only a `just` that is a command word calls a recipe, as in
