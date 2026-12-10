@@ -10,7 +10,7 @@ use syn::{Attribute, Meta, Token};
 use super::Error;
 use super::comments::{Comment, DocBlock, Scan};
 use super::level::Level;
-use crate::workspace::Workspace;
+use crate::workspace::{Generated, Workspace};
 
 /// A Rust file of the repository.
 pub(super) struct Source {
@@ -45,7 +45,7 @@ impl Source {
     pub(super) fn load_all(root: &Path) -> Result<(Vec<Self>, Vec<Unparsed>), Error> {
         let workspace = Workspace::new(root);
         let paths = workspace.files(&["*.rs"])?;
-        let generated = workspace.with_attribute("linguist-generated", &paths)?;
+        let generated = workspace.linguist_generated(&paths)?;
         let mut sources = Vec::new();
         let mut unparsed = Vec::new();
         for path in &paths {
@@ -59,7 +59,7 @@ impl Source {
             };
             match Self::parse(PathBuf::from(path), &text) {
                 Ok(mut source) => {
-                    source.generated = generated.contains(path.as_str());
+                    source.generated = generated.get(path.as_str()) == Some(&Generated::Set);
                     sources.push(source);
                 }
                 Err(failure) => unparsed.push(failure),

@@ -1,6 +1,6 @@
 //! The repository a check runs in, and the commands it runs there.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::{Command, ExitStatus};
 use std::string::FromUtf8Error;
@@ -143,17 +143,16 @@ impl<'a> Workspace<'a> {
             .collect())
     }
 
-    /// Those of `paths` that `.gitattributes` gives `attribute`, set or
-    /// `true`. Unlike an `attr` pathspec, it reads untracked files too.
-    pub(crate) fn with_attribute<'p>(
+    /// Each of `paths`, tracked or not, with how `.gitattributes` gives it
+    /// `linguist-generated`. Fails when `git check-attr` does.
+    pub(crate) fn linguist_generated(
         self,
-        attribute: &str,
-        paths: &'p BTreeSet<String>,
-    ) -> Result<BTreeSet<&'p str>, CommandError> {
+        paths: &BTreeSet<String>,
+    ) -> Result<BTreeMap<&str, Generated>, CommandError> {
         if paths.is_empty() {
-            return Ok(BTreeSet::new());
+            return Ok(BTreeMap::new());
         }
-        let mut args = vec!["check-attr", "-z", attribute, "--"];
+        let mut args = vec!["check-attr", "-z", "linguist-generated", "--"];
         args.extend(paths.iter().map(String::as_str));
         let output = self.output("git", &args)?;
         let fields: Vec<&str> = output.split('\0').collect();
@@ -161,8 +160,14 @@ impl<'a> Workspace<'a> {
             .as_chunks::<3>()
             .0
             .iter()
-            .filter(|[_, _, value]| matches!(*value, "set" | "true"))
-            .filter_map(|[path, _, _]| paths.get(*path).map(String::as_str))
+            .filter_map(|[path, _, value]| {
+                let state = match *value {
+                    "unspecified" => Generated::Unspecified,
+                    "unset" | "false" => Generated::Unset,
+                    _ => Generated::Set,
+                };
+                Some((paths.get(*path)?.as_str(), state))
+            })
             .collect())
     }
 
@@ -205,4 +210,16 @@ impl<'a> Workspace<'a> {
             .map(Some)
             .map_err(|source| JustDumpError::Json { source })
     }
+}
+
+/// How `.gitattributes` gives a path `linguist-generated`, as GitHub's
+/// Linguist reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Generated {
+    /// Set, or given any value but `false`.
+    Set,
+    /// Unset, as `-linguist-generated` does, or given `false`.
+    Unset,
+    /// Not given.
+    Unspecified,
 }

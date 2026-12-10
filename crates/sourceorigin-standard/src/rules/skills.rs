@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::fix::{Checked, Fix};
 use super::{Error, Finding, Repository};
 use crate::File;
-use crate::workspace::Workspace;
+use crate::workspace::{Generated, Workspace};
 
 /// Where a repository's skills live, from its root.
 pub(super) const DIR: &str = ".agents/skills";
@@ -97,8 +97,11 @@ pub(super) struct Synced {
     /// Each directory holding a file git tracks or would track, by name.
     dirs: BTreeMap<String, SkillDir>,
     /// The names of the crate's skills with a copy `.gitattributes` doesn't
-    /// mark `linguist-generated`.
+    /// mark `linguist-generated`, and none unsets it on.
     unmarked: BTreeSet<&'static str>,
+    /// The names of the crate's skills with a copy a `.gitattributes`
+    /// unsets `linguist-generated` on.
+    unset: BTreeSet<&'static str>,
 }
 
 /// A directory of `.agents/skills`.
@@ -154,17 +157,19 @@ impl Synced {
             .flat_map(|skill| skill.files.iter().map(|(path, _)| skill.copy_path(path)))
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        let marked = Workspace::new(root).with_attribute("linguist-generated", &copies)?;
-        synced.unmarked = SKILLS
-            .iter()
-            .filter(|skill| {
-                skill
-                    .files
-                    .iter()
-                    .any(|(path, _)| !marked.contains(&*skill.copy_path(path).to_string_lossy()))
-            })
-            .map(|skill| skill.name)
-            .collect();
+        let states = Workspace::new(root).linguist_generated(&copies)?;
+        for skill in SKILLS {
+            let has = |wanted: Generated| {
+                skill.files.iter().any(|(path, _)| {
+                    states.get(&*skill.copy_path(path).to_string_lossy()) == Some(&wanted)
+                })
+            };
+            if has(Generated::Unset) {
+                synced.unset.insert(skill.name);
+            } else if has(Generated::Unspecified) {
+                synced.unmarked.insert(skill.name);
+            }
+        }
         Ok(synced)
     }
 
@@ -186,7 +191,8 @@ impl Synced {
     /// of a marked directory the crate doesn't ship, with the fix that
     /// writes or deletes it; one git doesn't track is reported without a
     /// fix, as deleting it would lose it. Each skill `.gitattributes`
-    /// doesn't mark generated, with the fix that appends its line. A
+    /// doesn't mark generated, with the fix that appends its line, or none
+    /// when a `.gitattributes` unsets it. A
     /// directory of the repository's own that shares a skill's name is
     /// reported, and left alone.
     pub(super) fn checked(&self) -> Checked {
@@ -210,6 +216,18 @@ impl Synced {
                     ),
                 });
                 continue;
+            }
+            if self.unset.contains(skill.name) {
+                checked.findings.push(Finding {
+                    path: PathBuf::from(ATTRIBUTES),
+                    line: 1,
+                    message: format!(
+                        "a `{ATTRIBUTES}` unsets `linguist-generated` on the `{}` skill's copy, \
+                         so GitHub shows it in diffs: remove the line that does, which \
+                         `git check-attr -a {DIR}/{}/SKILL.md` helps find",
+                        skill.name, skill.name
+                    ),
+                });
             }
             if self.unmarked.contains(skill.name) {
                 checked.findings.push(Finding {

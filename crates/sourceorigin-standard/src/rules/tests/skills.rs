@@ -105,12 +105,44 @@ fn a_skill_gitattributes_doesnt_mark_generated_fails_naming_its_line_and_sync_ap
         ]
     );
 
-    sync_skills(fixture.0.root()).expect("the skills are synced");
-    assert_eq!(
-        fixture.read(".gitattributes"),
-        format!("{ours}.agents/skills/docs/** linguist-generated\n")
-    );
+    let marked = format!("{ours}.agents/skills/docs/** linguist-generated\n");
+    for _ in 0..2 {
+        sync_skills(fixture.0.root()).expect("the skills are synced");
+        assert_eq!(fixture.read(".gitattributes"), marked);
+    }
     assert_eq!(fixture.violations(Rule::SkillsSynced), Vec::<String>::new());
+}
+
+#[test]
+fn a_skill_copy_given_a_linguist_generated_value_but_false_is_marked() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS);
+    let attributes = fixture.read(".gitattributes").replace(
+        ".agents/skills/docs/** linguist-generated\n",
+        ".agents/skills/docs/** linguist-generated=yes\n",
+    );
+    fixture.write(".gitattributes", &attributes);
+    assert_eq!(fixture.violations(Rule::SkillsSynced), Vec::<String>::new());
+}
+
+#[test]
+fn a_skill_copy_another_gitattributes_unsets_fails_asking_to_remove_it_and_sync_appends_nothing() {
+    let fixture = Fixture::new();
+    fixture.add_crate("core", INHERITS);
+    let attributes = fixture.read(".gitattributes");
+    fixture.write(
+        ".agents/skills/.gitattributes",
+        "docs/** -linguist-generated\n",
+    );
+    let unset = "a `.gitattributes` unsets `linguist-generated` on the `docs` skill's copy, so \
+                 GitHub shows it in diffs: remove the line that does, which \
+                 `git check-attr -a .agents/skills/docs/SKILL.md` helps find (skills-synced)";
+    assert_eq!(
+        fixture.violations(Rule::SkillsSynced),
+        [format!(".gitattributes:1: {unset}")]
+    );
+    sync_skills(fixture.0.root()).expect("the skills are synced");
+    assert_eq!(fixture.read(".gitattributes"), attributes);
 }
 
 #[test]
