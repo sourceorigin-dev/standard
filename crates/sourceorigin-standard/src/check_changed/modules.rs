@@ -9,6 +9,23 @@ use serde::Deserialize;
 use crate::JustDumpError;
 use crate::workspace::Workspace;
 
+/// The options with which `just` only prints information, and runs no
+/// recipe.
+const INFORMATIONAL: &[&str] = &[
+    "--list",
+    "-l",
+    "--summary",
+    "--version",
+    "-V",
+    "--help",
+    "-h",
+    "--dump",
+    "--evaluate",
+    "--variables",
+    "--groups",
+    "--changelog",
+];
+
 /// A justfile, or one of its modules: the modules and recipes it holds.
 /// With no justfile it holds nothing.
 #[derive(Debug, Default, Deserialize)]
@@ -31,12 +48,13 @@ impl Modules {
     /// What the words after `just` call, redirects such as `2>&1` aside:
     /// after a module comes the module or recipe it holds, and anything else
     /// is an argument, so `just web test --fast` calls `web test` with
-    /// arguments, and `just web` the module's default recipe (`web::test` is
-    /// `web test`). Only options, as in `just --version`, are
-    /// [`Called::Nothing`]. [`Called::Unreadable`] is no word (the default
-    /// recipe), an expression where a recipe or module is expected, or a
-    /// first word that is quoted, a flag, as in `just --quiet lint`, or,
-    /// unless there is no justfile, neither a recipe nor a module.
+    /// arguments (`web::test` is `web test`). Only options, before any `--`,
+    /// of which one is [`INFORMATIONAL`], as in `just --list=web`, are
+    /// [`Called::Nothing`]. [`Called::Unreadable`] is no word or only other
+    /// options, as in `just --quiet`; an expression where a recipe or module
+    /// is expected; or a first word that is quoted, a flag, as in
+    /// `just --quiet lint`, or, unless there is no justfile, neither a recipe
+    /// nor a module.
     pub(super) fn call(&self, words: &[&str]) -> Called {
         let mut target = false;
         let words: Vec<&str> = words
@@ -51,8 +69,19 @@ impl Modules {
                 !skip && !redirect
             })
             .collect();
-        if !words.is_empty() && words.iter().all(|word| word.starts_with('-')) {
-            return Called::Nothing;
+        if !words.is_empty()
+            && words
+                .iter()
+                .all(|word| word.starts_with('-') && *word != "--")
+        {
+            let informational = |word: &&str| {
+                INFORMATIONAL.contains(&word.split_once('=').map_or(*word, |(option, _)| option))
+            };
+            return if words.iter().any(informational) {
+                Called::Nothing
+            } else {
+                Called::Unreadable
+            };
         }
         let mut words = words.iter().flat_map(|word| word.split("::")).peekable();
         let unlisted = self.modules.is_empty() && self.recipes.is_empty();
@@ -94,10 +123,12 @@ pub(super) enum Called {
         /// Whether arguments follow it.
         arguments: bool,
     },
-    /// No recipe: only options, such as `--version` or `--list`.
+    /// No recipe: only options, one of which only prints information, such
+    /// as `--version` or `--list`.
     Nothing,
     /// No recipe `check-changed` can read: an expression such as
     /// `${{ matrix.recipe }}`, a quoted word, a word that is neither a recipe
-    /// nor a module of the justfile, or none.
+    /// nor a module of the justfile, none, or only options that don't just
+    /// print information, which run a default recipe.
     Unreadable,
 }

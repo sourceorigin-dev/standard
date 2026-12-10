@@ -2,14 +2,14 @@
 //! and how they read the `changes` job's path filters.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::path::Path;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-use super::filters::{self, Filters, Quantifier};
+use super::Error;
+use super::expression::{Condition, Source};
+use super::filters::{self, Quantifier};
 use super::modules::{Called, Modules};
-use super::{Error, Names};
 use crate::File;
 use crate::shell::Command;
 
@@ -17,7 +17,7 @@ use crate::shell::Command;
 pub(super) const PATH: &str = ".github/workflows/ci.yml";
 
 /// The job that runs paths-filter, whose outputs the other jobs read.
-const CHANGES: &str = "changes";
+pub(super) const CHANGES: &str = "changes";
 
 /// The action that matches the changed paths against the filters.
 const PATHS_FILTER: &str = "dorny/paths-filter@";
@@ -28,24 +28,41 @@ const NEEDS: &str = "needs.changes.outputs.";
 /// The word a `run:` script's `${{ … }}` expression reads as.
 const EXPRESSION: &str = "${{}}";
 
-/// The condition an `if:` may join by `&&` to its outputs, which
-/// `check-changed` treats as met.
-const NOT_PUSH: &str = "github.event_name != 'push'";
-
 /// The workflow's jobs, and what they read of the `changes` job.
 #[derive(Debug)]
 pub(super) struct Workflow {
     /// How its paths-filter step combines a filter's patterns.
     pub(super) quantifier: Quantifier,
-    /// Each output of the `changes` job, and the filters its expression
-    /// reads from the paths-filter step.
-    pub(super) outputs: BTreeMap<String, BTreeSet<String>>,
+    /// Each output of the `changes` job, by its name in lower case, as
+    /// GitHub looks it up ignoring case.
+    pub(super) outputs: BTreeMap<String, Output>,
+    /// The paths-filter step's `if:`, as `if: <expression>`, when it may
+    /// not run on a ready pull request, which leaves the outputs unset.
+    pub(super) filter_if: Option<String>,
     /// Each job but `changes`, in the workflow's order, a matrix job as one
     /// job per leg.
     pub(super) jobs: Vec<WorkflowJob>,
     /// The justfile's modules, through which its jobs and the table name
     /// their recipes.
     pub(super) modules: Modules,
+}
+
+/// An output of the `changes` job.
+#[derive(Debug)]
+pub(super) struct Output {
+    /// Its name, as `changes` spells it.
+    pub(super) name: String,
+    /// Its definition, as `changes` gives it, such as
+    /// `${{ steps.filter.outputs.rust == 'true' }}`.
+    pub(super) definition: String,
+    /// The filters on which it is `'true'`, as [`Source::output`] reads its
+    /// definition: `None` when it can't.
+    pub(super) condition: Option<Condition>,
+    /// Whether GitHub evaluates its definition without an error, as
+    /// [`Source::safe`] reads it: else `changes` fails.
+    pub(super) safe: bool,
+    /// The filters its definition names, as it spells them.
+    pub(super) filters: BTreeSet<String>,
 }
 
 /// What check-changed reads of one job, or of one leg of a matrix job: a
@@ -59,73 +76,53 @@ pub(super) struct WorkflowJob {
     /// that isn't blank, else its position, as when two legs share a name.
     pub(super) id: String,
     /// The `changes` outputs its `if:` runs it on, as [`Workflow::gate`]
-    /// reads them: none when it runs on every change, as when
-    /// [`Workflow::gate`] can't read its `if:`.
-    pub(super) outputs: BTreeSet<String>,
-    /// The `changes` outputs its `if:` and its steps' `if:`s read.
+    /// reads it: on every change when it can't.
+    pub(super) gate: Condition,
+    /// Whether it needs `changes`, whose every output must then evaluate.
+    pub(super) needs_changes: bool,
+    /// The `changes` outputs its `if:` and its steps' `if:`s read, as they
+    /// spell them.
     pub(super) reads: BTreeSet<String>,
-    /// The `just` recipes its steps' `run:` scripts call, in the order they
-    /// first appear.
+    /// The `just` recipes its steps' `run:` scripts call, one per call in
+    /// order, so a recipe two steps run appears twice.
     pub(super) calls: Vec<Call>,
     /// The lines of its `run:` scripts that call no recipe `check-changed`
     /// can read, such as `just ${{ matrix.recipe }}`, a command that is an
     /// expression, such as `${{ matrix.run }}` with no matrix entry holding
     /// `run`, or a `just` run in a `working-directory` other than `.` or
-    /// after a `cd` or `pushd`; and its `if:`, as `if: <expression>`, when it
-    /// calls a recipe and [`Workflow::gate`] can't read it.
+    /// after a `cd` or `pushd`; and, when it calls a recipe, its `if:` or a
+    /// step's that calls one, as `if: <expression>`, which
+    /// [`Workflow::gate`] can't read, a job it needs other than a `changes`
+    /// that always runs, as `needs: <job>`, or its or the step's
+    /// `continue-on-error:` other than `false`.
     pub(super) unreadable: Vec<String>,
 }
 
-/// A `just` recipe a job runs.
+/// A call of a `just` recipe in a job's step.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Call {
     /// Its path through the justfile's modules, such as `web test`.
     pub(super) recipe: String,
-    /// The `changes` outputs its step's `if:` reads: none when the step
-    /// runs whenever the job does, or when another step runs it
-    /// unconditionally.
-    pub(super) outputs: BTreeSet<String>,
-    /// Whether a step passes it arguments, such as `--dry-run`.
+    /// The `changes` outputs its step runs on, as [`Workflow::gate`] reads
+    /// its `if:`: on every change when the step has none, or when
+    /// [`Workflow::gate`] can't read it.
+    pub(super) gate: Condition,
+    /// Whether the step passes it arguments, such as `--dry-run`.
     pub(super) arguments: bool,
 }
 
-/// The filters whose `changes` outputs a job's or step's `if:` reads, so
-/// that it runs when a change matches any of them: none when it runs on
-/// every change, or whenever its job does.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Condition(BTreeSet<String>);
-
-impl Condition {
-    /// Whether a change matching the filters `matched` runs it.
-    pub(super) fn holds(&self, matched: &BTreeSet<String>) -> bool {
-        self.0.is_empty() || !self.0.is_disjoint(matched)
-    }
-
-    /// Whether `path` alone would run it.
-    pub(super) fn covers(&self, filters: &Filters, path: &str) -> bool {
-        self.0.is_empty() || self.0.iter().any(|name| filters.matches(name, path))
-    }
-}
-
-impl fmt::Display for Condition {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Names(&self.0).fmt(f)
-    }
-}
-
 impl Workflow {
-    /// When a job or step whose `if:` reads the `changes` outputs `outputs`
-    /// runs: on the filters they are built from, leaving out those `changes`
-    /// doesn't set.
-    pub(super) fn condition(&self, outputs: &BTreeSet<String>) -> Condition {
-        Condition(
-            outputs
+    /// When a job or step that runs on the `changes` outputs `gate` runs:
+    /// on the filters their definitions hold on, leaving out those `changes`
+    /// doesn't set or whose definition can't be read.
+    pub(super) fn condition(&self, gate: &Condition) -> Condition {
+        match gate {
+            Condition::Any(outputs) => outputs
                 .iter()
-                .filter_map(|output| self.outputs.get(output))
-                .flatten()
-                .cloned()
-                .collect(),
-        )
+                .filter_map(|output| self.outputs.get(output)?.condition.clone())
+                .fold(Condition::Never, Condition::or),
+            Condition::Always | Condition::Never => gate.clone(),
+        }
     }
 
     /// Loads the workflow under `root`, and the modules of its justfile.
@@ -171,16 +168,27 @@ impl Workflow {
             Some(input) => Quantifier::parse(input)?,
             None => Quantifier::default(),
         };
+        let filter_if = (Self::gate(&step["if"], None).0 != Some(Condition::Always))
+            .then(|| format!("if: {}", Self::scalar(&step["if"])));
+        let changes_runs = Self::gate(&changes["if"], None).0 == Some(Condition::Always)
+            && Self::needs(changes).is_empty();
         let filter_prefix = format!("steps.{id}.outputs.");
         let outputs = changes["outputs"]
             .as_hash()
             .into_iter()
             .flatten()
-            .filter_map(|(name, expression)| {
-                Some((
-                    name.as_str()?.to_owned(),
-                    Self::references(expression, &filter_prefix),
-                ))
+            .filter_map(|(name, definition)| {
+                let name = name.as_str()?;
+                let definition = Self::scalar(definition);
+                let source = Source::new(&definition);
+                let output = Output {
+                    name: name.to_owned(),
+                    condition: source.output(&filter_prefix),
+                    safe: source.safe(),
+                    filters: source.reads(&filter_prefix),
+                    definition: definition.clone(),
+                };
+                Some((name.to_ascii_lowercase(), output))
             })
             .collect();
         let directory = documents[0]["defaults"]["run"]["working-directory"].as_str();
@@ -225,6 +233,7 @@ impl Workflow {
                         workflow_jobs.push(WorkflowJob::new(
                             format!("{id} ({name})"),
                             job,
+                            changes_runs,
                             steps,
                             entry,
                             directory,
@@ -235,6 +244,7 @@ impl Workflow {
                 _ => workflow_jobs.push(WorkflowJob::new(
                     id.to_owned(),
                     job,
+                    changes_runs,
                     steps,
                     &Yaml::BadValue,
                     directory,
@@ -245,73 +255,88 @@ impl Workflow {
         Ok(Self {
             quantifier,
             outputs,
+            filter_if,
             jobs: workflow_jobs,
             modules,
         })
     }
 
-    /// The `changes` outputs a job's or step's `if:` runs it on, bare or
-    /// inside a `${{ … }}` that is the whole value: those of `needs.changes.outputs.<name> == 'true'` terms
-    /// joined by `||`, in parentheses or not, alone or joined by `&&` to
-    /// `github.event_name != 'push'`. An empty set for no `if:` or only
-    /// `github.event_name != 'push'`; `None` for any other `if:`, which
-    /// `check-changed` doesn't evaluate.
-    fn gate(expression: &Yaml) -> Option<BTreeSet<String>> {
-        let Some(expression) = expression.as_str() else {
-            return expression.is_badvalue().then(BTreeSet::new);
-        };
-        let expression = match expression.strip_prefix("${{") {
-            Some(inner) => inner.strip_suffix("}}")?,
-            None if expression.contains("${{") => return None,
-            None => expression,
-        };
-        let expression = expression.split_whitespace().collect::<Vec<_>>().join(" ");
-        let outputs = match expression.split("&&").map(str::trim).collect::<Vec<_>>()[..] {
-            [NOT_PUSH] | [NOT_PUSH, NOT_PUSH] => return Some(BTreeSet::new()),
-            [outputs] | [NOT_PUSH, outputs] | [outputs, NOT_PUSH] => outputs,
-            _ => return None,
-        };
-        let outputs = outputs
-            .strip_prefix('(')
-            .and_then(|outputs| outputs.strip_suffix(')'))
-            .unwrap_or(outputs);
-        outputs
-            .split("||")
-            .map(|term| {
-                let output = term
-                    .trim()
-                    .strip_prefix(NEEDS)?
-                    .strip_suffix(" == 'true'")?;
-                Self::name(output).map(str::to_owned)
-            })
+    /// The `changes` outputs a job's or step's `if:` runs it on, as
+    /// [`Source::condition`] reads it with `prefix`, and the outputs it
+    /// names, as [`Source::reads`] finds them: [`Condition::Always`] with no
+    /// `if:`, `None` for one that isn't a string.
+    fn gate(expression: &Yaml, prefix: Option<&str>) -> (Option<Condition>, BTreeSet<String>) {
+        match expression.as_str() {
+            Some(text) => {
+                let source = Source::new(text);
+                (source.condition(prefix), source.reads(NEEDS))
+            }
+            None => (
+                expression.is_badvalue().then_some(Condition::Always),
+                BTreeSet::new(),
+            ),
+        }
+    }
+
+    /// The jobs `job` needs, by their keys.
+    fn needs(job: &Yaml) -> Vec<&str> {
+        let needs = &job["needs"];
+        needs
+            .as_str()
+            .into_iter()
+            .chain(
+                needs
+                    .as_vec()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Yaml::as_str),
+            )
             .collect()
     }
 
-    /// The expression inside `text` when it is only `${{ <expression> }}`.
-    fn expression(text: &str) -> Option<&str> {
-        let expression = text.trim().strip_prefix("${{")?.strip_suffix("}}")?;
-        Some(expression.trim())
+    /// The `continue-on-error:` of a job or step `item`, as
+    /// `continue-on-error: <value>`, unless it is missing or `false`: a
+    /// failure there doesn't stop what follows in CI as it does here.
+    fn continues(item: &Yaml) -> Option<String> {
+        let value = &item["continue-on-error"];
+        (!value.is_badvalue() && *value != Yaml::Boolean(false))
+            .then(|| format!("continue-on-error: {}", Self::scalar(value)))
+    }
+
+    /// `yaml` as written when it is a scalar, such as `false` for
+    /// `if: false`; empty otherwise.
+    fn scalar(yaml: &Yaml) -> String {
+        match yaml {
+            Yaml::String(text) | Yaml::Real(text) => text.clone(),
+            Yaml::Integer(number) => number.to_string(),
+            Yaml::Boolean(value) => value.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// The expression inside `text` when it is only `${{ <expression> }}`,
+    /// with nothing around it.
+    fn wrapped(text: &str) -> Option<&str> {
+        text.strip_prefix("${{")?.strip_suffix("}}")
     }
 
     /// The matrix key a `run:` script that is only `${{ matrix.<key> }}`
     /// runs, such as `run` for `${{ matrix.run }}`.
     fn matrix_key(script: &str) -> Option<&str> {
-        Self::name(Self::expression(script)?.strip_prefix("matrix.")?)
+        Self::name(
+            Self::wrapped(script.trim())?
+                .trim()
+                .strip_prefix("matrix.")?,
+        )
     }
 
-    /// `text` when it is a whole name, as [`Self::leading_name`] reads one.
+    /// `text` when it is a whole name: ASCII letters, digits, `_` and `-`.
     fn name(text: &str) -> Option<&str> {
-        let name = Self::leading_name(text);
-        (!name.is_empty() && name.len() == text.len()).then_some(name)
-    }
-
-    /// The name `text` starts with: its leading ASCII letters, digits, `_`
-    /// and `-`, such as `rust` in `rust == 'true'`, or empty when it has none.
-    fn leading_name(text: &str) -> &str {
-        let end = text
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-            .unwrap_or(text.len());
-        &text[..end]
+        (!text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .then_some(text)
     }
 
     /// `script` as the shell reads it once GitHub substitutes its
@@ -333,18 +358,6 @@ impl Workflow {
         }
         substituted
     }
-
-    /// The names an expression reads after `prefix`, such as `rust` in
-    /// `needs.changes.outputs.rust == 'true'`.
-    fn references(expression: &Yaml, prefix: &str) -> BTreeSet<String> {
-        let expression = expression.as_str().unwrap_or_default();
-        expression
-            .match_indices(prefix)
-            .map(|(start, _)| Self::leading_name(&expression[start + prefix.len()..]))
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect()
-    }
 }
 
 impl WorkflowJob {
@@ -352,58 +365,84 @@ impl WorkflowJob {
     /// the justfile's `modules`, with `leg` the matrix entry whose values a
     /// step's `${{ matrix.<key> }}` runs, or [`Yaml::BadValue`] outside a
     /// matrix, and `directory` the `working-directory` its steps run in
-    /// unless they give their own. A job whose `if:` [`Workflow::gate`]
-    /// can't read runs on every change, but holds that `if:` as unreadable
-    /// when it calls a recipe.
+    /// unless they give their own. Its `if:` and its steps' read the
+    /// `changes` outputs only when it needs `changes`, which `changes_runs`
+    /// says runs on every ready pull request. A job or step whose `if:` it
+    /// can't read, or a job needing another job, whose order and outcome it
+    /// doesn't plan, runs on every change, but holds the line it can't read
+    /// as unreadable when it, or that step, calls a recipe.
     fn new(
         id: String,
         job: &Yaml,
+        changes_runs: bool,
         steps: &[Yaml],
         leg: &Yaml,
         directory: Option<&str>,
         modules: &Modules,
     ) -> Self {
-        let gate = Workflow::gate(&job["if"]);
+        let needs = Workflow::needs(job);
+        let needs_changes = needs.iter().any(|need| need.eq_ignore_ascii_case(CHANGES));
+        let prefix = needs_changes.then_some(NEEDS);
+        let (gate, reads) = Workflow::gate(&job["if"], prefix);
+        let mut lines: Vec<String> = if gate.is_none() {
+            vec![format!("if: {}", Workflow::scalar(&job["if"]))]
+        } else {
+            needs
+                .iter()
+                .find(|need| !need.eq_ignore_ascii_case(CHANGES) || !changes_runs)
+                .map(|need| format!("needs: {need}"))
+                .into_iter()
+                .collect()
+        };
+        lines.extend(Workflow::continues(job));
         let mut read = Self {
             id,
-            reads: Workflow::references(&job["if"], NEEDS),
-            outputs: gate.clone().unwrap_or_default(),
+            needs_changes,
+            reads,
+            gate: gate.unwrap_or(Condition::Always),
             calls: Vec::new(),
             unreadable: Vec::new(),
         };
         for step in steps {
-            read.reads.extend(Workflow::references(&step["if"], NEEDS));
+            let (gate, reads) = Workflow::gate(&step["if"], prefix);
+            read.reads.extend(reads);
             let Some(run) = step["run"].as_str() else {
                 continue;
             };
-            let gate = Workflow::gate(&step["if"]).unwrap_or_default();
             let elsewhere = step["working-directory"]
                 .as_str()
                 .or(directory)
                 .is_some_and(|directory| directory != ".");
+            let calls = read.calls.len();
+            let condition = gate.clone().unwrap_or(Condition::Always);
             match Workflow::matrix_key(run).map(|key| leg[key].as_str()) {
-                None => read.read(run, &gate, elsewhere, modules),
-                Some(Some(script)) if !elsewhere => read.read(script, &gate, false, modules),
+                None => read.read(run, &condition, elsewhere, modules),
+                Some(Some(script)) if !elsewhere => read.read(script, &condition, false, modules),
                 Some(_) => read.unreadable.push(run.trim().to_owned()),
             }
+            if read.calls.len() > calls {
+                if gate.is_none() {
+                    let expression = Workflow::scalar(&step["if"]);
+                    read.unreadable.push(format!("if: {expression}"));
+                }
+                read.unreadable.extend(Workflow::continues(step));
+            }
         }
-        if gate.is_none() && !read.calls.is_empty() {
-            let expression = job["if"].as_str().unwrap_or_default();
-            read.unreadable.push(format!("if: {expression}"));
+        if !read.calls.is_empty() {
+            read.unreadable.extend(lines);
         }
         read
     }
 
-    /// Adds the `just` recipes `script` calls through `modules`, as
-    /// [`Command::runs`] finds them, such as `docs` in
-    /// `nix develop --command just docs`, each run when the outputs `gate`
-    /// reads hold, and the lines whose `just` calls none it can read, whose
-    /// command is an expression, as in `make && ${{ matrix.run }}`, or that
-    /// run `just` outside the root: after a command that
-    /// [moves](Command::moves), in a wrapper that
+    /// Adds a call of each `just` recipe `script` calls through `modules`,
+    /// as [`Command::runs`] finds them, such as `docs` in
+    /// `nix develop --command just docs`, each run on `gate`, and the lines
+    /// whose `just` calls none it can read, whose command is an expression,
+    /// as in `make && ${{ matrix.run }}`, or that run `just` outside the
+    /// root: after a command that [moves](Command::moves), in a wrapper that
     /// [relocates](Command::relocates) it, or anywhere when `elsewhere` is
     /// true.
-    fn read(&mut self, script: &str, gate: &BTreeSet<String>, elsewhere: bool, modules: &Modules) {
+    fn read(&mut self, script: &str, gate: &Condition, elsewhere: bool, modules: &Modules) {
         let shell = Workflow::substituted(script);
         let mut elsewhere = elsewhere;
         for command in Command::script(&shell) {
@@ -426,7 +465,11 @@ impl WorkflowJob {
             };
             match called {
                 Called::Recipe { path, arguments } if !elsewhere && !command.relocates() => {
-                    self.add(path, arguments, gate);
+                    self.calls.push(Call {
+                        recipe: path,
+                        gate: gate.clone(),
+                        arguments,
+                    });
                 }
                 Called::Nothing => {}
                 Called::Recipe { .. } | Called::Unreadable => {
@@ -435,26 +478,6 @@ impl WorkflowJob {
                         .push(line.unwrap_or_default().trim().to_owned());
                 }
             }
-        }
-    }
-
-    /// Adds `recipe`, run with `arguments` or not when the outputs
-    /// `condition` reads hold: a recipe two steps run holds when either's
-    /// condition does, and takes arguments when either passes some.
-    fn add(&mut self, recipe: String, arguments: bool, condition: &BTreeSet<String>) {
-        let Some(call) = self.calls.iter_mut().find(|call| call.recipe == recipe) else {
-            self.calls.push(Call {
-                recipe,
-                outputs: condition.clone(),
-                arguments,
-            });
-            return;
-        };
-        call.arguments |= arguments;
-        if condition.is_empty() {
-            call.outputs.clear();
-        } else if !call.outputs.is_empty() {
-            call.outputs.extend(condition.iter().cloned());
         }
     }
 }
