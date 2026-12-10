@@ -111,12 +111,18 @@ request as the code that needs it, and say why in its description. A new
 `allow` raises its number in `budget.toml` (`[allow]` counts a manifest's by
 its path): the same question.
 
-Test code a feature compiles too, such as `#[cfg(any(test, feature =
-"test-util"))]` fixtures, is the exception: Clippy's `allow-*-in-tests`
-miss it, so it expects `clippy::expect_used`, `clippy::panic` or
-`clippy::dbg_macro` without asking. Expect them once, on its `mod`
-declaration or as the file's `#![expect]`, not on each function; that
-costs no budget.
+Test code is the exception, and all of it is free. Clippy's
+`allow-*-in-tests` cover only `#[test]` functions and `#[cfg(test)]`
+modules, so the rest of the test code expects `clippy::expect_used`,
+`clippy::panic` or `clippy::dbg_macro` without asking, and costs no budget:
+
+- integration tests, in `tests/`, and benchmarks, in `benches/`;
+- the helpers only they reach, such as `tests/common/mod.rs`;
+- code a test feature compiles, such as
+  `#[cfg(any(test, feature = "test-util"))]` fixtures.
+
+Expect them once per file, as the file's `#![expect]` or on its `mod`
+declaration, not on each function.
 
 ## Approval of an exception
 
