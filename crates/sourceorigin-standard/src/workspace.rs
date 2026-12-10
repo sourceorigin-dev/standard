@@ -5,6 +5,11 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 use std::string::FromUtf8Error;
 
+use serde::de::DeserializeOwned;
+
+/// The justfile, from the repository's root.
+pub(crate) const JUSTFILE: &str = "justfile";
+
 /// A command a check ran that failed.
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -35,6 +40,22 @@ pub enum CommandError {
         /// Where the output stopped being UTF-8.
         #[source]
         source: FromUtf8Error,
+    },
+}
+
+/// Why `just --dump --dump-format json` couldn't describe the justfile.
+#[derive(Debug, thiserror::Error)]
+pub enum JustDumpError {
+    /// `just` didn't start, failed, or printed something other than UTF-8.
+    #[error(transparent)]
+    Command(#[from] CommandError),
+    /// The JSON `just` printed doesn't fit what the check reads, as when a
+    /// `just` release changes the dump's format.
+    #[error("read the justfile from `just --dump --dump-format json`")]
+    Json {
+        /// Where and why the JSON doesn't fit.
+        #[source]
+        source: serde_json::Error,
     },
 }
 
@@ -169,5 +190,19 @@ impl<'a> Workspace<'a> {
             });
         }
         String::from_utf8(output.stdout).map_err(|source| CommandError::Utf8 { command, source })
+    }
+
+    /// The justfile at the root, as `just --dump --dump-format json`
+    /// describes it, read as `T`: `None` when there is no justfile.
+    /// [`JustDumpError::Command`] when `just` fails, and
+    /// [`JustDumpError::Json`] when its JSON doesn't fit `T`.
+    pub(crate) fn just_dump<T: DeserializeOwned>(self) -> Result<Option<T>, JustDumpError> {
+        if !self.root.join(JUSTFILE).is_file() {
+            return Ok(None);
+        }
+        let json = self.output("just", &["--dump", "--dump-format", "json"])?;
+        serde_json::from_str(&json)
+            .map(Some)
+            .map_err(|source| JustDumpError::Json { source })
     }
 }

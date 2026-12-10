@@ -441,6 +441,10 @@ pub enum Error {
     /// git couldn't list the repository's files.
     #[error(transparent)]
     Command(#[from] crate::CommandError),
+    /// What `just --dump --dump-format json` printed doesn't fit what the
+    /// rules read.
+    #[error(transparent)]
+    JustDump(#[from] crate::JustDumpError),
     /// Two fixes would change one file in ways that conflict, such as two
     /// edits of the same lines.
     #[error("`--fix` would change {} twice: {first}, and {second}", path.display())]
@@ -671,7 +675,7 @@ impl Repository {
             rustfmt: TomlFile::load_or_empty(root, rustfmt_config::PATH, &mut unreadable)?,
             clippy: TomlFile::load_or_empty(root, clippy_config::PATH, &mut unreadable)?,
             nextest: TomlFile::load_or_empty(root, nextest_config::PATH, &mut unreadable)?,
-            justfile: Justfile::load(root),
+            justfile: Justfile::load(root)?,
             pr_template: TextFile::load_all(root, &[pr_template::PATH], &mut unreadable)?.pop(),
             book: TomlFile::load(root, docs_summary::BOOK, &mut unreadable)?,
             markdown: TextFile::load_all(root, &["*.md"], &mut unreadable)?,

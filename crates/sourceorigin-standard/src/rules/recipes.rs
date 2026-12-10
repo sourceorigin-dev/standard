@@ -3,8 +3,9 @@
 
 use std::path::Path;
 
-use super::justfile::{self, Justfile};
+use super::justfile::Justfile;
 use super::{Finding, Repository};
+use crate::workspace::JUSTFILE;
 
 /// The recipes every justfile has.
 const REQUIRED: [&str; 11] = [
@@ -107,11 +108,11 @@ impl Repository {
     /// Each way the justfile breaks the standard, or a missing justfile;
     /// one `just` can't read is `config-syntax`'s.
     pub(super) fn recipes(&self) -> Vec<Finding> {
-        let exists = self.unreadable.contains(justfile::PATH)
+        let exists = self.unreadable.contains(JUSTFILE)
             || self
                 .justfiles
                 .iter()
-                .any(|file| file.path == Path::new(justfile::PATH));
+                .any(|file| file.path == Path::new(JUSTFILE));
         let violations = match &self.justfile {
             Some(justfile) => justfile.violations(),
             None if exists => Vec::new(),
@@ -120,7 +121,7 @@ impl Repository {
         violations
             .into_iter()
             .map(|message| Finding {
-                path: justfile::PATH.into(),
+                path: JUSTFILE.into(),
                 line: 1,
                 message,
             })

@@ -65,7 +65,7 @@ impl Repository {
         });
         if !recipe {
             checked.findings.push(Finding {
-                path: PathBuf::from(super::justfile::PATH),
+                path: PathBuf::from(crate::workspace::JUSTFILE),
                 line: 1,
                 message: "no recipe runs the Dylint lints: run `DYLINT_RUSTFLAGS='-D warnings' \
                           cargo dylint --all -- --locked --all-targets` in one, such as `lint`"
