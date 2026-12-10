@@ -6,9 +6,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::workflows::Workflow;
-use super::yaml::Node;
 use super::{Finding, Repository};
+use crate::check_changed::{Modules, Workflow as CheckChangedWorkflow};
 use crate::shell::{Command, Word};
 use crate::workspace::{CommandError, JUSTFILE, JustDumpError, Workspace};
 
@@ -145,6 +144,18 @@ impl Justfile {
         Some(path.join("::"))
     }
 
+    /// Its modules and recipes, as `check-changed` reads the recipes a CI
+    /// step calls.
+    fn modules(&self) -> Modules {
+        Modules::new(
+            self.modules
+                .iter()
+                .map(|(name, module)| (name.clone(), module.modules()))
+                .collect(),
+            self.recipes.keys().cloned(),
+        )
+    }
+
     /// The names of the recipes `name` depends on, in order.
     pub(super) fn dependencies(&self, name: &str) -> Vec<&str> {
         self.recipes.get(name).map_or_else(Vec::new, |recipe| {
@@ -178,9 +189,10 @@ impl Recipe {
 impl Repository {
     /// Where `just <recipe>` doesn't run `cargo xtask standard <form>`,
     /// which `does`, itself or through a recipe it runs, and where no step
-    /// of the CI workflow runs a `just` recipe that does. Nothing without a
-    /// justfile `just` reads, which is another rule's, nor for a CI workflow
-    /// that doesn't parse, which is `config-syntax`'s.
+    /// of the CI workflow runs a `just` recipe that does, as `check-changed`
+    /// reads the recipes a step calls, each leg of a matrix job apart.
+    /// Nothing without a justfile `just` reads, which is another rule's, nor
+    /// for a CI workflow that doesn't parse, which is `config-syntax`'s.
     pub(super) fn runs_standard(&self, recipe: &str, form: &str, does: &str) -> Vec<Finding> {
         let Some(justfile) = &self.justfile else {
             return Vec::new();
@@ -199,20 +211,17 @@ impl Repository {
                 ),
             });
         }
-        let ci = self
+        let modules = justfile.modules();
+        let in_ci = self
             .workflows
             .iter()
-            .find(|workflow| workflow.path == Path::new(CI));
-        let in_ci = ci.into_iter().flat_map(Workflow::steps).any(|step| {
-            step.get("run").and_then(Node::as_str).is_some_and(|run| {
-                Command::script(run).iter().any(|command| {
-                    command
-                        .runs("just")
-                        .and_then(|words| justfile.called(words))
-                        .is_some_and(|called| reaches(&called))
-                })
-            })
-        });
+            .find(|workflow| workflow.path == Path::new(CI))
+            .is_some_and(|ci| {
+                CheckChangedWorkflow::recipes(&ci.text, &modules)
+                    .iter()
+                    .filter_map(|called| justfile.path(called.split(' ')))
+                    .any(|called| reaches(&called))
+            });
         if !in_ci && !self.unreadable.contains(CI) {
             findings.push(Finding {
                 path: CI.into(),

@@ -29,7 +29,7 @@ const INFORMATIONAL: &[&str] = &[
 /// A justfile, or one of its modules: the modules and recipes it holds.
 /// With no justfile it holds nothing.
 #[derive(Debug, Default, Deserialize)]
-pub(super) struct Modules {
+pub(crate) struct Modules {
     /// Each module, by its name.
     #[serde(default)]
     modules: BTreeMap<String, Modules>,
@@ -39,6 +39,21 @@ pub(super) struct Modules {
 }
 
 impl Modules {
+    /// The justfile, or module, holding `modules` and the recipes named
+    /// `recipes`.
+    pub(crate) fn new(
+        modules: BTreeMap<String, Self>,
+        recipes: impl IntoIterator<Item = String>,
+    ) -> Self {
+        Self {
+            modules,
+            recipes: recipes
+                .into_iter()
+                .map(|recipe| (recipe, serde_json::Value::Null))
+                .collect(),
+        }
+    }
+
     /// The modules of the justfile under `root`, none when there is no
     /// justfile.
     pub(super) fn load(root: &Path) -> Result<Self, JustDumpError> {

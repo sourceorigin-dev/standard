@@ -14,7 +14,7 @@ fn promising() -> String {
 }
 
 #[test]
-fn a_promised_rust_is_inherited_by_published_crates_and_checked_in_ci() {
+fn a_promised_rust_is_inherited_by_published_crates_and_checked_in_ci_even_by_a_matrix_leg() {
     let fixture = Fixture::new();
     fixture.add_crate("published", &format!("{VERSIONED}{INHERITS}"));
     assert_eq!(fixture.violations(Rule::Msrv), Vec::<String>::new());
@@ -68,8 +68,9 @@ fn a_promised_rust_is_inherited_by_published_crates_and_checked_in_ci() {
         )
         .write(
             ".github/workflows/ci.yml",
-            "jobs:\n  msrv:\n    steps:\n      - run: |\n          nix develop --command just \
-             check\n",
+            "jobs:\n  rust:\n    strategy:\n      matrix:\n        include:\n          - run: \
+             |\n              nix develop --command just check\n    steps:\n      - run: \
+             ${{ matrix.run }}\n",
         )
         .fix_rule(Rule::Msrv);
     assert_eq!(
