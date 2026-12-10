@@ -181,7 +181,7 @@ impl Metadata {
     /// case: the root of an example of a crate depending on
     /// `dylint_testing`. Such a case is a test fixture, whose `#[expect]`s are
     /// what it tests.
-    fn is_ui_case(&self, path: &Path) -> bool {
+    pub(super) fn is_ui_case(&self, path: &Path) -> bool {
         let file = self.workspace_root.join(path);
         self.packages
             .iter()

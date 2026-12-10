@@ -45,6 +45,7 @@ mod t3_setup;
 mod test_sleeps;
 mod toolchain;
 mod tracing_fields;
+mod unit_error;
 mod unsafe_modules;
 mod wording;
 mod workflow_permissions;
@@ -105,6 +106,26 @@ impl Fixture {
             ),
         )
         .write(&format!("{dir}/src/lib.rs"), "")
+        .lock(&manifest)
+    }
+
+    /// Adds, in `dir`, a Dylint library that is a workspace of its own,
+    /// locked, whose one UI case, `ui/case.rs`, is `case`.
+    fn add_dylint_library(&self, dir: &str, case: &str) -> &Self {
+        let manifest = format!("{dir}/Cargo.toml");
+        self.write(
+            &manifest,
+            "[package]\nname = \"lints\"\nedition = \"2024\"\n\n[[example]]\nname = \"case\"\n\
+             path = \"ui/case.rs\"\n\n[dev-dependencies]\ndylint_testing = { path = \"testing\" }\n\n\
+             [workspace]\n",
+        )
+        .write(&format!("{dir}/src/lib.rs"), "")
+        .write(&format!("{dir}/ui/case.rs"), case)
+        .write(
+            &format!("{dir}/testing/Cargo.toml"),
+            "[package]\nname = \"dylint_testing\"\nedition = \"2024\"\n",
+        )
+        .write(&format!("{dir}/testing/src/lib.rs"), "")
         .lock(&manifest)
     }
 
