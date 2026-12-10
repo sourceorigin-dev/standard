@@ -699,6 +699,36 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
   whitespace. Each fails with a [`CommandError`] naming the command, its
   exit status and, for `read`, its standard error.
 
+### Coverage per crate
+
+[`Workspace::coverage`] runs the workspace's tests with
+`cargo llvm-cov nextest --locked --workspace`, the arguments it is given
+following, then prints each workspace crate's covered lines and functions,
+and their total. The arguments go to the test run only, so one that picks
+the build, such as `--release`, makes the table show another build's
+coverage, stale or zero, without failing:
+
+```rust,no_run
+/// `cargo xtask coverage [ARGS]`: `just coverage` passes the arguments on.
+fn coverage(args: &[String]) -> Result<(), sourceorigin_standard::CoverageError> {
+    let args = args.iter().map(String::as_str);
+    sourceorigin_standard::workspace!().coverage(["--all-features", "--html"].into_iter().chain(args))
+}
+```
+
+```text
+crate                                    lines                functions
+my-core                        504/6795   7.4%           73/1158   6.3%
+xtask                              5/58   8.6%              1/10  10.0%
+total                          509/6853   7.4%           74/1168   6.3%
+```
+
+It names each file's crate from `cargo metadata`, so a crate needs no
+setup. What a repository's tests need first, such as a scratch database,
+stays in its recipe. `cargo-llvm-cov` and `cargo-nextest` must be
+installed.
+
+[`Workspace::coverage`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.coverage
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
