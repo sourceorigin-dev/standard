@@ -45,6 +45,12 @@ pub(super) trait Inspect {
     /// A function or method, before the nodes inside it.
     fn function(&mut self, _function: Function<'_>, _scope: Scope, _found: &mut Found<'_>) {}
 
+    /// A type named by its path, such as `Result<(), Error>`.
+    fn type_path(&mut self, _path: &syn::TypePath, _scope: Scope, _found: &mut Found<'_>) {}
+
+    /// An associated type of an impl, such as `type Err = Error;`.
+    fn impl_type(&mut self, _item: &syn::ImplItemType, _scope: Scope, _found: &mut Found<'_>) {}
+
     /// An attribute, inner or outer, in the scope of the item it is on;
     /// none in a macro's arguments, which the compiler hasn't expanded.
     fn attribute(&mut self, _attribute: &syn::Attribute, _scope: Scope, _found: &mut Found<'_>) {}
@@ -89,8 +95,15 @@ struct Walk<'a, I> {
 impl Repository {
     /// Passes the nodes of `source` to `inspect`, the whole file test code
     /// when only test code reaches it (see `Modules::is_test`) or its inner
-    /// attributes mark it, and returns the findings `inspect` records.
+    /// attributes mark it, and returns the findings `inspect` records; none
+    /// for a Dylint library's UI case, a lint's input that no rule reads.
     pub(super) fn walk(&self, source: &Source, inspect: &mut impl Inspect) -> Vec<Finding> {
+        if self
+            .workspaces()
+            .any(|workspace| workspace.metadata.is_ui_case(&source.path))
+        {
+            return Vec::new();
+        }
         let mut walk = Walk {
             inspect,
             scope: Scope {
@@ -154,6 +167,10 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
             fn |node: &'ast syn::TraitItemFn| (&node.sig, node.default.as_ref());
         visit_foreign_item_fn(syn::ForeignItemFn),
             fn |node: &'ast syn::ForeignItemFn| (&node.sig, None);
+        visit_item_struct(syn::ItemStruct);
+        visit_item_enum(syn::ItemEnum);
+        visit_item_type(syn::ItemType);
+        visit_trait_item_type(syn::TraitItemType);
         visit_item_const(syn::ItemConst) const |_| true;
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;
@@ -173,6 +190,19 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         self.scope.statement = statement.span().start().line;
         visit::visit_stmt(self, statement);
         self.scope.statement = outer;
+    }
+
+    fn visit_type_path(&mut self, path: &'ast syn::TypePath) {
+        self.inspect.type_path(path, self.scope, &mut self.found);
+        visit::visit_type_path(self, path);
+    }
+
+    fn visit_impl_item_type(&mut self, item: &'ast syn::ImplItemType) {
+        let outer = self.scope;
+        self.scope.test |= item.attrs.test();
+        self.inspect.impl_type(item, self.scope, &mut self.found);
+        visit::visit_impl_item_type(self, item);
+        self.scope = outer;
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {

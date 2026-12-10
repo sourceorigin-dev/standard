@@ -92,24 +92,11 @@ fn another_workspaces_crates_have_budgets_but_not_their_ui_cases() {
             "tools/own/src/lib.rs",
             "#[expect(dead_code, reason = \"r\")]\nfn f() {}\n",
         )
-        .write(
-            "tools/lints/Cargo.toml",
-            "[package]\nname = \"lints\"\nedition = \"2024\"\n\n[[example]]\nname = \"case\"\n\
-             path = \"ui/case.rs\"\n\n[dev-dependencies]\ndylint_testing = { path = \"testing\" }\n\n\
-             [workspace]\n",
-        )
-        .write("tools/lints/src/lib.rs", "")
-        .write(
-            "tools/lints/ui/case.rs",
-            "#[expect(dead_code, reason = \"the case\")]\nfn f() {}\nfn main() {}\n",
-        )
-        .write(
-            "tools/lints/testing/Cargo.toml",
-            "[package]\nname = \"dylint_testing\"\nedition = \"2024\"\n",
-        )
-        .write("tools/lints/testing/src/lib.rs", "")
         .lock("tools/own/Cargo.toml")
-        .lock("tools/lints/Cargo.toml");
+        .add_dylint_library(
+            "tools/lints",
+            "#[expect(dead_code, reason = \"the case\")]\nfn f() {}\nfn main() {}\n",
+        );
     assert_eq!(
         fixture.violations(Rule::Budget),
         [
