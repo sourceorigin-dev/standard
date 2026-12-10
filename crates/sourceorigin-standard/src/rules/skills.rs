@@ -293,8 +293,10 @@ impl Synced {
 
 impl Repository {
     /// Each synced skill's file that differs from the crate's copy, is
-    /// missing, or isn't the crate's, with its fix, and each directory of
-    /// the repository's own named for a skill the crate ships. A file that
+    /// missing, or isn't the crate's, with its fix, each skill
+    /// `.gitattributes` doesn't mark `linguist-generated`, with the line
+    /// that marks it, and each directory of the repository's own named for
+    /// a skill the crate ships. A file that
     /// isn't UTF-8 text is `config-syntax`'s to report; its fix stays.
     pub(super) fn skills_synced(&self) -> Checked {
         let mut checked = self.synced.checked();
