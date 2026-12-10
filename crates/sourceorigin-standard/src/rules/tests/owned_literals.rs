@@ -57,6 +57,13 @@ other_enum! {
         Started => "event_started",
     }
 }
+fn known(code: &str) -> bool {
+    match code {
+        #[cfg(test)]
+        "not_found" => true,
+        _ => false,
+    }
+}
 "#;
 
 #[test]

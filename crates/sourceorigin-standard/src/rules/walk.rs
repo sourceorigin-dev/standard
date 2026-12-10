@@ -16,8 +16,9 @@ use super::{Finding, Repository};
 /// Where an expression sits.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Scope {
-    /// In test code: a file of tests, or an item `#[cfg(test)]` or a test
-    /// attribute marks.
+    /// In test code: a file of tests, or an item, match arm, field,
+    /// variant, field value or `let` `#[cfg(test)]` or a test attribute
+    /// marks.
     pub(super) test: bool,
     /// In a `const` or `static` item, or a `const fn`.
     pub(super) constant: bool,
@@ -184,6 +185,11 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_impl_item_type(syn::ImplItemType), inspect impl_type;
         visit_item_type(syn::ItemType);
         visit_trait_item_type(syn::TraitItemType);
+        visit_arm(syn::Arm);
+        visit_field(syn::Field);
+        visit_variant(syn::Variant);
+        visit_local(syn::Local);
+        visit_field_value(syn::FieldValue);
         visit_item_const(syn::ItemConst) const |_| true;
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;
