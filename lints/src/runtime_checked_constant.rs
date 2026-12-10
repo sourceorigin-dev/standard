@@ -8,7 +8,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::{Expr, ExprKind};
 use rustc_lint::{LateContext, LateLintPass};
 use rustc_middle::ty::{self, Instance};
-use rustc_span::{Symbol, sym};
+use rustc_span::{Ident, Symbol, sym};
 
 use crate::code::Code;
 use crate::report::Report;
@@ -16,14 +16,14 @@ use crate::report::Report;
 dylint_linting::declare_lint! {
     /// Flags `.expect()` or `.unwrap()` on what a constructor (`new`,
     /// `try_new`, `try_from`, `from_str`, `parse…`), `.parse()` or
-    /// `.try_into()` returns, when its receiver and every argument are
-    /// constants (literals, `const`s, `env!`, `concat!`) and the constructor
-    /// is a stable `const fn` or the workspace's own. Such a value never
-    /// changes, so a bad one should fail the build, not panic at runtime.
+    /// `.try_into()` of constants (literals, `const`s, `env!`, `concat!`)
+    /// returns, when it is a stable `const fn` or code inside the workspace's
+    /// root, a path dependency's included. Such a value should fail the build.
     ///
-    /// Not flagged: a constructor that is neither, such as `Regex::new` or
-    /// `Url::parse`, which nothing can check at compile time; a call with no
-    /// arguments, code in a `const` context, test code and benchmarks.
+    /// Not flagged: other constructors, such as `Regex::new`; a call with no
+    /// arguments, `const` contexts, tests and benchmarks. Its limit: one of
+    /// the workspace's that does I/O, such as a `new` that opens a file, is
+    /// flagged by its name, with a help that doesn't fit.
     pub RUNTIME_CHECKED_CONSTANT,
     Allow,
     "a value built from constants, checked at runtime and unwrapped"
@@ -44,22 +44,19 @@ impl<'tcx> LateLintPass<'tcx> for RuntimeCheckedConstant {
         if let ExprKind::MethodCall(method, built, _, _) = expr.kind
             && matches!(method.ident.name.as_str(), "expect" | "unwrap")
             && !expr.span.from_expansion()
-            && let Some(built_type) = Self::built_type(cx, built)
+            && let Some((fallible, built_type)) = Fallible::of(cx, built)
             && let Some(Constructor { name, is_const }) = Self::constructor(cx, built, built_type)
             && !is_inside_always_const_context(cx.tcx, expr.hir_id)
             && !cx.in_tests(expr.hir_id)
             && !cx.in_benches()
         {
+            let checked = fallible.checked_in_const(method.ident);
             let help = if is_const {
-                format!(
-                    "check it at compile time: build it in a `const` item or block, where `{}` \
-                     fails the build",
-                    method.ident
-                )
+                format!("check it at compile time: build it in a `const` item or block, {checked}")
             } else {
                 format!(
                     "check it at compile time: give `{built_type}` a `const fn` constructor and \
-                     build it in a `const` item or block; if it can't have one, as a \
+                     build it in a `const` item or block, {checked}; if it can't have one, as a \
                      `String`-backed type can't, build the constant in a `#[test]`, which fails \
                      on a bad one before a release, and add an exception"
                 )
@@ -77,22 +74,43 @@ impl<'tcx> LateLintPass<'tcx> for RuntimeCheckedConstant {
     }
 }
 
-impl RuntimeCheckedConstant {
-    /// What `expr` holds when it is an `Option` or a `Result`, whose `expect`
-    /// and `unwrap` panic: the `Some` or `Ok` type.
-    fn built_type<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'_>) -> Option<ty::Ty<'tcx>> {
-        match cx.typeck_results().expr_ty(expr).kind() {
-            ty::Adt(adt, args)
-                if [sym::Option, sym::Result]
-                    .into_iter()
-                    .any(|item| cx.tcx.is_diagnostic_item(item, adt.did())) =>
-            {
-                Some(args.type_at(0))
-            }
-            _ => None,
-        }
+/// What a fallible constructor returns, whose `expect` and `unwrap` panic.
+#[derive(Clone, Copy)]
+enum Fallible {
+    Option,
+    Result,
+}
+
+impl Fallible {
+    /// Which `expr` is, and what it holds: the `Some` or `Ok` type.
+    fn of<'tcx>(cx: &LateContext<'tcx>, expr: &Expr<'_>) -> Option<(Self, ty::Ty<'tcx>)> {
+        let ty::Adt(adt, args) = cx.typeck_results().expr_ty(expr).kind() else {
+            return None;
+        };
+        let fallible = if cx.tcx.is_diagnostic_item(sym::Option, adt.did()) {
+            Self::Option
+        } else if cx.tcx.is_diagnostic_item(sym::Result, adt.did()) {
+            Self::Result
+        } else {
+            return None;
+        };
+        Some((fallible, args.type_at(0)))
     }
 
+    /// How a `const` that builds one fails the build on a bad value, where
+    /// the code calls `method` on it.
+    fn checked_in_const(self, method: Ident) -> String {
+        match self {
+            Self::Option => format!("where `{method}` fails the build"),
+            Self::Result => format!(
+                "with a `match` that `panic!`s on `Err`, which fails the build, as `Result`'s \
+                 `{method}` isn't `const`"
+            ),
+        }
+    }
+}
+
+impl RuntimeCheckedConstant {
     /// The constructor `built` calls, when its receiver and arguments are all
     /// constants and it is a stable `const fn` or the workspace's: a function or
     /// associated function named `new`, `try_new`, `try_from`, `from_str` or

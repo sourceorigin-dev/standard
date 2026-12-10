@@ -27,10 +27,11 @@ pub(crate) trait Code<'tcx> {
     /// for `<directory>/<name>.rs` or `<directory>/<name>/main.rs`.
     fn root_in(&self, directory: &str) -> bool;
 
-    /// Whether the workspace defines `def_id`: this crate, or another of the
-    /// workspace's, whose sources Cargo passes to the compiler by a path
-    /// relative to the workspace's root, where a dependency's and the
-    /// standard library's are absolute.
+    /// Whether code inside the workspace's root defines `def_id`: this
+    /// crate, or another whose sources Cargo passes to the compiler by a path
+    /// relative to that root, as it does a member's or a path dependency's
+    /// inside it, where a registry dependency's and the standard library's
+    /// are absolute.
     fn in_workspace(&self, def_id: DefId) -> bool;
 
     /// The type of the item, field or impl `def_id`, over its own generic

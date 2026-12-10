@@ -2,7 +2,7 @@
 //! constructor or `parse` of constants that is a `const fn` or the crate's
 //! own is flagged; one of a value known only at runtime, one in a `const`
 //! context, one of a constructor that is neither, and other fallible calls
-//! are not.
+//! are not. A `Result`'s help says to `match` in a `const`, as `HTTP` does.
 #![warn(runtime_checked_constant)]
 
 use std::net::{Ipv4Addr, SocketAddr};
@@ -32,6 +32,15 @@ impl Name {
     }
 }
 
+/// A port checked when built, by a `const fn`.
+struct Port(u16);
+
+impl Port {
+    const fn new(port: u16) -> Result<Self, u16> {
+        if port == 0 { Err(port) } else { Ok(Self(port)) }
+    }
+}
+
 impl FromStr for Name {
     type Err = String;
 
@@ -53,6 +62,7 @@ fn flagged() {
     let _ = Name::new(NAME).unwrap();
     let _ = Name::parse_lowercase("Web").expect("valid by construction");
     let _ = NonZeroU32::new(8).expect("8 isn't zero");
+    let _ = Port::new(80).expect("80 isn't zero");
     let _ = Name::from_str("web").unwrap();
     let _ = "web".parse::<Name>().expect("valid constant");
     let _ = Name::try_from("web").unwrap();
@@ -74,6 +84,11 @@ fn not_flagged(input: &str) {
 
 const EIGHT: NonZeroU32 = NonZeroU32::new(8).unwrap();
 
+const HTTP: Port = match Port::new(80) {
+    Ok(port) => port,
+    Err(_) => panic!("80 isn't zero"),
+};
+
 fn expected() {
     #[expect(runtime_checked_constant, reason = "the case an exception covers")]
     let _ = Name::new("web").unwrap();
@@ -84,4 +99,5 @@ fn main() {
     not_flagged("web");
     expected();
     let _ = EIGHT;
+    let _ = HTTP;
 }
