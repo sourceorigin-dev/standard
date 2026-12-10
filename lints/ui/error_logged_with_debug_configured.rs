@@ -1,7 +1,8 @@
 //! `error_logged_with_debug` with `chain_helper` set: the help names it, and
 //! an error formatted through a bare `Display` is flagged too; one wrapped in
 //! the helper, and other values, are not; a `Copy` error is flagged too, as it
-//! can borrow its source.
+//! can borrow its source; `#[instrument(err)]`'s event, which no wrapping can
+//! change, is not.
 
 use std::fmt;
 
@@ -53,4 +54,11 @@ fn log(error: &std::io::Error, boxed: Box<dyn std::error::Error + Send + Sync>, 
     println!("not tracing: {error}");
 }
 
-fn main() {}
+#[tracing::instrument(skip_all, err)]
+fn connect() -> Result<(), std::io::Error> {
+    Err(std::io::Error::other("refused"))
+}
+
+fn main() {
+    let _ = connect();
+}

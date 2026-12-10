@@ -6,6 +6,7 @@ use clippy_utils::fn_def_id;
 use rustc_hir::def_id::DefId;
 use rustc_hir::{Expr, ExprKind};
 use rustc_lint::{LateContext, LateLintPass};
+use rustc_span::hygiene::{ExpnKind, MacroKind};
 use rustc_span::{Span, Symbol, sym};
 
 use crate::error::ErrorTrait;
@@ -19,8 +20,10 @@ dylint_linting::declare_lint! {
     /// through a bare `Display` (`%error`, `{error}`), which drops its source
     /// chain. Log it through `Display`, wrapped in that helper.
     ///
-    /// Not flagged: `?` fields holding an `Option` of an error, which has no
-    /// `Display`, and formatting outside `tracing` macros.
+    /// Not flagged: `?` fields holding an `Option` of an error, formatting
+    /// outside `tracing` macros, and an event an attribute macro writes, such
+    /// as `#[instrument(err)]`'s, which no wrapping can change: log that
+    /// error through the helper yourself, rather than with `err`.
     pub ERROR_LOGGED_WITH_DEBUG,
     Warn,
     "an error a `tracing` event logs through `Debug`, or a bare `Display` beside a chain helper"
@@ -38,7 +41,8 @@ dylint_linting::impl_lint_pass!(ErrorLoggedWithDebug => [ERROR_LOGGED_WITH_DEBUG
 #[derive(Default, serde::Deserialize)]
 struct Config {
     /// The type that displays an error with its source chain, such as
-    /// sourceorigin's `ErrorChain`, which the help names.
+    /// sourceorigin's `ErrorChain`: the help names it, and with it set, an
+    /// error logged through a bare `Display` is flagged too.
     chain_helper: Option<String>,
 }
 
@@ -96,7 +100,9 @@ impl<'tcx> LateLintPass<'tcx> for ErrorLoggedWithDebug {
         let Some((place, format)) = Self::formatting(cx, function, expr.span) else {
             return;
         };
-        if format == Format::Display && self.chain_helper.is_none() {
+        if Self::from_attribute(expr.span)
+            || (format == Format::Display && self.chain_helper.is_none())
+        {
             return;
         }
         let ty = cx.typeck_results().expr_ty(value).peel_refs();
@@ -170,6 +176,12 @@ impl ErrorLoggedWithDebug {
             _ if value.span.from_expansion() => value.span.source_callsite(),
             _ => value.span,
         }
+    }
+
+    /// Whether `span` comes from an attribute macro's expansion.
+    fn from_attribute(span: Span) -> bool {
+        span.macro_backtrace()
+            .any(|expansion| matches!(expansion.kind, ExpnKind::Macro(MacroKind::Attr, _)))
     }
 
     /// Whether `span` comes from a `tracing` macro.
