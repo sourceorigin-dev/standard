@@ -7,7 +7,7 @@ use std::path::Path;
 use yaml_rust2::{Yaml, YamlLoader};
 
 use super::Error;
-use super::expression::{Condition, Expression};
+use super::expression::{Condition, Source};
 use super::filters::{self, Quantifier};
 use super::modules::{Called, Modules};
 use crate::File;
@@ -33,7 +33,8 @@ const EXPRESSION: &str = "${{}}";
 pub(super) struct Workflow {
     /// How its paths-filter step combines a filter's patterns.
     pub(super) quantifier: Quantifier,
-    /// Each output of the `changes` job, by its name.
+    /// Each output of the `changes` job, by its name in lower case, as
+    /// GitHub looks it up ignoring case.
     pub(super) outputs: BTreeMap<String, Output>,
     /// The paths-filter step's `if:`, as `if: <expression>`, when it may
     /// not run on a ready pull request, which leaves the outputs unset.
@@ -49,13 +50,18 @@ pub(super) struct Workflow {
 /// An output of the `changes` job.
 #[derive(Debug)]
 pub(super) struct Output {
+    /// Its name, as `changes` spells it.
+    pub(super) name: String,
     /// Its definition, as `changes` gives it, such as
     /// `${{ steps.filter.outputs.rust == 'true' }}`.
     pub(super) definition: String,
-    /// The filters on which it is `'true'`, as [`Expression::condition`]
-    /// reads its definition: `None` when it can't.
+    /// The filters on which it is `'true'`, as [`Source::output`] reads its
+    /// definition: `None` when it can't.
     pub(super) condition: Option<Condition>,
-    /// The filters its definition names.
+    /// Whether GitHub evaluates its definition without an error, as
+    /// [`Source::safe`] reads it: else `changes` fails.
+    pub(super) safe: bool,
+    /// The filters its definition names, as it spells them.
     pub(super) filters: BTreeSet<String>,
 }
 
@@ -72,7 +78,10 @@ pub(super) struct WorkflowJob {
     /// The `changes` outputs its `if:` runs it on, as [`Workflow::gate`]
     /// reads it: on every change when it can't.
     pub(super) gate: Condition,
-    /// The `changes` outputs its `if:` and its steps' `if:`s read.
+    /// Whether it needs `changes`, whose every output must then evaluate.
+    pub(super) needs_changes: bool,
+    /// The `changes` outputs its `if:` and its steps' `if:`s read, as they
+    /// spell them.
     pub(super) reads: BTreeSet<String>,
     /// The `just` recipes its steps' `run:` scripts call, one per call in
     /// order, so a recipe two steps run appears twice.
@@ -83,8 +92,9 @@ pub(super) struct WorkflowJob {
     /// `run`, or a `just` run in a `working-directory` other than `.` or
     /// after a `cd` or `pushd`; and, when it calls a recipe, its `if:` or a
     /// step's that calls one, as `if: <expression>`, which
-    /// [`Workflow::gate`] can't read, or a job it needs other than a
-    /// `changes` that always runs, as `needs: <job>`.
+    /// [`Workflow::gate`] can't read, a job it needs other than a `changes`
+    /// that always runs, as `needs: <job>`, or its or the step's
+    /// `continue-on-error:` other than `false`.
     pub(super) unreadable: Vec<String>,
 }
 
@@ -158,23 +168,27 @@ impl Workflow {
             Some(input) => Quantifier::parse(input)?,
             None => Quantifier::default(),
         };
-        let filter_if = (Self::gate(&step["if"], None) != Some(Condition::Always))
+        let filter_if = (Self::gate(&step["if"], None).0 != Some(Condition::Always))
             .then(|| format!("if: {}", Self::scalar(&step["if"])));
-        let changes_runs = Self::gate(&changes["if"], None) == Some(Condition::Always);
+        let changes_runs = Self::gate(&changes["if"], None).0 == Some(Condition::Always)
+            && Self::needs(changes).is_empty();
         let filter_prefix = format!("steps.{id}.outputs.");
         let outputs = changes["outputs"]
             .as_hash()
             .into_iter()
             .flatten()
             .filter_map(|(name, definition)| {
+                let name = name.as_str()?;
                 let definition = Self::scalar(definition);
+                let source = Source::new(&definition);
                 let output = Output {
-                    condition: Self::wrapped(&definition)
-                        .and_then(|inner| Expression::new(inner).condition(Some(&filter_prefix))),
-                    filters: Expression::new(&definition).reads(&filter_prefix),
-                    definition,
+                    name: name.to_owned(),
+                    condition: source.output(&filter_prefix),
+                    safe: source.safe(),
+                    filters: source.reads(&filter_prefix),
+                    definition: definition.clone(),
                 };
-                Some((name.as_str()?.to_owned(), output))
+                Some((name.to_ascii_lowercase(), output))
             })
             .collect();
         let directory = documents[0]["defaults"]["run"]["working-directory"].as_str();
@@ -248,20 +262,20 @@ impl Workflow {
     }
 
     /// The `changes` outputs a job's or step's `if:` runs it on, as
-    /// [`Expression::condition`] reads it with `prefix`, bare or inside a
-    /// `${{ … }}` that is the whole value: [`Condition::Always`] with no
-    /// `if:`, `None` for one that isn't a string or has text around its
-    /// `${{ … }}`.
-    fn gate(expression: &Yaml, prefix: Option<&str>) -> Option<Condition> {
-        let Some(text) = expression.as_str() else {
-            return expression.is_badvalue().then_some(Condition::Always);
-        };
-        let expression = match Self::wrapped(text) {
-            Some(inner) => inner,
-            None if text.contains("${{") => return None,
-            None => text,
-        };
-        Expression::new(expression).condition(prefix)
+    /// [`Source::condition`] reads it with `prefix`, and the outputs it
+    /// names, as [`Source::reads`] finds them: [`Condition::Always`] with no
+    /// `if:`, `None` for one that isn't a string.
+    fn gate(expression: &Yaml, prefix: Option<&str>) -> (Option<Condition>, BTreeSet<String>) {
+        match expression.as_str() {
+            Some(text) => {
+                let source = Source::new(text);
+                (source.condition(prefix), source.reads(NEEDS))
+            }
+            None => (
+                expression.is_badvalue().then_some(Condition::Always),
+                BTreeSet::new(),
+            ),
+        }
     }
 
     /// The jobs `job` needs, by their keys.
@@ -280,6 +294,15 @@ impl Workflow {
             .collect()
     }
 
+    /// The `continue-on-error:` of a job or step `item`, as
+    /// `continue-on-error: <value>`, unless it is missing or `false`: a
+    /// failure there doesn't stop what follows in CI as it does here.
+    fn continues(item: &Yaml) -> Option<String> {
+        let value = &item["continue-on-error"];
+        (!value.is_badvalue() && *value != Yaml::Boolean(false))
+            .then(|| format!("continue-on-error: {}", Self::scalar(value)))
+    }
+
     /// `yaml` as written when it is a scalar, such as `false` for
     /// `if: false`; empty otherwise.
     fn scalar(yaml: &Yaml) -> String {
@@ -289,12 +312,6 @@ impl Workflow {
             Yaml::Boolean(value) => value.to_string(),
             _ => String::new(),
         }
-    }
-
-    /// The `changes` outputs an `if:` names, as [`Expression::reads`] finds
-    /// them.
-    fn reads(expression: &Yaml) -> BTreeSet<String> {
-        Expression::new(expression.as_str().unwrap_or_default()).reads(NEEDS)
     }
 
     /// The expression inside `text` when it is only `${{ <expression> }}`,
@@ -364,30 +381,34 @@ impl WorkflowJob {
         modules: &Modules,
     ) -> Self {
         let needs = Workflow::needs(job);
-        let prefix = needs.contains(&CHANGES).then_some(NEEDS);
-        let gate = Workflow::gate(&job["if"], prefix);
-        let line = if gate.is_none() {
-            Some(format!("if: {}", Workflow::scalar(&job["if"])))
+        let needs_changes = needs.iter().any(|need| need.eq_ignore_ascii_case(CHANGES));
+        let prefix = needs_changes.then_some(NEEDS);
+        let (gate, reads) = Workflow::gate(&job["if"], prefix);
+        let mut lines: Vec<String> = if gate.is_none() {
+            vec![format!("if: {}", Workflow::scalar(&job["if"]))]
         } else {
             needs
                 .iter()
-                .find(|&&need| need != CHANGES || !changes_runs)
+                .find(|need| !need.eq_ignore_ascii_case(CHANGES) || !changes_runs)
                 .map(|need| format!("needs: {need}"))
+                .into_iter()
+                .collect()
         };
-        let gate = gate.unwrap_or(Condition::Always);
+        lines.extend(Workflow::continues(job));
         let mut read = Self {
             id,
-            reads: Workflow::reads(&job["if"]),
-            gate,
+            needs_changes,
+            reads,
+            gate: gate.unwrap_or(Condition::Always),
             calls: Vec::new(),
             unreadable: Vec::new(),
         };
         for step in steps {
-            read.reads.extend(Workflow::reads(&step["if"]));
+            let (gate, reads) = Workflow::gate(&step["if"], prefix);
+            read.reads.extend(reads);
             let Some(run) = step["run"].as_str() else {
                 continue;
             };
-            let gate = Workflow::gate(&step["if"], prefix);
             let elsewhere = step["working-directory"]
                 .as_str()
                 .or(directory)
@@ -399,13 +420,16 @@ impl WorkflowJob {
                 Some(Some(script)) if !elsewhere => read.read(script, &condition, false, modules),
                 Some(_) => read.unreadable.push(run.trim().to_owned()),
             }
-            if gate.is_none() && read.calls.len() > calls {
-                let expression = Workflow::scalar(&step["if"]);
-                read.unreadable.push(format!("if: {expression}"));
+            if read.calls.len() > calls {
+                if gate.is_none() {
+                    let expression = Workflow::scalar(&step["if"]);
+                    read.unreadable.push(format!("if: {expression}"));
+                }
+                read.unreadable.extend(Workflow::continues(step));
             }
         }
         if !read.calls.is_empty() {
-            read.unreadable.extend(line);
+            read.unreadable.extend(lines);
         }
         read
     }

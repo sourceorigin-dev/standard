@@ -432,7 +432,7 @@ impl Ci {
             drifts.extend(
                 job.reads
                     .iter()
-                    .filter(|output| !workflow.outputs.contains_key(*output))
+                    .filter(|output| !workflow.outputs.contains_key(&output.to_ascii_lowercase()))
                     .map(|output| Drift::UnknownOutput {
                         job: job.id.clone(),
                         output: output.clone(),
@@ -463,35 +463,36 @@ impl Ci {
                     }),
             );
         }
-        drifts.extend(workflow.filter_if.iter().map(|line| Drift::Unreadable {
-            job: workflow::CHANGES.to_owned(),
-            script: line.clone(),
-        }));
-        let gated: BTreeSet<&String> = workflow
-            .jobs
-            .iter()
-            .filter(|job| !job.calls.is_empty())
+        let planned = workflow.jobs.iter().filter(|job| !job.calls.is_empty());
+        let gated: BTreeSet<&String> = planned
+            .clone()
             .flat_map(|job| {
                 job.gate
                     .names()
                     .chain(job.calls.iter().flat_map(|call| call.gate.names()))
             })
             .collect();
-        drifts.extend(gated.into_iter().filter_map(|name| {
-            let output = workflow.outputs.get(name)?;
-            output.condition.is_none().then(|| Drift::Unreadable {
+        let needed = planned.clone().any(|job| job.needs_changes);
+        if !gated.is_empty() {
+            drifts.extend(workflow.filter_if.iter().map(|line| Drift::Unreadable {
                 job: workflow::CHANGES.to_owned(),
-                script: format!("{name}: {}", output.definition),
-            })
-        }));
-        for (name, output) in &workflow.outputs {
+                script: line.clone(),
+            }));
+        }
+        for (key, output) in &workflow.outputs {
+            if (needed && !output.safe) || (gated.contains(key) && output.condition.is_none()) {
+                drifts.push(Drift::Unreadable {
+                    job: workflow::CHANGES.to_owned(),
+                    script: format!("{}: {}", output.name, output.definition),
+                });
+            }
             drifts.extend(
                 output
                     .filters
                     .iter()
                     .filter(|filter| !filters.has(filter))
                     .map(|filter| Drift::UnknownFilter {
-                        output: name.clone(),
+                        output: output.name.clone(),
                         filter: filter.clone(),
                     }),
             );

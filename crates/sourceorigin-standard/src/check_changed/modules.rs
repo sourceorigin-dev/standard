@@ -48,13 +48,13 @@ impl Modules {
     /// What the words after `just` call, redirects such as `2>&1` aside:
     /// after a module comes the module or recipe it holds, and anything else
     /// is an argument, so `just web test --fast` calls `web test` with
-    /// arguments, and `just web` the module's default recipe (`web::test` is
-    /// `web test`). Only options of which one is [`INFORMATIONAL`], as in
-    /// `just --version`, are [`Called::Nothing`]. [`Called::Unreadable`] is
-    /// no word or only other options, as in `just --quiet`; an expression
-    /// where a recipe or module is expected; or a first word that is quoted,
-    /// a flag, as in `just --quiet lint`, or, unless there is no justfile,
-    /// neither a recipe nor a module.
+    /// arguments (`web::test` is `web test`). Only options, before any `--`,
+    /// of which one is [`INFORMATIONAL`], as in `just --list=web`, are
+    /// [`Called::Nothing`]. [`Called::Unreadable`] is no word or only other
+    /// options, as in `just --quiet`; an expression where a recipe or module
+    /// is expected; or a first word that is quoted, a flag, as in
+    /// `just --quiet lint`, or, unless there is no justfile, neither a recipe
+    /// nor a module.
     pub(super) fn call(&self, words: &[&str]) -> Called {
         let mut target = false;
         let words: Vec<&str> = words
@@ -69,8 +69,15 @@ impl Modules {
                 !skip && !redirect
             })
             .collect();
-        if !words.is_empty() && words.iter().all(|word| word.starts_with('-')) {
-            return if words.iter().any(|word| INFORMATIONAL.contains(word)) {
+        if !words.is_empty()
+            && words
+                .iter()
+                .all(|word| word.starts_with('-') && *word != "--")
+        {
+            let informational = |word: &&str| {
+                INFORMATIONAL.contains(&word.split_once('=').map_or(*word, |(option, _)| option))
+            };
+            return if words.iter().any(informational) {
                 Called::Nothing
             } else {
                 Called::Unreadable

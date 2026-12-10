@@ -458,30 +458,37 @@ agent can hand work back without running the whole suite or guessing.
   that is the whole value, with `github.event_name` as `pull_request` and
   `github.event.pull_request.draft` as false. A job with no `if:` runs on
   every change.
-- An `if:` it reads is built only from comparisons of a property and a
-  string with `==` or `!=`, `!` before one of those or before a property,
-  and `&&`, `||` and parentheses, read left to right as GitHub reads them.
-  An ASCII string compares ignoring case. `needs.changes.outputs.<name> ==
-  'true'` holds on the filters the output holds on, when the job needs
-  `changes` itself. Any other comparison, such as `runner.os == 'Linux'`,
-  is unknown, and drops out only when an operand before it decides the
-  result: `github.event_name != 'push' || <unknown>` always holds, and
+- An `if:` it reads is a boolean built from comparisons with `==` or `!=`
+  of properties and string literals, `!`, and `&&`, `||` and parentheses,
+  read left to right as GitHub reads them, with no function call. An ASCII
+  string compares ignoring case, and so do identifiers such as output
+  names. `needs.changes.outputs.<name> == 'true'` holds on the filters the
+  output holds on, when the job needs `changes` itself. Two outputs join by
+  `||`; by `&&`, only when one's filters hold the other's. Any other
+  comparison, such as `runner.os == 'Linux'`, is unknown, and drops out
+  only when an operand before it decides the result:
+  `github.event_name != 'push' || <unknown>` always holds, and
   `github.event_name == 'push' && <unknown>` never. So
   `github.event_name != 'push' && (needs.changes.outputs.rust == 'true' ||
   needs.changes.outputs.deny == 'true')` starts a job on `rust` or `deny`.
-  An output's definition is read the same way, as a whole value
-  `${{ … }}` with nothing around it, with `steps.<filter step>.outputs.<filter>
-  == 'true'` holding on the filter, so that it exports `true` or `false`.
-  The paths-filter step must run on a ready pull request, and a job that
-  calls a recipe may need only `changes`, which must run on every ready
-  pull request: `check-changed` doesn't plan the order of jobs, nor skip a
-  job after one it needs fails.
+- An output's definition is read the same way, as a whole `${{ … }}`
+  with nothing around it, with `steps.<id>.outputs.<filter> == 'true'`
+  holding on the filter, so that it exports `true` or `false`; or it is a
+  whole `${{ steps.<id>.outputs.<filter> }}`, which paths-filter sets to
+  `true` or `false`. The paths-filter step must run on a ready pull request
+  when a job or step calling a recipe runs on its outputs. A job that calls
+  a recipe may need only `changes`, which must need no job and run on
+  every ready pull request: `check-changed` doesn't plan the order of jobs,
+  nor skip a job after one it needs fails. A matrix job whose legs run the
+  same steps, such as one per `os`, plans once, as a local run is on one
+  machine.
 - It reads each script as the
   shell does: only a `just` that is a command word calls a recipe, as in
   `(just lint)` or `nix develop --command just docs`, not one in quotes, a
   comment, a heredoc or another command's arguments, as in
-  `echo just lint`, and `just --version` or `just --list`, given only
-  options of which one only prints information, calls none.
+  `echo just lint`, and `just --version` or `just --list=web`, given only
+  options, before any `--`, of which one only prints information, calls
+  none.
   Each `${{ … }}` is one word, which GitHub fills in before the shell runs.
   A matrix job whose step runs
   `${{ matrix.<key> }}`, and whose `strategy.matrix` is only a non-empty
@@ -503,8 +510,10 @@ agent can hand work back without running the whole suite or guessing.
   and every crate depending on them, from `cargo metadata`, plus the
   `builds` edges of `standard.toml`. A path the filters cover but no crate
   owns, such as `Cargo.lock`, widens them to the whole workspace.
-- A failed check skips the rest of its job, as a failed step does in CI,
-  while the other jobs, and the other legs of a matrix job, still run.
+- A failed check skips the rest of its job, as a failed step does in CI
+  unless it has `continue-on-error`, which `check-changed` doesn't follow
+  for a step or job that calls a recipe. The other jobs, and the other
+  legs of a matrix job, still run.
 - It leaves slow jobs to CI and prints their commands, prints a summary of
   every check (passed, FAILED, skipped or left to CI, with the reason), and
   fails if a check failed.
@@ -534,19 +543,25 @@ fails when `check-changed` can't follow the workflow:
   one comparing a string that isn't ASCII; a scalar such as `false`; or
   text around its `${{ … }}`, which CI reads as a string;
 - a job that calls a recipe and needs a job other than `changes`, even one
-  calling none, or needs a `changes` whose `if:` may skip it;
-- a paths-filter step whose `if:` may skip it on a ready pull request;
+  calling none, or needs a `changes` that needs a job or whose `if:` may
+  skip it;
+- a job that calls a recipe, or a step that calls one, with a
+  `continue-on-error:` other than `false`;
+- a paths-filter step whose `if:` may skip it on a ready pull request, when
+  a job or step calling a recipe runs on its outputs;
 - a `changes` output that a job or step calling a recipe runs on, whose
   definition it can't read, such as `${{ steps.filter.outputs.rust !=
   'true' }}`, or `${{ github.event_name == 'pull_request' && 'false' }}`,
-  which exports a string;
+  which exports a string; and, when a job calling a recipe needs `changes`,
+  any output whose definition may fail it, such as one calling a function;
 - a `just` it can't read as a recipe: one followed by an expression, such
   as `just ${{ matrix.recipe }}` or `just web ${{ matrix.recipe }}`, by a
   flag or assignment, such as `just --quiet lint`, by a quoted word, by a
   word that is neither a recipe nor a module of the justfile, by
   nothing but redirects, or by only options none of which only prints
   information, such as `just --quiet` or `just -fsite/justfile`, each of
-  which runs a default recipe;
+  which runs a default recipe, or by `--` and a word, as in
+  `just -- --list`;
 - a `just`, or a command that is an expression, in a `working-directory`
   other than `.`, from the step, the job's `defaults.run` or the
   workflow's, after a `cd` or `pushd` in its script, even one that

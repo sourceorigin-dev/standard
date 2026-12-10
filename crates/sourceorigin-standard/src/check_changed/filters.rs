@@ -106,7 +106,7 @@ impl Pattern {
 }
 
 /// The filters of `.github/filters.yml`, each compiled to its patterns, by
-/// its name.
+/// its name in lower case, as GitHub reads a step's outputs ignoring case.
 #[derive(Debug)]
 pub(super) struct Filters {
     quantifier: Quantifier,
@@ -140,7 +140,7 @@ impl Filters {
             })?;
             let mut list = Vec::new();
             Self::add(name, item, &mut list)?;
-            patterns.insert(name.to_owned(), list);
+            patterns.insert(name.to_ascii_lowercase(), list);
         }
         Ok(Self {
             quantifier,
@@ -169,20 +169,20 @@ impl Filters {
         Ok(())
     }
 
-    /// Whether the file names the filter `name`.
+    /// Whether the file names the filter `name`, ignoring case.
     pub(super) fn has(&self, name: &str) -> bool {
-        self.patterns.contains_key(name)
+        self.patterns.contains_key(&name.to_ascii_lowercase())
     }
 
     /// Whether `path`, from the repository's root, matches the filter
-    /// `name`.
+    /// `name`, ignoring case.
     pub(super) fn matches(&self, name: &str, path: &str) -> bool {
         self.patterns
-            .get(name)
+            .get(&name.to_ascii_lowercase())
             .is_some_and(|patterns| self.quantifier.matches(patterns, path))
     }
 
-    /// The names of the filters any of `paths` matches.
+    /// The names of the filters any of `paths` matches, in lower case.
     pub(super) fn matching(&self, paths: &BTreeSet<String>) -> BTreeSet<String> {
         self.patterns
             .keys()
