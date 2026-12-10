@@ -1,0 +1,39 @@
+warning: this `expect` panics on an `Err`
+  --> $DIR/expect_used.rs:9:13
+   |
+LL |     let _ = text.parse::<u32>().expect("a number");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: propagate the error with `?`, or handle it; an `expect` on a write into a `String`, which can't fail, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(expect_used, reason = "..."))]`, or change the lint in sourceorigin-standard
+   = note: `#[warn(expect_used)]` on by default
+
+warning: this `expect` panics on `None`
+  --> $DIR/expect_used.rs:10:13
+   |
+LL |     let _ = text.chars().next().expect("not empty");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: propagate the error with `?`, or handle it; an `expect` on a write into a `String`, which can't fail, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(expect_used, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `expect_err` panics on an `Ok`
+  --> $DIR/expect_used.rs:11:13
+   |
+LL |     let _ = text.parse::<u32>().expect_err("not a number");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: propagate the error with `?`, or handle it; an `expect` on a write into a `String`, which can't fail, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(expect_used, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: this `expect` panics on an `Err`
+  --> $DIR/expect_used.rs:12:5
+   |
+LL |     writeln!(file, "{text}").expect("the file takes the line");
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: propagate the error with `?`, or handle it; an `expect` on a write into a `String`, which can't fail, passes
+   = note: if the lint is wrong here, say why with `#[cfg_attr(dylint_lib = "standard_lints", expect(expect_used, reason = "..."))]`, or change the lint in sourceorigin-standard
+
+warning: 4 warnings emitted
+

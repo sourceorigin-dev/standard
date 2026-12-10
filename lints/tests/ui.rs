@@ -41,6 +41,7 @@ lints!(
     free_fn_with_owner,
     boxed_dyn_error_in_api,
     map_err_ignore,
+    expect_used,
     wildcard_enum_local = "[wildcard_enum_local]\nenums = [\"wildcard_enum_local::Kind\", \
          \"wildcard_enum_local::events::Event\", \"wildcard_enum_local::Columns\", \
          \"wildcard_enum_local::Missing\", \"other_crate::Missing\", \"std::io::ErrorKind\"]",

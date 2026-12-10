@@ -42,7 +42,7 @@ pub(super) struct TurnedOff {
 }
 
 /// The Clippy lints the standard turns off.
-const TURNED_OFF: [TurnedOff; 3] = [
+const TURNED_OFF: [TurnedOff; 4] = [
     TurnedOff {
         lint: "too_many_lines",
         dylint: false,
@@ -53,6 +53,12 @@ const TURNED_OFF: [TurnedOff; 3] = [
         dylint: true,
         why: "replaces it with the Dylint lint `map_err_ignore`, which spares an error that \
               carries nothing, such as tokio's `Elapsed`",
+    },
+    TurnedOff {
+        lint: "expect_used",
+        dylint: true,
+        why: "replaces it with the Dylint lint `expect_used`, which spares a write into a \
+              `String`, which can't fail",
     },
     TurnedOff {
         lint: "self_named_module_files",
@@ -322,6 +328,7 @@ impl CargoWorkspace {
             .is_some_and(|root| root.value.workspace.loads_dylint());
         let unset: Vec<(&str, &str, toml_edit::Value)> = REQUIRED
             .into_iter()
+            .filter(|(tool, name)| LintLevel::turned_off(tool, name, dylint).is_none())
             .map(|(tool, name)| (tool, name, Level::Warn))
             .chain(
                 TURNED_OFF

@@ -229,7 +229,8 @@ fn a_workspace_without_dylint_still_turns_off_what_no_dylint_lint_replaces() {
     let lints = super::LINTS
         .replace("[workspace.metadata.dylint]\nlibraries = []\n\n", "")
         .replace("too_many_lines = \"allow\"\n", "")
-        .replace("self_named_module_files = \"allow\"\n", "");
+        .replace("self_named_module_files = \"allow\"\n", "")
+        .replace("expect_used = \"allow\"", "expect_used = \"warn\"");
     fixture.with_lints(&lints);
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
@@ -241,6 +242,31 @@ fn a_workspace_without_dylint_still_turns_off_what_no_dylint_lint_replaces() {
              it with the rule `parent-mod-rs`, which passes a `foo.rs` whose only child modules \
              are tests: add `self_named_module_files = \"allow\"` to `[workspace.lints.clippy]` \
              (workspace-lints)",
+        ]
+    );
+}
+
+#[test]
+fn a_lint_a_dylint_lint_replaces_is_allow_with_dylint_and_required_without() {
+    let fixture = Fixture::new();
+    let lints = super::LINTS.replace("expect_used = \"allow\"\n", "");
+    fixture.with_lints(&lints);
+    assert_eq!(
+        fixture.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:1: `clippy::expect_used` is unset, but the standard replaces it with the \
+             Dylint lint `expect_used`, which spares a write into a `String`, which can't fail: \
+             add `expect_used = \"allow\"` to `[workspace.lints.clippy]` (workspace-lints)"
+        ]
+    );
+    let without_dylint = Fixture::new();
+    without_dylint
+        .with_lints(&lints.replace("[workspace.metadata.dylint]\nlibraries = []\n\n", ""));
+    assert_eq!(
+        without_dylint.violations(Rule::WorkspaceLints),
+        [
+            "Cargo.toml:1: the standard requires `expect_used = \"warn\"` in \
+             `[workspace.lints.clippy]` (workspace-lints)"
         ]
     );
 }

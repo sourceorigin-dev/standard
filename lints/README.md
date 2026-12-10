@@ -13,6 +13,7 @@ and how to challenge the lint when it is wrong.
 | [`free_fn_with_owner`](src/free_fn_with_owner.rs) | a free function whose first parameter is a type of the crate defined in the function's own module, which should be its method |
 | [`boxed_dyn_error_in_api`](src/boxed_dyn_error_in_api.rs) | an owned `dyn Error` (`Box<dyn Error>`, `Arc<dyn Error>`) in a library's public API |
 | [`map_err_ignore`](src/map_err_ignore.rs) | a `map_err(\|_\| …)` on a `Result` whose error carries something, outside tests; an error whose type is zero-sized, such as tokio's `Elapsed`, passes; it replaces Clippy's lint of that name |
+| [`expect_used`](src/expect_used.rs) | an `.expect()` on an `Option` or `Result`, or an `.expect_err()`, outside tests, `const` contexts and code a macro writes; one on a write into a `String` (`write!`, `writeln!`), which can't fail, passes; it replaces Clippy's lint of that name |
 
 ## In a repository
 
@@ -51,15 +52,17 @@ without Dylint too:
 
 A lint that is wrong more than once is changed here instead.
 
-A lint that replaces Clippy's (`map_err_ignore`) does so
+A lint that replaces Clippy's (`map_err_ignore`, `expect_used`) does so
 because Clippy's can't be configured to spare what it spares, such as an
-error that carries nothing. The
+error that carries nothing or a write into a `String`. The
 workspace sets Clippy's to `allow` in `[workspace.lints.clippy]`, as the
 crate's `workspace-lints` rule requires of a workspace with
 `[workspace.metadata.dylint]`, and an exception names the Dylint lint:
 `#[expect(clippy::map_err_ignore)]` becomes the `cfg_attr` form above.
 `map_err_ignore` now holds in every repository that loads the library,
 where it was a Clippy restriction lint each repository could turn on.
+`expect_used` spares test code as `allow-expect-in-tests` does, and
+integration tests too.
 
 `dylint.toml`, beside the workspace's `Cargo.toml`, configures the lints:
 

@@ -21,11 +21,12 @@ three ways:
 - **Rules:** `just standard` runs them (`cargo xtask standard`), and so does
   CI, on every change.
 - **Dylint lints:** the rules that need types, in one library,
-  `standard_lints`. CI runs them, and a warning fails the build. One
-  replaces a Clippy lint that can't be configured to spare what it spares:
-  `map_err_ignore`, which spares an error that carries nothing. A workspace
-  that loads them sets Clippy's to `allow`, and an exception names the
-  Dylint lint. Nothing caps a function's length, so Clippy's
+  `standard_lints`. CI runs them, and a warning fails the build. Two
+  replace a Clippy lint that can't be configured to spare what they spare:
+  `map_err_ignore`, which spares an error that carries nothing, and
+  `expect_used`, which spares a write into a `String`. A workspace that
+  loads them sets Clippy's to `allow`, and an exception names the Dylint
+  lint. Nothing caps a function's length, so Clippy's
   `too_many_lines` is `allow` too.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, a Dependencies section for a new
@@ -115,7 +116,8 @@ its path): the same question.
 
 Test code a feature compiles too, such as `#[cfg(any(test, feature =
 "test-util"))]` fixtures, is the exception: Clippy's `allow-*-in-tests`
-miss it, so it expects `clippy::expect_used`, `clippy::panic` or
+miss it, so it expects `clippy::expect_used` (or the Dylint `expect_used`
+where the workspace loads the lints), `clippy::panic` or
 `clippy::dbg_macro` without asking. Expect them once, on its `mod`
 declaration or as the file's `#![expect]`, not on each function; that
 costs no budget.

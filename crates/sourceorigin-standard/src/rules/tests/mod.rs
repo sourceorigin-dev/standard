@@ -295,7 +295,7 @@ unexpected_cfgs = { level = \"warn\", check-cfg = [\"cfg(dylint_lib, values(any(
 all = { level = \"warn\", priority = -1 }
 pedantic = { level = \"warn\", priority = -1 }
 unwrap_used = \"warn\"
-expect_used = \"warn\"
+expect_used = \"allow\"
 panic = \"warn\"
 todo = \"warn\"
 unimplemented = \"warn\"

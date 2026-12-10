@@ -153,8 +153,8 @@ rules! {
     /// them, each Clippy lint it turns off to `allow`, and every other lint to
     /// `warn` or `allow`. It turns off `too_many_lines`, as it caps no
     /// function's length, `self_named_module_files`, which `parent-mod-rs`
-    /// replaces, and, where `[workspace.metadata.dylint]` loads the Dylint
-    /// lints, `map_err_ignore`, which the Dylint lint of that name replaces.
+    /// replaces, and, where the workspace loads the Dylint lints,
+    /// `map_err_ignore` and `expect_used`, which Dylint lints replace.
     WorkspaceLints = "workspace-lints" => workspace_lints,
     /// The root manifest's `[workspace.metadata.dylint]` loads the standard's
     /// Dylint lints from `https://github.com/sourceorigin-dev/standard` at a

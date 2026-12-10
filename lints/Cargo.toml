@@ -44,6 +44,10 @@ crate-type = ["lib"]
 name = "map_err_ignore"
 path = "ui/map_err_ignore.rs"
 
+[[example]]
+name = "expect_used"
+path = "ui/expect_used.rs"
+
 [dependencies]
 clippy_utils.workspace = true
 dylint_linting.workspace = true

@@ -57,7 +57,6 @@ pedantic = { level = "warn", priority = -1 }
 # No `unwrap` anywhere: `expect` says what should have held. Tests may
 # expect, panic and dbg (see clippy.toml); production code propagates errors.
 unwrap_used = "warn"
-expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
@@ -69,7 +68,9 @@ allow_attributes_without_reason = "warn"
 undocumented_unsafe_blocks = "warn"
 # The standard turns these off: `parent-mod-rs` passes a `foo.rs` whose only
 # children are tests, it sets no cap on a function's length, and the Dylint
-# lint of the same name spares an error that carries nothing.
+# lints of the same names spare an error that carries nothing and a write
+# into a `String`.
 self_named_module_files = "allow"
 too_many_lines = "allow"
 map_err_ignore = "allow"
+expect_used = "allow"

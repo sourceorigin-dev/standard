@@ -232,7 +232,7 @@ fn test_code_expects_what_tests_may_break_for_free() {
         )
         .write(
             "crates/core/src/fixtures.rs",
-            "#![expect(clippy::expect_used, reason = \"r\")]\n\
+            "#![cfg_attr(dylint_lib = \"standard_lints\", expect(expect_used, reason = \"r\"))]\n\
              #[expect(clippy::panic, clippy::dbg_macro, dead_code, reason = \"r\")]\nfn f() {}\n",
         )
         .write("budget.toml", "[expect]\ncore = 3\n");
