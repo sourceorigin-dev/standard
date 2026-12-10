@@ -127,8 +127,11 @@ impl BoxedDynErrorInApi {
 
 /// The first owned `dyn Error` in the types it visits.
 struct DynErrors<'a, 'tcx> {
+    /// The lint's context.
     cx: &'a LateContext<'tcx>,
+    /// The `Error` trait, whose objects it looks for.
     error: ErrorTrait,
+    /// The first it found.
     found: Option<Ty<'tcx>>,
 }
 

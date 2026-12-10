@@ -28,6 +28,7 @@ pub enum MetadataError {
 /// The workspace's crates, as `cargo metadata --no-deps` lists them.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Metadata {
+    /// Its crates.
     pub(crate) packages: Vec<Package>,
     /// The workspace's root, which changed paths are relative to.
     pub(crate) workspace_root: PathBuf,
@@ -36,10 +37,13 @@ pub(crate) struct Metadata {
 /// A workspace crate.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Package {
+    /// Its name.
     pub(crate) name: String,
+    /// Its `Cargo.toml`.
     pub(crate) manifest_path: PathBuf,
     /// Of every kind: normal, development and build.
     pub(crate) dependencies: Vec<Dependency>,
+    /// Its targets.
     pub(crate) targets: Vec<Target>,
     /// The registries it may be published to: none for `publish = false`,
     /// and `None` for any.
@@ -49,6 +53,7 @@ pub(crate) struct Package {
 /// A crate a package depends on, named as its package is.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Dependency {
+    /// Its package's name.
     pub(crate) name: String,
     /// Its kind; `None` for a normal dependency.
     pub(crate) kind: Option<DependencyKind>,
@@ -58,7 +63,9 @@ pub(crate) struct Dependency {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum DependencyKind {
+    /// `[dev-dependencies]`.
     Dev,
+    /// `[build-dependencies]`.
     Build,
 }
 
@@ -67,6 +74,7 @@ pub(crate) enum DependencyKind {
 pub(crate) struct Target {
     /// Its crate's name, such as `sourceorigin-standard` for a library.
     pub(crate) name: String,
+    /// What it builds: one kind, or several for a library of more than one crate type.
     pub(crate) kind: Vec<TargetKind>,
     /// Its root source file.
     pub(crate) src_path: PathBuf,
@@ -76,16 +84,27 @@ pub(crate) struct Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum TargetKind {
+    /// A library of the default crate type.
     Lib,
+    /// A Rust library.
     Rlib,
+    /// A dynamic Rust library.
     Dylib,
+    /// A dynamic library with a C interface.
     Cdylib,
+    /// A static library with a C interface.
     Staticlib,
+    /// A procedural macro.
     ProcMacro,
+    /// A binary.
     Bin,
+    /// An integration test.
     Test,
+    /// A benchmark.
     Bench,
+    /// An example.
     Example,
+    /// A build script.
     CustomBuild,
     /// A kind this crate doesn't know yet.
     #[serde(other)]

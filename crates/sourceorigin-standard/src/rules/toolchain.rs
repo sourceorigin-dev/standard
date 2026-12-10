@@ -25,13 +25,16 @@ const COMPONENTS: [&str; 2] = ["rustfmt", "clippy"];
 /// `rust-toolchain.toml`.
 #[derive(Deserialize)]
 pub(super) struct ToolchainFile {
+    /// Its `[toolchain]`.
     toolchain: Option<Spanned<Toolchain>>,
 }
 
 /// Its `[toolchain]`.
 #[derive(Deserialize)]
 struct Toolchain {
+    /// Its `channel`.
     channel: Option<Spanned<String>>,
+    /// Its `components`.
     components: Option<Spanned<Vec<String>>>,
 }
 

@@ -53,7 +53,9 @@ pub(super) struct Ceilings(BTreeMap<String, Ceiling>);
 /// A crate's ceiling, with its line.
 #[derive(Clone, Copy, Debug)]
 struct Ceiling {
+    /// How many it allows.
     count: usize,
+    /// Its line in `budget.toml`, from 1.
     line: usize,
 }
 
@@ -80,21 +82,30 @@ pub(super) struct Budget {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct File {
+    /// `[expect]`.
     expect: BTreeMap<Spanned<String>, usize>,
+    /// `[invariant]`.
     invariant: BTreeMap<Spanned<String>, usize>,
+    /// `[wall-clock]`.
     #[serde(rename = "wall-clock")]
     wall_clock: BTreeMap<Spanned<String>, usize>,
+    /// `[external]`.
     external: BTreeMap<Spanned<String>, usize>,
+    /// `[allow]`.
     allow: BTreeMap<Spanned<String>, usize>,
 }
 
 /// What one table counts: its kind of exception, and what its keys name.
 struct Table {
+    /// Its name in `budget.toml`.
     name: &'static str,
+    /// What it counts, as a violation names it.
     what: Noun,
+    /// What its keys name: a crate, or a manifest.
     keys: &'static str,
 }
 
+/// `[expect]`, by crate.
 const EXPECT: Table = Table {
     name: "expect",
     what: Noun {
@@ -103,6 +114,7 @@ const EXPECT: Table = Table {
     },
     keys: "crate",
 };
+/// `[invariant]`, by crate.
 const INVARIANT: Table = Table {
     name: "invariant",
     what: Noun {
@@ -111,6 +123,7 @@ const INVARIANT: Table = Table {
     },
     keys: "crate",
 };
+/// `[wall-clock]`, by crate.
 const WALL_CLOCK: Table = Table {
     name: "wall-clock",
     what: Noun {
@@ -119,6 +132,7 @@ const WALL_CLOCK: Table = Table {
     },
     keys: "crate",
 };
+/// `[external]`, by crate.
 const EXTERNAL: Table = Table {
     name: "external",
     what: Noun {
@@ -127,6 +141,7 @@ const EXTERNAL: Table = Table {
     },
     keys: "crate",
 };
+/// `[allow]`, by manifest.
 const ALLOW: Table = Table {
     name: "allow",
     what: Noun {
@@ -139,7 +154,9 @@ const ALLOW: Table = Table {
 /// A count of one key, and where its finding goes when the table doesn't
 /// list it: the crate's manifest, or the manifest itself.
 struct Count {
+    /// How many it holds.
     count: usize,
+    /// Where its finding goes.
     home: PathBuf,
 }
 
@@ -262,6 +279,7 @@ pub(super) fn manifest_allows(
 }
 
 impl Ceilings {
+    /// The ceilings `table` of `file` gives, each with its line.
     fn of(file: &TomlFile<File>, table: &BTreeMap<Spanned<String>, usize>) -> Self {
         Self(
             table

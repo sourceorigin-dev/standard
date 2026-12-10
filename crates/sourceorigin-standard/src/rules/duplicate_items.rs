@@ -17,6 +17,7 @@ const MIN_TOKENS: usize = 20;
 
 /// A token of a file, at its start.
 struct Token {
+    /// Where it starts.
     at: LineColumn,
     /// Whether it is an identifier, keywords included.
     ident: bool,
@@ -58,6 +59,7 @@ impl Token {
         }
     }
 
+    /// A token that isn't an identifier, written as `text`, at `at`.
     fn other(at: LineColumn, text: &str) -> Self {
         Self {
             at,
@@ -74,11 +76,14 @@ impl Token {
 /// pattern, which is part of its shape as written.
 #[derive(Default)]
 struct Locals {
+    /// The names it binds.
     names: BTreeSet<String>,
+    /// Where it names a field, as a line and a column.
     fields: BTreeSet<(usize, usize)>,
 }
 
 impl Locals {
+    /// Records where `member` names a field, if it is named.
     fn field(&mut self, member: &syn::Member) {
         if let syn::Member::Named(ident) = member {
             let at = ident.span().start();
@@ -109,16 +114,22 @@ impl<'ast> Visit<'ast> for Locals {
 
 /// Where a body sits.
 struct Occurrence<'a> {
+    /// The file.
     path: &'a Path,
+    /// The line of the function's name, from 1.
     line: usize,
+    /// The function's name.
     name: String,
 }
 
 /// The function bodies of one file, by the hash of their shape: their
 /// tokens, each local binding renamed by the order it first appears in.
 struct Bodies<'a, 'b> {
+    /// The file.
     path: &'a Path,
+    /// Its tokens.
     tokens: &'b [Token],
+    /// Every body read so far, of every file, by the hash of its shape.
     by_shape: &'b mut BTreeMap<u64, Vec<Occurrence<'a>>>,
 }
 

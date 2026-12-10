@@ -9,14 +9,17 @@ use super::{Finding, Repository};
 use crate::shell::Command;
 
 /// What the setup recipe's body holds: a default for the jobs, which a set
-/// `CARGO_BUILD_JOBS` overrides, and a low priority.
+/// `CARGO_BUILD_JOBS` overrides, and [`NICE`].
 const JOBS: &str = "${CARGO_BUILD_JOBS:-";
+/// The low priority the setup recipe builds at.
 const NICE: &str = "nice -n 10";
 /// Or, so that Cargo's `build.jobs` setting isn't overridden either: a check
 /// of `cargo config get build.jobs`, which also sees `CARGO_BUILD_JOBS`, and
-/// an export of half the cores for when it finds nothing.
+/// [`EXPORT`] of [`HALF`] the cores for when it finds nothing.
 const CONFIGURED: &str = "config get build.jobs";
+/// The export of the jobs, for when [`CONFIGURED`] finds none.
 const EXPORT: &str = "export CARGO_BUILD_JOBS=";
+/// Half the cores, in [`EXPORT`]'s value.
 const HALF: &str = "/ 2";
 
 impl Justfile {

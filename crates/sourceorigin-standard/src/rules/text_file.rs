@@ -12,6 +12,7 @@ use crate::workspace::Workspace;
 pub(super) struct TextFile {
     /// From the repository's root.
     pub(super) path: PathBuf,
+    /// Its text.
     pub(super) text: String,
 }
 

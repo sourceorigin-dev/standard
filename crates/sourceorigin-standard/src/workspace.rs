@@ -63,10 +63,12 @@ pub enum JustDumpError {
 /// workspace's root.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Workspace<'a> {
+    /// The root.
     root: &'a Path,
 }
 
 impl<'a> Workspace<'a> {
+    /// The repository at `root`.
     pub(crate) fn new(root: &'a Path) -> Self {
         Self { root }
     }

@@ -40,6 +40,7 @@ pub(super) struct AgentFiles {
     /// delete, as it can get them back, unless they have changes git
     /// hasn't committed.
     claude_tracked: BTreeSet<String>,
+    /// The files under `.claude/skills` with changes git hasn't committed.
     claude_modified: BTreeSet<String>,
 }
 

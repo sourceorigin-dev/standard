@@ -508,8 +508,11 @@ impl fmt::Display for Violation {
 /// A place a rule's check finds the repository breaks it.
 #[derive(Debug)]
 struct Finding {
+    /// The file, from the repository's root.
     path: PathBuf,
+    /// The line, from 1.
     line: usize,
+    /// What is wrong, and how to fix it.
     message: String,
 }
 
@@ -559,6 +562,7 @@ impl Stale {
 }
 
 impl Finding {
+    /// The violation of `rule` it is.
     fn of(self, rule: Rule) -> Violation {
         Violation {
             rule,
@@ -571,6 +575,7 @@ impl Finding {
 
 /// The repository the rules check, loaded once and shared by every rule.
 struct Repository {
+    /// `standard.toml`.
     config: Config,
     /// The root's Cargo workspace.
     workspace: CargoWorkspace,
@@ -625,7 +630,9 @@ struct Repository {
 /// `cargo metadata` from describing its workspace, such as a manifest that
 /// doesn't parse, which is then the one violation.
 enum Loaded {
+    /// Everything the rules read.
     Repository(Box<Repository>),
+    /// The file that keeps `cargo metadata` from describing the workspace.
     Unreadable(Unparsed),
 }
 

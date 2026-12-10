@@ -21,6 +21,7 @@ pub(super) struct Workflow {
     pub(super) path: PathBuf,
     /// Its text, whose comments the document drops.
     pub(super) text: String,
+    /// Its parsed document.
     pub(super) document: Node,
 }
 

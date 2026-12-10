@@ -22,6 +22,7 @@ pub(super) const MARKER: &str = "<!-- Synced from the sourceorigin-standard crat
 
 /// A skill the crate ships, from its `skills/<name>` directory.
 pub(super) struct Skill {
+    /// Its name, which is its directory's.
     pub(super) name: &'static str,
     /// Each file, by its path in the skill's directory, with its text.
     pub(super) files: &'static [(&'static str, &'static str)],

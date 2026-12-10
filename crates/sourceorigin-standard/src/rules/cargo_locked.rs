@@ -26,6 +26,7 @@ const LOCKED: [&str; 2] = ["--locked", "--frozen"];
 /// A Cargo command without `--locked`: the line its subcommand is on, and
 /// where `--locked` goes in it.
 struct Unlocked<'a> {
+    /// The subcommand, such as `build`.
     subcommand: &'a str,
     /// The line, from 1.
     line: usize,

@@ -49,7 +49,9 @@ pub(super) trait Inspect {
 
 /// The findings of a walk over one file.
 pub(super) struct Found<'a> {
+    /// The file.
     path: &'a Path,
+    /// What it found.
     findings: Vec<Finding>,
 }
 
@@ -67,17 +69,23 @@ impl Found<'_> {
 /// A function or method with a body.
 #[derive(Clone, Copy)]
 pub(super) struct Function<'a> {
+    /// Its outer attributes.
     pub(super) attributes: &'a [syn::Attribute],
+    /// Its signature.
     pub(super) signature: &'a syn::Signature,
+    /// Its body.
     pub(super) body: &'a syn::Block,
 }
 
 /// A walk over one file, passing its nodes to an [`Inspect`].
 struct Walk<'a, I> {
+    /// What it passes the nodes to.
     inspect: &'a mut I,
+    /// Where the node being walked sits.
     scope: Scope,
     /// Inside a macro's arguments.
     in_macro: bool,
+    /// What `inspect` found.
     found: Found<'a>,
 }
 

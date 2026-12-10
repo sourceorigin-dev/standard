@@ -16,11 +16,14 @@ pub(super) const BOOK: &str = "book.toml";
 /// `book.toml`, reduced to where the pages are.
 #[derive(Deserialize)]
 pub(super) struct Book {
+    /// Its `[book]`.
     book: Option<BookTable>,
 }
 
+/// `[book]`, reduced to `src`.
 #[derive(Deserialize)]
 struct BookTable {
+    /// Its `src`: the directory of the pages, `src` when unset.
     src: Option<String>,
 }
 

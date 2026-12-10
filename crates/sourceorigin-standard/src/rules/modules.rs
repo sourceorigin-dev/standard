@@ -18,6 +18,7 @@ use crate::metadata::{Metadata, TargetKind};
 /// through `#[path]`, has several.
 #[derive(Debug, Default)]
 pub(super) struct Modules {
+    /// Each file's module paths, one for each module tree that reaches it.
     paths: BTreeMap<PathBuf, Vec<Vec<String>>>,
     /// What each file is to the targets reaching it.
     codes: BTreeMap<PathBuf, BTreeSet<Code>>,

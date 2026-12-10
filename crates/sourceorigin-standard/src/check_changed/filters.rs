@@ -109,7 +109,9 @@ impl Pattern {
 /// its name.
 #[derive(Debug)]
 pub(super) struct Filters {
+    /// How a path matches a filter's patterns.
     quantifier: Quantifier,
+    /// Each filter's patterns, by the filter's name.
     patterns: BTreeMap<String, Vec<Pattern>>,
 }
 

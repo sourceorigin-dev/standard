@@ -14,7 +14,9 @@ use crate::config::line_of;
 pub(super) struct TomlFile<T> {
     /// From the repository's root.
     pub(super) path: PathBuf,
+    /// Its text.
     text: String,
+    /// What `T` reads of it.
     pub(super) value: T,
 }
 

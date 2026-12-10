@@ -10,7 +10,7 @@ use super::workspaces::CargoWorkspace;
 
 /// The lints the standard requires the workspace to set to `warn`, as
 /// `[workspace.lints.<tool>] <lint>`.
-const REQUIRED: [(&str, &str); 13] = [
+const REQUIRED: [(&str, &str); 14] = [
     ("rust", "unsafe_code"),
     ("rust", "missing_docs"),
     ("clippy", "all"),
@@ -21,6 +21,7 @@ const REQUIRED: [(&str, &str); 13] = [
     ("clippy", "todo"),
     ("clippy", "unimplemented"),
     ("clippy", "dbg_macro"),
+    ("clippy", "missing_docs_in_private_items"),
     ("clippy", "allow_attributes"),
     ("clippy", "allow_attributes_without_reason"),
     ("clippy", "undocumented_unsafe_blocks"),
@@ -82,6 +83,7 @@ pub(super) struct LintLevel {
     tool: String,
     /// Its name in that table, such as `panic` or `pedantic`.
     name: String,
+    /// Its level.
     pub(super) level: Level,
     /// Its priority, 0 unless a table sets it.
     priority: i8,

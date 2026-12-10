@@ -43,14 +43,17 @@ impl Workspace<'_> {
 pub(super) enum Scope {
     /// Every crate, since `path` is in none, such as `Cargo.lock`.
     Workspace {
+        /// The changed path that reaches every crate.
         path: String,
     },
+    /// The crates the change reaches.
     Crates(BTreeSet<Crate>),
 }
 
 /// A crate a change reaches.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Crate {
+    /// Its package's name.
     pub(super) name: String,
     /// Whether it has a library, which doc tests need.
     pub(super) library: bool,
@@ -121,6 +124,7 @@ pub(super) struct Step {
     job: String,
     /// The command that runs it, narrowed to the crates the change reaches.
     pub(super) command: Vec<String>,
+    /// Whether it ran, and how it went.
     pub(super) outcome: Outcome,
 }
 
@@ -129,7 +133,9 @@ pub(super) struct Step {
 pub(super) enum Outcome {
     /// The change needs it here.
     ToRun,
+    /// It ran and passed.
     Passed,
+    /// It ran and failed.
     Failed,
     /// The change doesn't need it, for this reason.
     Skipped(String),

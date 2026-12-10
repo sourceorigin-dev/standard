@@ -18,6 +18,7 @@ pub(super) const ROOT: &str = "Cargo.toml";
 /// The root manifest.
 #[derive(Deserialize)]
 pub(super) struct RootManifest {
+    /// Its `[workspace]`.
     #[serde(default)]
     pub(super) workspace: Workspace,
 }
@@ -25,10 +26,12 @@ pub(super) struct RootManifest {
 /// The root manifest's `[workspace]`.
 #[derive(Default, Deserialize)]
 pub(super) struct Workspace {
+    /// Its `resolver`.
     pub(super) resolver: Option<Spanned<String>>,
     /// The dependencies crates inherit, each with its requirement.
     #[serde(default)]
     pub(super) dependencies: DependencyTable,
+    /// `[workspace.package]`.
     pub(super) package: Option<Spanned<WorkspacePackage>>,
     /// Each tool's table of lints, such as `clippy`'s, each lint with its
     /// setting.
@@ -42,6 +45,7 @@ pub(super) struct Workspace {
 /// The root manifest's `[workspace.metadata]`, reduced to Dylint's table.
 #[derive(Default, Deserialize)]
 pub(super) struct WorkspaceMetadata {
+    /// `[workspace.metadata.dylint]`.
     pub(super) dylint: Option<Spanned<Dylint>>,
 }
 
@@ -79,11 +83,16 @@ impl Workspace {
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(super) enum Setting {
+    /// A level alone, such as `"warn"`.
     Level(Level),
+    /// A table, such as `{ level = "warn", priority = -1 }`.
     Table {
+        /// Its `level`.
         level: Level,
+        /// Its `priority`.
         #[serde(default)]
         priority: i8,
+        /// Its `check-cfg`.
         #[serde(default, rename = "check-cfg")]
         check_cfg: Vec<String>,
     },
@@ -92,6 +101,7 @@ pub(super) enum Setting {
 /// The root manifest's `[workspace.package]`, which crates inherit from.
 #[derive(Deserialize)]
 pub(super) struct WorkspacePackage {
+    /// Its `edition`.
     pub(super) edition: Option<Spanned<String>>,
 }
 
@@ -101,12 +111,17 @@ pub(super) type DependencyTable = BTreeMap<Spanned<String>, toml::Value>;
 /// A workspace crate's manifest.
 #[derive(Deserialize)]
 pub(super) struct Manifest {
+    /// `[package]`.
     pub(super) package: Option<Spanned<Package>>,
+    /// `[lints]`.
     pub(super) lints: Option<Spanned<toml::Table>>,
+    /// `[dependencies]`.
     #[serde(default)]
     dependencies: DependencyTable,
+    /// `[dev-dependencies]`.
     #[serde(default, rename = "dev-dependencies")]
     dev_dependencies: DependencyTable,
+    /// `[build-dependencies]`.
     #[serde(default, rename = "build-dependencies")]
     build_dependencies: DependencyTable,
     /// Each target's own dependencies, such as `cfg(unix)`'s.
@@ -118,10 +133,13 @@ pub(super) struct Manifest {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) struct DependencyTables {
+    /// `dependencies`.
     #[serde(default)]
     dependencies: DependencyTable,
+    /// `dev-dependencies`.
     #[serde(default)]
     dev_dependencies: DependencyTable,
+    /// `build-dependencies`.
     #[serde(default)]
     build_dependencies: DependencyTable,
 }

@@ -23,6 +23,7 @@ pub struct Fix {
     /// The file whose violation it resolves, which a deviation scoped to
     /// that file keeps it from changing: `path`, unless it edits another.
     pub(super) resolves: PathBuf,
+    /// How it changes the file.
     edit: Edit,
 }
 
@@ -46,6 +47,7 @@ enum Edit {
 }
 
 impl Fix {
+    /// A fix of `path` that does `what` by `edit`, resolving `path`'s violation.
     fn of(path: impl Into<PathBuf>, what: String, edit: Edit) -> Self {
         let path = path.into();
         Self {
@@ -166,6 +168,7 @@ impl Fix {
         Ok(())
     }
 
+    /// The error that `first` and `second` both change the same lines of `path`.
     fn conflict(path: &Path, first: &Self, second: &Self) -> Error {
         Error::Conflict {
             path: path.to_owned(),
@@ -420,7 +423,9 @@ impl fmt::Display for Fix {
 /// make, which may resolve some of them or tighten what already passes.
 #[derive(Debug, Default)]
 pub(super) struct Checked {
+    /// Its violations.
     pub(super) findings: Vec<Finding>,
+    /// The fixes `--fix` can make.
     pub(super) fixes: Vec<Fix>,
 }
 

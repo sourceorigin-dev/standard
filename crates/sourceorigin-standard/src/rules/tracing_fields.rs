@@ -29,6 +29,7 @@ const MACROS: &[&str] = &[
 /// events, spans and `#[instrument]` functions record, and the
 /// `#[instrument]` functions that record their arguments.
 struct Fields<'a> {
+    /// The field names never recorded, from `standard.toml`'s `denied-fields`.
     denied: &'a [Listed],
 }
 

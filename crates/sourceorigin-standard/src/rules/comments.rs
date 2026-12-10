@@ -48,6 +48,7 @@ impl Comment {
             .is_some_and(|first| Self::starts_marked(first))
     }
 
+    /// Whether `line` starts with one of the [`MARKERS`].
     fn starts_marked(line: &str) -> bool {
         MARKERS.iter().any(|marker| line.starts_with(marker))
     }
@@ -141,11 +142,14 @@ impl DocBlock {
 /// Where each line of a file starts, to turn a span's line and column into
 /// a byte offset.
 struct Lines<'a> {
+    /// The file's text.
     text: &'a str,
+    /// The byte offset each line starts at.
     starts: Vec<usize>,
 }
 
 impl<'a> Lines<'a> {
+    /// The lines of `text`.
     fn of(text: &'a str) -> Self {
         let starts = std::iter::once(0)
             .chain(text.match_indices('\n').map(|(offset, _)| offset + 1))
@@ -174,9 +178,11 @@ impl<'a> Lines<'a> {
 
 /// Reads comments and doc blocks out of a file's tokens.
 pub(super) struct Scan<'a> {
+    /// The file's lines.
     lines: Lines<'a>,
     /// The byte range of every token, delimiters included.
     covered: Vec<Range<usize>>,
+    /// The doc blocks read so far.
     doc_blocks: Vec<DocBlock>,
 }
 
@@ -253,6 +259,7 @@ impl<'a> Scan<'a> {
         self.doc_blocks.extend(block.map(|(block, _)| block));
     }
 
+    /// Records `span` as covered by a token, unless it is empty.
     fn cover(&mut self, span: Span) {
         let range = self.lines.offset(span.start())..self.lines.offset(span.end());
         if !range.is_empty() {

@@ -16,8 +16,9 @@ pub(super) const CARGO_CONFIG: &str = ".cargo/config.toml";
 /// tasks.
 const DIRS: [&str; 3] = ["crates", "apps", "tools"];
 
-/// The crate `cargo xtask` runs, and its directory.
+/// The crate `cargo xtask` runs.
 const XTASK: &str = "xtask";
+/// The directory of [`XTASK`].
 const XTASK_DIR: &str = "tools/xtask";
 
 /// What `cargo xtask` stands for.
@@ -26,6 +27,7 @@ const ALIAS: &str = "run --locked --package xtask --";
 /// `.cargo/config.toml`, reduced to its aliases.
 #[derive(Deserialize)]
 pub(super) struct CargoConfig {
+    /// Each alias, by its name: a command line, or its words.
     #[serde(default)]
     alias: BTreeMap<String, Spanned<toml::Value>>,
 }

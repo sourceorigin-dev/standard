@@ -17,6 +17,7 @@ const SLEEPS: [&str; 2] = ["sleep", "sleep_until"];
 
 /// The sleeps of one file's test code.
 struct Sleeps<'a> {
+    /// The file.
     source: &'a Source,
     /// The lines of each test function's body whose clock tokio pauses.
     paused: Vec<RangeInclusive<usize>>,

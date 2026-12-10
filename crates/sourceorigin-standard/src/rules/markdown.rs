@@ -11,6 +11,7 @@ use super::text_file::TextFile;
 pub(super) struct MarkdownLine<'a> {
     /// From 1.
     pub(super) number: usize,
+    /// Its text, without its line ending.
     pub(super) text: &'a str,
 }
 

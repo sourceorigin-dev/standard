@@ -131,8 +131,11 @@ impl<'tcx> LateLintPass<'tcx> for WildcardEnumLocal {
 
 /// A `match` the source writes on an enum.
 struct EnumMatch<'a, 'tcx> {
+    /// The lint's context.
     cx: &'a LateContext<'tcx>,
+    /// The enum it matches on.
     adt: AdtDef<'tcx>,
+    /// Its arms.
     arms: &'tcx [Arm<'tcx>],
 }
 

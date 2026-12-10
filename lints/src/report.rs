@@ -8,8 +8,11 @@ use rustc_span::Span;
 
 /// A lint's finding, which [`Report::emit`] reports.
 pub(crate) struct Report {
+    /// The lint that found it.
     lint: &'static Lint,
+    /// What is wrong.
     message: String,
+    /// What to write instead.
     help: String,
 }
 

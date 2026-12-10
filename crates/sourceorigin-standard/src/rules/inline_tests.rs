@@ -23,7 +23,9 @@ const MIN_LINES: usize = 50;
 /// An inline `#[cfg(test)]` module at a file's top level that spans at
 /// least [`MIN_LINES`] lines and more than [`MAX_SHARE`] of the file's.
 pub(super) struct InlineTests<'a> {
+    /// The file it is in.
     pub(super) source: &'a Source,
+    /// The module.
     item: &'a syn::ItemMod,
     /// From its first attribute's line to its closing brace's, from 1.
     lines: RangeInclusive<usize>,
@@ -289,6 +291,8 @@ impl Body<'_> {
         lines
     }
 
+    /// Pushes onto `lines` each line, from 1, that continues a literal of
+    /// `tokens`, at any depth, from its second line to its last.
     fn collect_literal_lines(tokens: TokenStream, lines: &mut Vec<usize>) {
         for token in tokens {
             match token {

@@ -12,7 +12,9 @@ pub(super) const PATH: &str = "t3.json";
 
 /// `t3.json`, with its text for the lines of its scripts.
 pub(super) struct T3 {
+    /// Its text.
     text: String,
+    /// Its scripts.
     pub(super) scripts: Vec<Script>,
 }
 
@@ -20,6 +22,7 @@ pub(super) struct T3 {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Script {
+    /// The shell command it runs.
     pub(super) command: String,
     /// Whether it runs when a worktree is created.
     #[serde(default)]
@@ -29,6 +32,7 @@ pub(super) struct Script {
 /// `t3.json` as written.
 #[derive(Deserialize)]
 struct File {
+    /// Its scripts.
     #[serde(default)]
     scripts: Vec<Script>,
 }

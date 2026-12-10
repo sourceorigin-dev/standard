@@ -8,10 +8,15 @@ use serde::Deserialize;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Level {
+    /// `allow`: off.
     Allow,
+    /// `expect`: off, but a warning when it finds nothing.
     Expect,
+    /// `warn`: a warning.
     Warn,
+    /// `deny`: an error, which an inner attribute may lower.
     Deny,
+    /// `forbid`: an error, which nothing may lower.
     Forbid,
 }
 

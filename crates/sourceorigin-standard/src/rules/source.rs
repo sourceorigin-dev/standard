@@ -16,7 +16,9 @@ use crate::workspace::Workspace;
 pub(super) struct Source {
     /// From the repository's root.
     pub(super) path: PathBuf,
+    /// Its text.
     pub(super) text: String,
+    /// Its syntax tree.
     pub(super) syntax: syn::File,
     /// Every lint attribute in it, inner and outer, at any depth.
     pub(super) lints: Vec<LintAttribute>,
@@ -167,6 +169,7 @@ impl LintAttributes {
 /// `cfg_attr`.
 #[derive(Debug)]
 pub(super) struct LintAttribute {
+    /// The level it sets.
     pub(super) level: Level,
     /// The lints it names, such as `clippy::panic`.
     pub(super) lints: Vec<String>,

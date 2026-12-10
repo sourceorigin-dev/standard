@@ -15,12 +15,14 @@ pub(super) struct Node {
     /// The character of that line it starts at, from 0: for a quoted
     /// scalar, its opening quote.
     pub(super) column: usize,
+    /// Its value.
     pub(super) value: Value,
 }
 
 /// How a scalar is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Style {
+    /// Unquoted.
     Plain,
     /// In `'…'` or `"…"`.
     Quoted,
@@ -36,6 +38,7 @@ pub(super) enum Value {
     /// A scalar and its style. A `|` or `>` block's node starts on its
     /// text's first line rather than on the indicator's.
     Scalar(String, Style),
+    /// A sequence's items.
     Sequence(Vec<Node>),
     /// Each key with its value.
     Mapping(Vec<(Node, Node)>),
@@ -111,15 +114,21 @@ impl Node {
 struct Builder {
     /// The collections being built, innermost last.
     open: Vec<Open>,
+    /// Each anchored node, by the parser's ID for its anchor.
     anchors: BTreeMap<usize, Node>,
+    /// The document, once built.
     document: Option<Node>,
 }
 
 /// A collection being built.
 struct Open {
+    /// Its line, from 1.
     line: usize,
+    /// Its column, from 0.
     column: usize,
+    /// The parser's ID for its anchor, 0 when it has none.
     anchor: usize,
+    /// Its items so far.
     items: Vec<Node>,
     /// Whether it is a mapping, whose items alternate keys and values.
     mapping: bool,

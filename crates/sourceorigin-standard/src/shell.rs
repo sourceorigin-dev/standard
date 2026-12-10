@@ -5,7 +5,9 @@
 /// continues its command, as in a folded YAML block.
 #[derive(Clone, Copy)]
 pub(crate) struct Scan {
+    /// The byte of the line it is read from.
     pub(crate) from: usize,
+    /// Whether the next line continues its command.
     pub(crate) folds: bool,
 }
 
@@ -20,6 +22,7 @@ impl Scan {
 /// A word of a shell command.
 #[derive(Clone, Copy)]
 pub(crate) struct Word<'a> {
+    /// Its text, as written.
     pub(crate) text: &'a str,
     /// The line it is on, from 1.
     pub(crate) line: usize,
@@ -43,6 +46,7 @@ struct Line<'a> {
     number: usize,
     /// The byte of the script's line that `text` starts at.
     from: usize,
+    /// The part of the line it reads.
     text: &'a str,
     /// Whether it starts a command, rather than continuing one.
     starts: bool,
@@ -52,16 +56,22 @@ struct Line<'a> {
 /// current word starts at, and the character that closes it, `None` for a
 /// command of the script itself.
 struct Open<'a> {
+    /// Its words so far.
     words: Vec<Word<'a>>,
+    /// The byte of the line its current word starts at, while it reads one.
     start: Option<usize>,
+    /// The character that closes it, `None` for a command of the script itself.
     closer: Option<char>,
 }
 
 /// A script's commands as its lines are read: the script's own, those
 /// nested in it, the innermost last, and those done.
 struct Reader<'a> {
+    /// The script's own command being read.
     script: Open<'a>,
+    /// The nested commands being read, the innermost last.
     nested: Vec<Open<'a>>,
+    /// The commands read whole.
     done: Vec<Command<'a>>,
 }
 
@@ -70,8 +80,11 @@ struct Reader<'a> {
 /// whether it ends in a `\` that escapes the line's end, which continues
 /// its command.
 struct Code<'a> {
+    /// Its text before any comment.
     text: &'a str,
+    /// The byte of each `<<` outside quotes.
     shifts: Vec<usize>,
+    /// Whether it ends in a `\` that continues its command.
     continues: bool,
 }
 

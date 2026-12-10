@@ -25,42 +25,58 @@ const PATH: &str = PATHS[0];
 /// `deny.toml`, reduced to what the rule reads.
 #[derive(Deserialize)]
 pub(super) struct DenyConfig {
+    /// `[advisories]`.
     advisories: Option<Advisories>,
+    /// `[licenses]`.
     licenses: Option<Spanned<Licenses>>,
+    /// `[bans]`.
     bans: Option<Spanned<Bans>>,
+    /// `[sources]`.
     sources: Option<Spanned<Sources>>,
 }
 
+/// `[advisories]`, reduced to its ignored advisories.
 #[derive(Deserialize)]
 struct Advisories {
+    /// The advisories it ignores: each an ID, or a table with an `id` and a `reason`.
     #[serde(default)]
     ignore: Vec<Spanned<toml::Value>>,
 }
 
+/// `[licenses]`, reduced to the licenses it allows.
 #[derive(Deserialize)]
 struct Licenses {
+    /// The licenses it allows.
     #[serde(default)]
     allow: Vec<toml::Value>,
 }
 
+/// `[bans]`, reduced to `wildcards`.
 #[derive(Deserialize)]
 struct Bans {
+    /// Its `wildcards` setting.
     wildcards: Option<Spanned<String>>,
 }
 
+/// `[sources]`, reduced to what it does with an unknown source.
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 struct Sources {
+    /// Its `unknown-registry` setting.
     unknown_registry: Option<Spanned<String>>,
+    /// Its `unknown-git` setting.
     unknown_git: Option<Spanned<String>>,
 }
 
 /// A setting that must be `"deny"`.
 struct Denied<'a> {
+    /// Its table, such as `bans`.
     table: &'static str,
     /// Where its table starts, if there is one.
     table_at: Option<usize>,
+    /// Its key, such as `wildcards`.
     key: &'static str,
+    /// Its value, if it is set.
     value: Option<&'a Spanned<String>>,
 }
 

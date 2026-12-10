@@ -272,6 +272,7 @@ pub(crate) struct CrateBoundary {
 /// the files and crates its scope names.
 #[derive(Debug)]
 pub(crate) struct Deviation {
+    /// The rule it departs from.
     pub(crate) rule: Rule,
     /// Why, which the file must say.
     pub(crate) reason: String,
@@ -285,13 +286,16 @@ pub(crate) struct Deviation {
 /// matches, or in a crate `crates` names.
 #[derive(Debug)]
 pub(crate) struct Scope {
+    /// The globs of the files it applies to, each with its entry.
     pub(crate) paths: Vec<(GlobMatcher, Listed)>,
+    /// The crates it applies to.
     pub(crate) crates: Vec<Listed>,
 }
 
 /// A value of a list in `standard.toml`, with its line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Listed {
+    /// The value as written.
     pub(crate) value: String,
     /// Its line, from 1.
     pub(crate) line: usize,
@@ -355,6 +359,7 @@ impl Deviation {
 }
 
 impl Scope {
+    /// Whether it applies to a violation in `path`, of the crate `krate`.
     fn excuses(&self, path: &Path, krate: Option<&str>) -> bool {
         self.paths.iter().any(|(glob, _)| glob.is_match(path))
             || self
@@ -391,16 +396,27 @@ pub(crate) struct Builds {
 struct File {
     /// Each rule the repository departs from, and why.
     deviations: BTreeMap<Spanned<Rule>, Written>,
+    /// `[check-changed]`.
     check_changed: CheckChanged,
+    /// `unsafe-modules`.
     unsafe_modules: Vec<Spanned<String>>,
+    /// `no-json-macro`.
     no_json_macro: Vec<Spanned<String>>,
+    /// `route-modules`.
     route_modules: Vec<Spanned<String>>,
+    /// `denied-fields`.
     denied_fields: Vec<Spanned<String>>,
+    /// `[comments]`.
     comments: Comments,
+    /// `anyhow-crates`.
     anyhow_crates: Vec<Spanned<String>>,
+    /// `[[crate-boundaries]]`.
     crate_boundaries: Vec<WrittenBoundary>,
+    /// `cargo-in-ci`.
     cargo_in_ci: Vec<Spanned<String>>,
+    /// `ci-watchers`.
     ci_watchers: Vec<Spanned<String>>,
+    /// `[wording]`: each rejected spelling, with the one to write instead.
     wording: BTreeMap<Spanned<String>, String>,
     /// The settings of the pull request checks (`.github/workflows/pr-checks.yml`
     /// in sourceorigin-standard), which read and validate it themselves.
@@ -412,16 +428,21 @@ struct File {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenBoundary {
+    /// The crate the boundary holds for.
     #[serde(rename = "crate")]
     krate: Spanned<String>,
+    /// The crates it must not depend on.
     forbidden: Vec<String>,
+    /// What the crate is, completing a violation's "but it …".
     reason: String,
 }
 
 /// A deviation as written: its reason alone, for everywhere, or a table
 /// with its reason and scope.
 enum Written {
+    /// A bare reason: the deviation applies everywhere.
     Everywhere(String),
+    /// A table: the deviation applies where its scope says.
     Scoped(WrittenScope),
 }
 
@@ -429,9 +450,12 @@ enum Written {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenScope {
+    /// Why the repository departs from the rule.
     reason: String,
+    /// Globs of the files it applies to.
     #[serde(default)]
     paths: Vec<Spanned<String>>,
+    /// The crates it applies to.
     #[serde(default)]
     crates: Vec<Spanned<String>>,
 }

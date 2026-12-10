@@ -14,6 +14,7 @@ pub(super) const PATH: &str = ".config/nextest.toml";
 /// `.config/nextest.toml`, reduced to its profiles.
 #[derive(Default, Deserialize)]
 pub(super) struct NextestConfig {
+    /// Each profile, by its name.
     #[serde(default)]
     profile: BTreeMap<String, Profile>,
 }
@@ -21,9 +22,12 @@ pub(super) struct NextestConfig {
 /// A profile, or one of its overrides.
 #[derive(Deserialize)]
 struct Profile {
+    /// Its `slow-timeout`.
     #[serde(rename = "slow-timeout")]
     slow_timeout: Option<Spanned<toml::Value>>,
+    /// Its `retries`.
     retries: Option<Spanned<toml::Value>>,
+    /// Its overrides.
     #[serde(default)]
     overrides: Vec<Profile>,
 }

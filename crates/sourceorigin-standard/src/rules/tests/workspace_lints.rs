@@ -127,7 +127,7 @@ fn a_group_sits_at_a_negative_priority_which_fix_sets_to_minus_one() {
             "Cargo.toml:13: `clippy::pedantic` has priority 0: give it a negative priority, such \
              as `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
-            "Cargo.toml:27: `clippy::all` has priority 0: give it a negative priority, such as \
+            "Cargo.toml:28: `clippy::all` has priority 0: give it a negative priority, such as \
              `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
         ]
@@ -192,7 +192,7 @@ fn a_turned_off_lint_is_allow_and_counts_against_no_budget() {
     assert_eq!(
         fixture.violations(Rule::WorkspaceLints),
         [
-            "Cargo.toml:25: `clippy::too_many_lines` is `warn`, but the standard sets no cap on \
+            "Cargo.toml:26: `clippy::too_many_lines` is `warn`, but the standard sets no cap on \
              a function's length: make it `allow` (workspace-lints)"
         ]
     );

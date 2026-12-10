@@ -15,11 +15,14 @@ pub(super) type Settings = BTreeMap<Spanned<String>, toml::Value>;
 /// A value a setting must have.
 #[derive(Clone, Copy)]
 pub(super) enum Value {
+    /// A string.
     Str(&'static str),
+    /// A boolean.
     Bool(bool),
 }
 
 impl Value {
+    /// Whether `value` is this value.
     fn is(self, value: &toml::Value) -> bool {
         match self {
             Self::Str(wanted) => value.as_str() == Some(wanted),

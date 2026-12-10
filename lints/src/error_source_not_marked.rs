@@ -76,6 +76,7 @@ struct Attributes {
 }
 
 impl Attributes {
+    /// The attributes, interned.
     fn new() -> Self {
         Self {
             error: Symbol::intern("error"),

@@ -13,6 +13,7 @@ use crate::workspace::{CommandError, JustDumpError, Workspace};
 pub(super) struct Justfile {
     /// The recipe `just` alone runs.
     pub(super) first: Option<String>,
+    /// Each recipe, by its name.
     pub(super) recipes: BTreeMap<String, Recipe>,
 }
 
@@ -21,13 +22,16 @@ pub(super) struct Justfile {
 pub(super) struct Recipe {
     /// Each line, as fragments: text, or an interpolation.
     body: Vec<Vec<serde_json::Value>>,
+    /// The recipes it runs first.
     pub(super) dependencies: Vec<Dependency>,
+    /// Its parameters.
     pub(super) parameters: Vec<Parameter>,
 }
 
 /// A recipe another runs first.
 #[derive(Debug, Deserialize)]
 pub(super) struct Dependency {
+    /// Its name.
     pub(super) recipe: String,
 }
 

@@ -9,10 +9,13 @@ use crate::config::{self, Wording};
 
 /// An occurrence of a rejected spelling in a line.
 struct Rejected<'w> {
-    /// Its bytes in the line.
+    /// Its first byte in the line.
     start: usize,
+    /// The byte after its last.
     end: usize,
+    /// The spelling as written.
     spelling: &'w str,
+    /// The spelling to write instead.
     preferred: &'w str,
 }
 
