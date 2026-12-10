@@ -77,7 +77,8 @@ fn condition(workflow: &Workflow, job: &str, recipe: &str) -> Condition {
 /// matrix job as one job per leg, named by its entry's `name` or its
 /// script's first line, running its script where the step runs
 /// `${{ matrix.run }}`. An output reading two filters starts its jobs on
-/// either.
+/// either, and a job's `if:` joined by `&&` to `github.event_name != 'push'`
+/// starts it on its outputs.
 #[test]
 fn jobs_are_read_from_the_workflow() {
     let jobs = |source: &str| {
@@ -115,6 +116,12 @@ fn jobs_are_read_from_the_workflow() {
         jobs(&two)[3],
         job("ui", "`docs` or `ui`", "ui-check, test-playwright")
     );
+    let not_push = WORKFLOW.replace(
+        "    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.deny == 'true'",
+        "    if: ${{ github.event_name != 'push' && (needs.changes.outputs.rust == 'true' || \
+         needs.changes.outputs.deny == 'true') }}",
+    );
+    assert_eq!(jobs(&not_push), jobs(WORKFLOW));
     let cmd = WORKFLOW
         .replace("            run: |", "            cmd: |")
         .replace(
@@ -129,9 +136,10 @@ fn jobs_are_read_from_the_workflow() {
 /// output in a step's `if:` it doesn't evaluate, an output reading a filter
 /// the filters file lacks, arguments the table doesn't state the local
 /// command for, a `just` named by an expression or run in another
-/// `working-directory`, and a command that is an expression no matrix entry
+/// `working-directory`, a command that is an expression no matrix entry
 /// gives, as in a matrix holding more than `include`, or after `&&` or an
-/// assignment.
+/// assignment, and a job's `if:` that negates an output or joins it by
+/// `||` to another condition, such as `github.event_name == 'pull_request'`.
 #[test]
 fn drifts_are_named() {
     let cases = [
@@ -234,6 +242,23 @@ fn drifts_are_named() {
             .collect(),
         ),
         (
+            "  docs:\n",
+            "  docs:\n    if: needs.changes.outputs.rust != 'true'\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "if: needs.changes.outputs.rust != 'true'".to_owned(),
+            }],
+        ),
+        (
+            "  docs:\n",
+            "  docs:\n    if: github.event_name == 'pull_request' || needs.changes.outputs.rust == 'true'\n",
+            vec![Drift::Unreadable {
+                job: "docs".to_owned(),
+                script: "if: github.event_name == 'pull_request' || needs.changes.outputs.rust == 'true'"
+                    .to_owned(),
+            }],
+        ),
+        (
             "    runs-on: ubuntu-latest\n",
             "    defaults:\n      run:\n        working-directory: site\n",
             vec![Drift::Unreadable {
@@ -260,22 +285,34 @@ fn drifts_are_named() {
     );
 }
 
-/// A step's `if:` reading `changes` outputs runs it only for their filters;
-/// one reading none, such as `runner.os == 'Linux'`, runs whenever its job
-/// does, and so does a recipe another step runs unconditionally.
+/// A step's `if:` reading `changes` outputs, bare or inside `${{ … }}`,
+/// runs it only for their filters; one reading none, such as
+/// `runner.os == 'Linux'`, or with text around its `${{ … }}`, which CI
+/// reads as a non-empty string, runs whenever its job does, and so does a recipe
+/// another step runs unconditionally.
 #[test]
 fn a_step_runs_when_its_own_if_holds() {
-    let workflow = Workflow::parse(WORKFLOW, Modules::default()).expect("the workflow parses");
-    let audit = condition(&workflow, "checks", "audit");
-    assert_eq!(audit.to_string(), "`deny`");
-    assert!(audit.holds(&set(&["rust", "deny"])));
-    assert!(!audit.holds(&set(&["rust"])));
-    assert!(condition(&workflow, "checks", "fmt-check").holds(&set(&[])));
+    let wrapped = WORKFLOW.replace(
+        "      - if: needs.changes.outputs.deny == 'true'",
+        "      - if: ${{ needs.changes.outputs.deny == 'true' }}",
+    );
+    for source in [WORKFLOW, &wrapped] {
+        let workflow = Workflow::parse(source, Modules::default()).expect("the workflow parses");
+        let audit = condition(&workflow, "checks", "audit");
+        assert_eq!(audit.to_string(), "`deny`");
+        assert!(audit.holds(&set(&["rust", "deny"])));
+        assert!(!audit.holds(&set(&["rust"])));
+        assert!(condition(&workflow, "checks", "fmt-check").holds(&set(&[])));
+    }
 
     for (from, to) in [
         (
             "      - run: just ui-check\n",
             "      - if: runner.os == 'Linux'\n        run: just ui-check\n",
+        ),
+        (
+            "      - run: just ui-check\n",
+            "      - if: \"${{ needs.changes.outputs.deny == 'true' }} \"\n        run: just ui-check\n",
         ),
         (
             "      - run: just ui-check\n",
