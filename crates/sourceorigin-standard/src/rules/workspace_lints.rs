@@ -42,7 +42,7 @@ pub(super) struct TurnedOff {
 }
 
 /// The Clippy lints the standard turns off.
-const TURNED_OFF: [TurnedOff; 3] = [
+const TURNED_OFF: [TurnedOff; 4] = [
     TurnedOff {
         lint: "too_many_lines",
         dylint: false,
@@ -59,6 +59,12 @@ const TURNED_OFF: [TurnedOff; 3] = [
         dylint: false,
         why: "replaces it with the rule `parent-mod-rs`, which passes a `foo.rs` whose only child \
               modules are tests",
+    },
+    TurnedOff {
+        lint: "trivially_copy_pass_by_ref",
+        dylint: false,
+        why: "doesn't hold it: serde passes a field by reference to the functions \
+              `skip_serializing_if` and `serialize_with` name",
     },
 ];
 

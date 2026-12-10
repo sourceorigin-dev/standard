@@ -26,7 +26,9 @@ three ways:
   `map_err_ignore`, which spares an error that carries nothing. A workspace
   that loads them sets Clippy's to `allow`, and an exception names the
   Dylint lint. Nothing caps a function's length, so Clippy's
-  `too_many_lines` is `allow` too.
+  `too_many_lines` is `allow` too, and so is `trivially_copy_pass_by_ref`,
+  as serde passes a field by reference to the functions its attributes
+  name.
 - **PR checks:** the `standard / pr-checks` workflow checks the pull request
   itself: its title and description, a Dependencies section for a new
   dependency, a Measured section judging each hit of a changed rule or

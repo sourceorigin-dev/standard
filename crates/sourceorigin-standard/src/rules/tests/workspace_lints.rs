@@ -127,7 +127,7 @@ fn a_group_sits_at_a_negative_priority_which_fix_sets_to_minus_one() {
             "Cargo.toml:13: `clippy::pedantic` has priority 0: give it a negative priority, such \
              as `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
-            "Cargo.toml:27: `clippy::all` has priority 0: give it a negative priority, such as \
+            "Cargo.toml:28: `clippy::all` has priority 0: give it a negative priority, such as \
              `priority = -1`, so a single lint can override it without failing Clippy's \
              `lint_groups_priority` (workspace-lints)",
         ]
