@@ -24,8 +24,10 @@ struct Sleeps<'a> {
 
 impl Inspect for Sleeps<'_> {
     fn function(&mut self, function: Function<'_>, _scope: Scope, _found: &mut Found<'_>) {
-        if function.attributes.iter().any(Self::pauses) {
-            let span = function.body.span();
+        if let Some(body) = function.body
+            && function.attributes.iter().any(Self::pauses)
+        {
+            let span = body.span();
             self.paused.push(span.start().line..=span.end().line);
         }
     }

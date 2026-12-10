@@ -38,6 +38,7 @@ mod recipes_only;
 mod report;
 mod route_literals;
 mod rustfmt_config;
+mod safety_section;
 mod scheduled_audit;
 mod skills;
 mod t3_setup;
