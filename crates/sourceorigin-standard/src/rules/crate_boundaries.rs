@@ -9,8 +9,9 @@ use crate::metadata::{DependencyKind, Package};
 
 impl Repository {
     /// Each forbidden crate a bounded crate reaches, through its normal and
-    /// build dependencies and those of the workspace crates they lead to,
-    /// and each boundary naming no workspace crate.
+    /// build dependencies (and its dev-dependencies, when its boundary says
+    /// so) and the normal and build dependencies of the workspace crates
+    /// they lead to, and each boundary naming no workspace crate.
     pub(super) fn crate_boundaries(&self) -> Vec<Finding> {
         let packages: BTreeMap<&str, &Package> = self
             .workspace
@@ -60,10 +61,11 @@ impl Repository {
         let mut queue = VecDeque::from([(package, Vec::new())]);
         let mut findings = Vec::new();
         while let Some((from, via)) = queue.pop_front() {
+            let counts_dev = boundary.dev_dependencies && via.is_empty();
             for dependency in from
                 .dependencies
                 .iter()
-                .filter(|dependency| dependency.kind != Some(DependencyKind::Dev))
+                .filter(|dependency| counts_dev || dependency.kind != Some(DependencyKind::Dev))
             {
                 let name = dependency.name.as_str();
                 if name == package.name || !reached.insert(name) {
