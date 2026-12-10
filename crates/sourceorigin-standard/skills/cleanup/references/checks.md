@@ -23,7 +23,11 @@ propose. Fix what you can without changing behaviour; report the rest.
 6. **Invariants.** Is each `// INVARIANT:` comment still true, does the code
    still rely on it, and could a type or a test hold it instead? Is each
    `// EXTERNAL:` comment still true at the version `Cargo.lock` pins, and
-   could a wrapper type hold it instead?
+   could a wrapper type hold it instead? Does each `// SAFETY:` comment say
+   how its block meets each requirement of the callee's `# Safety` section,
+   rather than restate what the block does? A handle's validity and owner,
+   the lock that gives the synchronization an API requires, and how long
+   the memory a call reads lives are such requirements.
 7. **Workarounds.** Which code is contorted only to pass a rule: a doc
    comment split only to stay under a cap, text hidden in a string literal, a
    comment's words packed into a long name, a `let _ =` or a rename only to
@@ -31,7 +35,11 @@ propose. Fix what you can without changing behaviour; report the rest.
    deviation, a change, or a better fix. A rename or reshape that makes the
    behaviour obvious without a comment is the fix, not a workaround.
 8. **Errors.** Are failures a caller can tell apart separate variants, and
-   indistinguishable ones merged? Does each rejection name the parameter or
+   indistinguishable ones merged? Does each crate's error wrap the errors of
+   the crates below it as variants, such as
+   `Error::Platform(#[from] platform::Error)`, rather than flatten them into
+   strings? At an `anyhow` edge, does each step add `.context`, so the chain
+   says what was being done? Does each rejection name the parameter or
    limit, without leaking a secret or an account's existence? Is an error
    logged more than once? Does each `expect` message say what held?
 9. **Validation.** Which functions take a raw `String`, `&str` or number for
