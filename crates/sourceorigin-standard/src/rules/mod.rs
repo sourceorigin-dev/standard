@@ -426,12 +426,14 @@ rules! {
     InlineTests = "inline-tests" => inline_tests,
     /// `Duration::from_*` with a number, or arithmetic on numbers, sits only
     /// in a `const` or `static` item, a `const fn` or test code: a limit,
-    /// timeout or size is a named constant. Test code is what a test
-    /// attribute such as `#[tokio::test]`, or a `cfg` requiring `test` or a
-    /// feature named for tests (`test-util`), marks, the files such a
-    /// module declares, and integration tests and benchmarks. No rule that
-    /// walks a file's syntax, this one included, reads a Dylint library's UI
-    /// cases, a lint's inputs.
+    /// timeout or size is a named constant. Test code is the item, a macro
+    /// invocation's included, statement (a `let`, a macro, or an expression
+    /// such as an `if`, a block or a call), match arm, field, variant or
+    /// field value a test attribute such as `#[tokio::test]`, or a `cfg`
+    /// requiring `test` or a feature named for tests (`test-util`), marks,
+    /// the files such a module declares, and integration tests and
+    /// benchmarks. No rule that walks a file's syntax, this one included,
+    /// reads a Dylint library's UI cases, a lint's inputs.
     InlineLimits = "inline-limits" => inline_limits,
     /// Code outside tests, in the crates `standard.toml`'s `no-json-macro`
     /// lists, invokes no `json!`: it serializes structs. Each name there is

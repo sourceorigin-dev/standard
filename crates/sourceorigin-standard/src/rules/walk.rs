@@ -16,8 +16,9 @@ use super::{Finding, Repository};
 /// Where an expression sits.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Scope {
-    /// In test code: a file of tests, or an item `#[cfg(test)]` or a test
-    /// attribute marks.
+    /// In test code: a file of tests, or an item, statement, match arm,
+    /// field, variant or field value `#[cfg(test)]` or a test attribute
+    /// marks.
     pub(super) test: bool,
     /// In a `const` or `static` item, or a `const fn`.
     pub(super) constant: bool,
@@ -133,6 +134,44 @@ impl Repository {
     }
 }
 
+/// A statement, read for the attributes it starts with.
+trait Statement {
+    /// The outer attributes before a `let`, an expression or a macro; none
+    /// before an item, which sets its own scope. syn hangs an expression's
+    /// on its leftmost operand, as `a` of `#[cfg(test)] a + b;`.
+    fn attributes(&self) -> &[syn::Attribute];
+}
+
+impl Statement for syn::Stmt {
+    fn attributes(&self) -> &[syn::Attribute] {
+        let mut expression = match self {
+            Self::Local(local) => return &local.attrs,
+            Self::Macro(call) => return &call.attrs,
+            Self::Expr(expression, _) => expression,
+            Self::Item(_) => return &[],
+        };
+        while let Expr::Assign(syn::ExprAssign { left, .. })
+        | Expr::Binary(syn::ExprBinary { left, .. })
+        | Expr::Cast(syn::ExprCast { expr: left, .. }) = expression
+        {
+            expression = left;
+        }
+        macro_rules! attributes {
+            ($($variant:ident)*) => {
+                match expression {
+                    $(Expr::$variant(node) => &node.attrs,)*
+                    _ => &[],
+                }
+            };
+        }
+        attributes!(
+            Array Async Await Block Break Call Closure Const Continue Field ForLoop Group If Index
+            Infer Let Lit Loop Macro Match MethodCall Paren Path Range RawAddr Reference Repeat
+            Return Struct Try TryBlock Tuple Unary Unsafe While Yield
+        )
+    }
+}
+
 /// Visits each item kind in the scope its attributes set, in a constant
 /// scope where `const` holds of it, and passes the function `fn` finds in
 /// it to [`Inspect::function`]. Its own items are a trait impl's where
@@ -183,7 +222,12 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
         visit_item_enum(syn::ItemEnum), inspect item_enum;
         visit_impl_item_type(syn::ImplItemType), inspect impl_type;
         visit_item_type(syn::ItemType);
+        visit_item_macro(syn::ItemMacro);
         visit_trait_item_type(syn::TraitItemType);
+        visit_arm(syn::Arm);
+        visit_field(syn::Field);
+        visit_variant(syn::Variant);
+        visit_field_value(syn::FieldValue);
         visit_item_const(syn::ItemConst) const |_| true;
         visit_item_static(syn::ItemStatic) const |_| true;
         visit_impl_item_const(syn::ImplItemConst) const |_| true;
@@ -207,10 +251,11 @@ impl<'ast, I: Inspect> Visit<'ast> for Walk<'_, I> {
     }
 
     fn visit_stmt(&mut self, statement: &'ast syn::Stmt) {
-        let outer = self.scope.statement;
+        let outer = self.scope;
         self.scope.statement = statement.span().start().line;
+        self.scope.test |= statement.attributes().test();
         visit::visit_stmt(self, statement);
-        self.scope.statement = outer;
+        self.scope = outer;
     }
 
     fn visit_type_path(&mut self, path: &'ast syn::TypePath) {

@@ -57,6 +57,19 @@ other_enum! {
         Started => "event_started",
     }
 }
+fn known(code: &str) -> bool {
+    match code {
+        #[cfg(test)]
+        "not_found" => true,
+        _ => false,
+    }
+}
+#[cfg(test)]
+lazy_static! { static ref X: &str = "not_found"; }
+fn logged() {
+    #[cfg(test)]
+    tracing::info!(code = "not_found"; "seen");
+}
 "#;
 
 #[test]
