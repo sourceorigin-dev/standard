@@ -1,0 +1,52 @@
+# Keeps one issue open while a workflow's checks fail on main: opens it on
+# the first failure, comments on it on each later one, and closes it once a
+# run passes again. A repository calls it as a job needing the jobs it
+# reports on (see the crate's README).
+
+name: Report failures on main
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The issue's title, which identifies it.
+        type: string
+        required: true
+      needs:
+        description: The caller's `toJSON(needs)`; a job that failed or was cancelled fails the run.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: report
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ inputs.title }}
+          NEEDS: ${{ inputs.needs }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # A job that hits its timeout reports `cancelled`.
+        run: |
+          failed=$(jq '[.[].result] | any(. == "failure" or . == "cancelled")' <<<"$NEEDS")
+          issue=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
+          if [ "$failed" = true ]; then
+            body="$GITHUB_WORKFLOW failed on $GITHUB_SHA ($GITHUB_EVENT_NAME): [run]($RUN)."
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --title "$TITLE" --body "$body"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "$GITHUB_WORKFLOW passed again on $GITHUB_SHA: [run]($RUN)."
+          fi

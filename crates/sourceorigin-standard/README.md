@@ -437,6 +437,34 @@ the code. A merge group passes them, its pull requests having passed.
 /deny.toml     @PiquelChips
 ```
 
+## Reporting failures on `main`
+
+A check that runs after merging, such as a scheduled audit or a nightly
+build, fails with no pull request to show it. `.github/workflows/report.yml`
+keeps one issue open while it fails on `main`. Call it as the last job of
+the workflow, needing the jobs it reports on:
+
+```yaml
+jobs:
+  # Keeps an issue open while the audit fails on main.
+  report:
+    needs: audit
+    if: ${{ !cancelled() }}
+    uses: sourceorigin-dev/standard/.github/workflows/report.yml@<sha> # v0.2.0
+    permissions:
+      issues: write
+    with:
+      title: Dependency audit fails on main
+      needs: ${{ toJSON(needs) }}
+```
+
+The run fails when a job it needs failed or was cancelled, as one that
+hits its timeout is. On the first failing run, the workflow opens an issue
+titled `title`, linking the run. Each later failing run comments on it, and
+the first passing run closes it. The title identifies the issue, so give
+each workflow its own. `if: ${{ !cancelled() }}` runs the job after a
+failure, and on any branch but `main` it does nothing.
+
 ## `check-changed`
 
 Runs CI's quick checks for only what changed since the merge base with

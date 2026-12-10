@@ -24,3 +24,14 @@ jobs:
         with:
           tool: just,cargo-deny
       - run: just audit
+
+  # Keeps an issue open while the audit fails on main.
+  report:
+    needs: audit
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/report.yml
+    permissions:
+      issues: write
+    with:
+      title: Dependency audit fails on main
+      needs: ${{ toJSON(needs) }}
