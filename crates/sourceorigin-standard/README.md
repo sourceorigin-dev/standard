@@ -331,6 +331,9 @@ written once and can't drift apart:
   second model tries to refute it, and the owner picks from one ranked list
   which suggestions ship as pull requests.
 
+Each opens with a short scope rule that points at the "Scope" section of
+the repository's `AGENTS.md`.
+
 `cargo xtask standard skills` writes each into `.agents/skills/<name>/`,
 its `SKILL.md` saying it is synced and where to change it, and appends
 `.agents/skills/<name>/** linguist-generated` to `.gitattributes` where no
