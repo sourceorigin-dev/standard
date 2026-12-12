@@ -50,12 +50,14 @@ at most 8 delegates at a time, across Review and Verify.
    reviewer. Pick `CARGO_BUILD_JOBS` as that section does.
 2. For each area, start a `delegate_task` on one review model, alternating
    between the two, with the `role` and `target.options` the cleanup pass's
-   Review section gives that model's reviews, and its fallback when one is
-   over its limit. Start it without a worktree: it only reads your checkout
-   of `origin/main`, so keep that checkout on it until the reviews and
+   Review section gives that model's reviews. If one is over its limit for
+   more than about an hour, the other takes its areas. If both are, wait:
+   the implementation model verifies the findings, so it never reviews an
+   area. Start it without a worktree: it only reads your checkout of
+   `origin/main`, so keep that checkout on it until the reviews and
    verifications end. The task says to follow
-   `.agents/skills/review-pass/references/reviewer.md`, and names the area
-   and its paths and what the other areas hold.
+   `.agents/skills/review-pass/references/reviewer.md`,
+   and names the area and its paths and what the other areas hold.
 3. Merge each report into the ledger as it arrives. Number each finding
    `REVIEW-1`, `REVIEW-2` and so on, never `#1`, which GitHub links to an
    issue or PR. Merge duplicates, and findings from several areas that are

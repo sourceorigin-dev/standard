@@ -195,9 +195,9 @@ a slot for nothing, and a T3 restart loses the wait.
 - Judgement calls go to the owner, with your recommendation.
 - If a review model is over its limit and the limit resets within about an
   hour, wait: T3 resumes the delegate then. Otherwise stop the delegate with
-  `task_cancel`, so it can't report late. Then review with the other review
-  model alone, or with the implementation model if both are over their
-  limits, and say so.
+  `task_cancel`, so it can't report late: it leaves the round. Then review
+  with the other review model alone, or with the implementation model if
+  both are over their limits, and say so.
 
 The docs lane's PR changes wording on purpose, so its reviewers work
 without the review brief. Their task says to work at the head SHA without
