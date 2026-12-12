@@ -520,6 +520,12 @@ pub enum Error {
     /// A file a rule reads couldn't be read, or isn't UTF-8 text.
     #[error(transparent)]
     Read(#[from] ReadError),
+    /// The Origin working copy or an ignore file could not be read.
+    #[error("list Origin workspace files")]
+    Walk(#[from] ignore::Error),
+    /// A workspace path cannot be represented as text.
+    #[error("workspace path {0:?} isn't UTF-8")]
+    NonUtf8Path(PathBuf),
     /// A file selector could not be compiled.
     #[error("compile workspace file glob")]
     Glob(#[from] globset::Error),
@@ -731,6 +737,11 @@ impl Repository {
     /// Loads everything the rules read, so the rules themselves can't
     /// fail.
     fn load(root: &Path) -> Result<Loaded, Error> {
+        Self::load_with_paths(root, None)
+    }
+
+    /// Loads the repository using the caller's file list when supplied.
+    fn load_with_paths(root: &Path, paths: Option<BTreeSet<String>>) -> Result<Loaded, Error> {
         let metadata = match Metadata::load(Workspace::new(root)) {
             Ok(metadata) => metadata,
             Err(MetadataError::Command(CommandError::Failed { stderr, .. })) => {
@@ -738,7 +749,11 @@ impl Repository {
             }
             Err(error) => return Err(error.into()),
         };
-        let files = Workspace::new(root).inventory("**")?;
+        let workspace = Workspace::new(root);
+        let files = match paths {
+            Some(paths) => workspace.with_paths(paths),
+            None => workspace.inventory("**")?,
+        };
         let (sources, unparsed) = Source::load_all(&files)?;
         let mut unreadable = Unreadable::default();
         let budget = Budget::load(root, &mut unreadable)?;
@@ -897,6 +912,18 @@ pub fn check(root: &Path) -> Result<Vec<Violation>, Error> {
     Ok(Repository::load(root)?.violations())
 }
 
+/// Checks the same rules as [`check`] with the working copy's complete file
+/// list. Pass all present paths relative to `root` with `/` separators,
+/// including tracked files matched by ignore rules. The rules read their
+/// contents from disk. Use this when the caller can list a native snapshot.
+///
+/// # Errors
+///
+/// As for [`check`].
+pub fn check_with_paths(root: &Path, paths: BTreeSet<String>) -> Result<Vec<Violation>, Error> {
+    Ok(Repository::load_with_paths(root, Some(paths))?.violations())
+}
+
 /// Makes every mechanical fix the rules know in the repository at `root`,
 /// such as adding `[lints] workspace = true` or lowering a budget of
 /// `budget.toml` to what the crate holds, and returns them. Each is an edit
@@ -937,8 +964,8 @@ pub fn report(root: &Path) -> Result<Report, Error> {
 /// Writes the crate's skills (`standard`, `cleanup`, `docs` and
 /// `review-pass`) into `.agents/skills` of the repository at `root`, appends
 /// to `.gitattributes` a `linguist-generated` line for each skill it doesn't
-/// mark yet, removes the files of synced skills the crate no longer ships,
-/// and returns what it changed.
+/// mark yet, and returns what it changed. It removes obsolete files only
+/// when the workspace can confirm a tracked copy.
 /// `cargo xtask standard skills` calls it; [`fix`] does it too.
 ///
 /// # Errors

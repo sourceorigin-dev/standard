@@ -9,6 +9,7 @@ use super::fix::{Checked, Fix};
 use super::skills::{DIR as SKILLS, MARKER, Skill};
 use super::text_file::TextFile;
 use super::{Error, Files, Finding, Repository};
+use crate::vcs::Tracked;
 
 /// The agents' instructions, from the repository's root.
 pub(super) const AGENTS_MD: &str = "AGENTS.md";
@@ -36,7 +37,7 @@ pub(super) struct AgentFiles {
     /// from the crate.
     claude_synced: BTreeSet<String>,
     /// The tracked files under `.claude/skills`.
-    claude_tracked: BTreeSet<String>,
+    claude_tracked: Tracked,
     claude_modified: BTreeSet<String>,
 }
 
@@ -192,26 +193,27 @@ impl AgentFiles {
             let skill = name.filter(|name| Skill::ships(name));
             if let Some(skill) = skill {
                 let synced = self.claude_synced.contains(skill);
-                let tracked = self.claude_tracked.contains(path);
-                let modified = self.claude_modified.contains(path);
+                let protected = self.claude_tracked.protected(Path::new(path)).or_else(|| {
+                    self.claude_modified
+                        .contains(path)
+                        .then_some("it has changes git hasn't committed")
+                });
+                let advice = if !synced {
+                    ", or rename it if it is the repository's own".to_owned()
+                } else if let Some(why) = protected {
+                    format!(" ({why}, so `--fix` leaves it)")
+                } else {
+                    String::new()
+                };
                 findings.push(Finding {
                     path: path.into(),
                     line: 1,
                     message: format!(
                         "a copy of sourceorigin-standard's `{skill}` skill under {CLAUDE_SKILLS}, \
-                     which `cargo xtask standard skills` writes under {SKILLS}: delete it{}",
-                        if !synced {
-                            ", or rename it if it is the repository's own"
-                        } else if !tracked {
-                            " (git doesn't track it, so `--fix` leaves it)"
-                        } else if modified {
-                            " (it has changes git hasn't committed, so `--fix` leaves it)"
-                        } else {
-                            ""
-                        }
+                         which `cargo xtask standard skills` writes under {SKILLS}: delete it{advice}"
                     ),
                 });
-                if synced && tracked && !modified {
+                if synced && protected.is_none() {
                     fixes.push(Fix::delete(
                         path,
                         format!("delete the old copy of the `{skill}` skill"),

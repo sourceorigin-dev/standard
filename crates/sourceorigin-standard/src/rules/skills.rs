@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::fix::{Checked, Fix};
 use super::{Error, Finding, Repository};
 use crate::File;
-use crate::vcs::{Files, Generated};
+use crate::vcs::{Files, Generated, Tracked};
 
 /// Where a repository's skills live, from its root.
 pub(super) const DIR: &str = ".agents/skills";
@@ -96,7 +96,7 @@ impl Skill {
 pub(super) struct Synced {
     /// Each directory holding a listed file, by name.
     dirs: BTreeMap<String, SkillDir>,
-    tracked: BTreeSet<PathBuf>,
+    tracked: Tracked,
     /// The names of the crate's skills with a copy `.gitattributes` doesn't
     /// mark `linguist-generated`, and none unsets it on.
     unmarked: BTreeSet<&'static str>,
@@ -120,7 +120,7 @@ impl Synced {
     /// copies `.gitattributes` marks `linguist-generated`.
     pub(super) fn load(files: &Files<'_>) -> Result<Self, Error> {
         let mut synced = Self {
-            tracked: files.tracked(DIR)?.into_iter().map(PathBuf::from).collect(),
+            tracked: files.tracked(DIR)?,
             ..Self::default()
         };
         let root = files.root;
@@ -278,12 +278,12 @@ impl Synced {
                 format!("sourceorigin-standard no longer ships the `{name}` skill")
             };
             for path in dir.files.keys().filter(|path| !copies.contains(*path)) {
-                if !self.tracked.contains(path) {
+                if let Some(why) = self.tracked.protected(path) {
                     checked.findings.push(Finding {
                         path: path.clone(),
                         line: 1,
                         message: format!(
-                            "{what}, and git doesn't track it, so `--fix` leaves it: move it out \
+                            "{what}, and {why}, so `--fix` leaves it: move it out \
                              of the synced skill, or delete it"
                         ),
                     });

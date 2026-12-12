@@ -1,22 +1,69 @@
 //! The files the rules read and the comparison that selects CI jobs.
 
 mod git;
+mod origin;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use globset::{GlobBuilder, GlobSet};
 
-use crate::{CommandError, Workspace, rules};
+use crate::{Workspace, check_changed, rules};
+
+/// The working copy that supplies paths and file state.
+#[derive(Clone, Copy)]
+pub(crate) enum Vcs<'a> {
+    Git(Workspace<'a>),
+    Origin(Workspace<'a>),
+}
 
 impl<'a> Workspace<'a> {
-    /// The files matching `pattern` from the workspace root, or all files
-    /// for `**`. Fails if Git can't list them or a matching path isn't UTF-8.
-    pub(crate) fn inventory(self, pattern: &str) -> Result<Files<'a>, CommandError> {
+    /// Lists files matching the root-relative glob `pattern`, or all for `**`.
+    pub(crate) fn inventory(self, pattern: &str) -> Result<Files<'a>, rules::Error> {
+        let vcs = self.vcs();
+        let paths = match vcs {
+            Vcs::Git(workspace) => workspace.git_files(pattern)?,
+            Vcs::Origin(workspace) => workspace.origin_files(pattern)?,
+        };
         Ok(Files {
             root: self.root(),
-            paths: self.git_files(pattern)?,
+            paths,
+            vcs,
         })
+    }
+
+    /// Uses `paths` as the inventory and the working copy for attributes and fixes.
+    pub(crate) fn with_paths(self, paths: BTreeSet<String>) -> Files<'a> {
+        Files {
+            root: self.root(),
+            paths,
+            vcs: self.vcs(),
+        }
+    }
+
+    /// Git wins in a colocated checkout, including a linked worktree.
+    pub(crate) fn vcs(self) -> Vcs<'a> {
+        if self.root().join(".origin").is_dir() && !self.root().join(".git").exists() {
+            Vcs::Origin(self)
+        } else {
+            Vcs::Git(self)
+        }
+    }
+}
+
+impl Vcs<'_> {
+    /// A description of the comparison point and every changed path, including
+    /// both names of a rename.
+    pub(crate) fn changed_paths(
+        self,
+        base: &str,
+    ) -> Result<(String, BTreeSet<String>), check_changed::Error> {
+        match self {
+            Self::Git(workspace) => workspace.git_changes(base),
+            Self::Origin(_) => Err(check_changed::Error::OriginBase {
+                base: base.to_owned(),
+            }),
+        }
     }
 }
 
@@ -24,6 +71,7 @@ impl<'a> Workspace<'a> {
 pub(crate) struct Files<'a> {
     pub(crate) root: &'a Path,
     pub(crate) paths: BTreeSet<String>,
+    vcs: Vcs<'a>,
 }
 
 impl Files<'_> {
@@ -40,14 +88,26 @@ impl Files<'_> {
         Ok(self.paths.iter().filter(move |path| set.is_match(path)))
     }
 
-    /// The tracked paths under `dir`, relative to the workspace root.
-    pub(crate) fn tracked(&self, dir: &str) -> Result<BTreeSet<String>, CommandError> {
-        Workspace::new(self.root).git_listed("--cached", dir)
+    /// Paths under `dir` known to be recoverable after a deletion.
+    pub(crate) fn tracked(&self, dir: &str) -> Result<Tracked, rules::Error> {
+        match self.vcs {
+            Vcs::Git(workspace) => Ok(Tracked::Index(
+                workspace
+                    .git_listed("--cached", dir)?
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect(),
+            )),
+            Vcs::Origin(_) => Ok(Tracked::Unknown),
+        }
     }
 
     /// Tracked paths under `dir` whose current contents differ from the index.
-    pub(crate) fn modified(&self, dir: &str) -> Result<BTreeSet<String>, CommandError> {
-        Workspace::new(self.root).git_listed("--modified", dir)
+    pub(crate) fn modified(&self, dir: &str) -> Result<BTreeSet<String>, rules::Error> {
+        match self.vcs {
+            Vcs::Git(workspace) => Ok(workspace.git_listed("--modified", dir)?),
+            Vcs::Origin(_) => Ok(BTreeSet::new()),
+        }
     }
 
     /// How the working copy marks each path, including missing skill copies.
@@ -55,7 +115,29 @@ impl Files<'_> {
         &self,
         paths: &'a BTreeSet<String>,
     ) -> Result<BTreeMap<&'a str, Generated>, rules::Error> {
-        Ok(Workspace::new(self.root).git_generated(paths)?)
+        match self.vcs {
+            Vcs::Git(workspace) => Ok(workspace.git_generated(paths)?),
+            Vcs::Origin(workspace) => workspace.origin_generated(paths),
+        }
+    }
+}
+
+/// What the working copy can restore after a fix removes a skill file.
+#[derive(Debug, Default)]
+pub(crate) enum Tracked {
+    Index(BTreeSet<PathBuf>),
+    #[default]
+    Unknown,
+}
+
+impl Tracked {
+    /// Why a fix must leave `path` alone, unless it has a recorded copy.
+    pub(crate) fn protected(&self, path: &Path) -> Option<&'static str> {
+        match self {
+            Self::Unknown => Some("Origin can't confirm a recoverable copy"),
+            Self::Index(paths) if !paths.contains(path) => Some("git doesn't track it"),
+            Self::Index(_) => None,
+        }
     }
 }
 

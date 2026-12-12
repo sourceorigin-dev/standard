@@ -48,10 +48,24 @@ A repository adopts the standard in seven steps:
 
 ## Workspace files
 
-The standard lists tracked files and non-ignored new files relative to the
-workspace root. It omits files deleted from the working tree. Git resolves
-attributes and tells fixes which skill files it tracks and which have local
-edits.
+The standard lists files relative to the workspace root. It omits files
+deleted from the working tree. A root with both `.git` and `.origin` uses
+Git, including when `.git` is a linked worktree's file.
+
+- Git lists tracked files and non-ignored new files. It tells fixes which
+  skill files it tracks and which have local edits.
+- In an Origin working copy without Git, the standard walks files and
+  symlinks, skipping `.origin` and `.git` at any depth. It reads nested
+  `.gitignore` and `.originignore` files. Deeper rules win, and within a
+  directory `.originignore` wins. The CLI has no tracked-file listing,
+  so this walk also skips tracked files that match an ignore rule.
+  An [Origin plugin](#checking-an-origin-workspace) can supply the exact
+  snapshot instead.
+
+Both read `linguist-generated` from `.gitattributes`, including overrides
+in subdirectories. In Origin, `--fix` and `standard skills` leave obsolete
+synced files in place because they cannot confirm a recoverable copy.
+Sync still updates the files the crate ships.
 
 ## The rules
 
@@ -312,6 +326,7 @@ arguments after `standard`, and `--help` prints its usage:
 [`Rule`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/enum.Rule.html
 [`rules::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.run.html
 [`rules::check`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.check.html
+[`rules::check_with_paths`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.check_with_paths.html
 [`rules::fix`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.fix.html
 [`rules::report`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.report.html
 [`rules::describe`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/rules/fn.describe.html
@@ -526,10 +541,16 @@ changes since the merge base of `HEAD` and `base` (default `origin/main`).
 It includes staged and unstaged edits, deletions, both names of a rename
 and non-ignored new files. A missing base fails the command.
 
+In an Origin working copy, [`Ci::run`] fails with the requested base and
+suggests `just validate`. The built-in `origin diff` prints a human-readable
+comparison against the current change's parent. To compare with a named
+target, use an [Origin plugin](#checking-an-origin-workspace).
+
 An xtask that computes its own comparison can pass the base description
 and a set of changed paths to [`Ci::run_with_paths`]. Use paths relative to
 the repository root with `/` separators and no `.` or `..` components.
-A leading `./` is ignored. Include both names of a rename and deleted paths.
+A leading `./` is ignored. Include both names of a rename, deleted paths
+and non-ignored new files.
 Propagate comparison errors before calling the runner. An empty set means
 nothing changed.
 
@@ -671,6 +692,54 @@ fails when `check-changed` can't follow the workflow:
 [`Ci::check_workflow`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.check_workflow
 [`Ci::run_with_paths`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.run_with_paths
 [`Ci::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.run
+
+### Checking an Origin workspace
+
+An xtask in Origin itself can use the `origin-src`, `origin-shared` and
+`origin-platform` workspace crates. Run it as a plugin from the repository
+root. For example, put an `origin-compare` binary on `PATH` and run
+`origin compare main`. Origin records the draft before starting the plugin.
+The example assumes a local repository with full read access.
+
+```rust,ignore
+use std::path::Path;
+use std::process::ExitCode;
+
+use anyhow::{Context as _, Result};
+use origin_platform::Native;
+use origin_shared::{RepoPath, TargetName};
+use origin_src::{plugin::Context, store::Store};
+use sourceorigin_standard::{check_changed::Ci, rules};
+
+fn check_origin(ci: &Ci, root: &Path, base: &str) -> Result<ExitCode> {
+    let context = Context::from_env()?.context("run as an Origin plugin")?;
+    let store = Store::new(context.repository, Native::default());
+    let (files, changed) = {
+        let _hold = store.hold_objects()?;
+        let target = TargetName::new(base)?;
+        let head = store.head(&target)?.with_context(|| format!("no target `{base}`"))?;
+        let old = store.get(head.acceptance)?.body().state;
+        let new = store.get(context.revision)?.snapshot;
+        let files = store.diff_at(&RepoPath::root(), None, Some(new))?;
+        (files, store.diff(old, new)?)
+    };
+    let violations = rules::check_with_paths(
+        root, files.into_iter().map(|file| file.path.to_string()).collect(),
+    )?;
+    for violation in &violations {
+        eprintln!("{violation}");
+    }
+    let paths = changed.into_iter().map(|file| file.path.to_string()).collect();
+    let result = ci.run_with_paths(root, base, &paths)?;
+    Ok(if violations.is_empty() { result } else { ExitCode::FAILURE })
+}
+```
+
+[`rules::check_with_paths`] takes the whole snapshot. It sees tracked edits
+under ignored directories. [`Ci::run_with_paths`] takes only the difference
+from the local target tip, including both names of a rename. Keep the
+working copy unchanged while checking it. The plugin releases the store
+lock before running any recipes.
 
 ## Wiring it into a repository's xtask
 
@@ -881,5 +950,5 @@ its command, quoted as a shell takes it, instead of running it.
 - The filters are globs or lists of them. paths-filter's maps from change
   types to globs (`added: '**'`) and picomatch's extglobs (`!(docs)/**`) are
   rejected rather than matched differently.
-- The repository's root is its Cargo workspace's root, and `just` and `git`
-  are installed.
+- The repository's root is its Cargo workspace's root, and `just` is installed.
+  Git checkouts also need `git`.
