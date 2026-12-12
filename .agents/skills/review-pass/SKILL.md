@@ -28,8 +28,8 @@ The repository's own facts come from its files, as in the `cleanup` skill:
 `AGENTS.md` for the issue tracker, the surfaces, the hazards and the files
 nobody edits, and `cargo metadata` for its crates.
 
-Delegates run on the cleanup pass's two models, which the `cleanup` skill
-names. The review model reviews the areas. The implementation model verifies
+Delegates run on the cleanup pass's three models, which the `cleanup` skill
+names. The review models review the areas. The implementation model verifies
 the findings and writes the fixes, so each finding is checked by a model
 that didn't make it. Call `orchestrator_capabilities` once, at the start,
 for their current names.
@@ -48,13 +48,16 @@ at most 8 delegates at a time, across Review and Verify.
    docs and Markdown included. Leave out the files nobody edits, which the
    cleanup pass's Split section lists. Every other file has exactly one
    reviewer. Pick `CARGO_BUILD_JOBS` as that section does.
-2. For each area, start a `delegate_task` on the review model with the
-   `role` and `target.options` the cleanup pass's Review section gives its
-   reviews, without a worktree: it only reads your checkout of
+2. For each area, start a `delegate_task` on one review model, alternating
+   between the two, with the `role` and `target.options` the cleanup pass's
+   Review section gives that model's reviews. If one is over its limit for
+   more than about an hour, the other takes its areas. If both are, wait:
+   the implementation model verifies the findings, so it never reviews an
+   area. Start it without a worktree: it only reads your checkout of
    `origin/main`, so keep that checkout on it until the reviews and
    verifications end. The task says to follow
-   `.agents/skills/review-pass/references/reviewer.md`, and names the area
-   and its paths and what the other areas hold.
+   `.agents/skills/review-pass/references/reviewer.md`,
+   and names the area and its paths and what the other areas hold.
 3. Merge each report into the ledger as it arrives. Number each finding
    `REVIEW-1`, `REVIEW-2` and so on, never `#1`, which GitHub links to an
    issue or PR. Merge duplicates, and findings from several areas that are
@@ -127,10 +130,10 @@ For the findings the owner picks:
 4. Review and ship each PR as the cleanup pass's Review section says. A PR
    that changes no behaviour is reviewed with the cleanup review brief, and
    its focus list names each test removed with its dead item as expected.
-   The reviewer of any other gets the approved findings and the verifier's
-   notes, works at the head SHA without pushing or commenting, checks that
+   The reviewers of any other get the approved findings and the verifier's
+   notes, work at the head SHA without pushing or commenting, check that
    each change is the one the owner approved and nothing else changed, and
-   reports findings with severity and `file:line`.
+   report findings with severity and `file:line`.
 5. Each bug the owner wants fixed gets an issue and a fix PR, as the cleanup
    pass's Bugs section says.
 
