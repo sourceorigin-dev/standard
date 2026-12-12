@@ -28,8 +28,8 @@ The repository's own facts come from its files, as in the `cleanup` skill:
 `AGENTS.md` for the issue tracker, the surfaces, the hazards and the files
 nobody edits, and `cargo metadata` for its crates.
 
-Delegates run on the cleanup pass's two models, which the `cleanup` skill
-names. The review model reviews the areas. The implementation model verifies
+Delegates run on the cleanup pass's three models, which the `cleanup` skill
+names. The review models review the areas. The implementation model verifies
 the findings and writes the fixes, so each finding is checked by a model
 that didn't make it. Call `orchestrator_capabilities` once, at the start,
 for their current names.
@@ -48,9 +48,9 @@ at most 8 delegates at a time, across Review and Verify.
    docs and Markdown included. Leave out the files nobody edits, which the
    cleanup pass's Split section lists. Every other file has exactly one
    reviewer. Pick `CARGO_BUILD_JOBS` as that section does.
-2. For each area, start a `delegate_task` on the review model with the
-   `role` and `target.options` the cleanup pass's Review section gives its
-   reviews, without a worktree: it only reads your checkout of
+2. For each area, start a `delegate_task` on one review model, alternating
+   between the two, with the `role` and `target.options` the cleanup pass's
+   Review section gives that model's reviews, without a worktree: it only reads your checkout of
    `origin/main`, so keep that checkout on it until the reviews and
    verifications end. The task says to follow
    `.agents/skills/review-pass/references/reviewer.md`, and names the area

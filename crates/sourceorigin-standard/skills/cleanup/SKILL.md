@@ -25,10 +25,11 @@ tracker, the surfaces, the hazards, the files nobody edits and how to
 validate a change; `standard.toml` and `budget.toml` how it applies the
 standard; `cargo metadata` its crates.
 
-Delegates run on two models. The implementation model, the latest Claude
-Opus, runs implementation, research and audit threads. The review model,
-the latest Gemini Neon, runs reviews and checks reported bugs. Call
-`orchestrator_capabilities` once, at the start, for their current names.
+Delegates run on three models. The implementation model, the latest Claude
+Opus, runs implementation, research and audit threads. The two review
+models, the latest Gemini Neon and the latest GPT Astra, run reviews and
+check reported bugs. Call `orchestrator_capabilities` once, at the start,
+for their current names.
 
 Work from a checkout of `origin/main` that contains this skill, since the
 delegates read their briefs from it. Keep a ledger in your scratchpad: each
@@ -164,10 +165,11 @@ references.
 ### Review
 
 Review each focused PR on its own as its agent reports it. Call
-`link_pull_request` and start a review: a `delegate_task` on the review
-model with `role: "review"`, `isolation: "worktree"` and
-`target.options: { thought_level: "high" }`. It follows
-`.agents/skills/cleanup/references/review-brief.md`. Give it the PR number,
+`link_pull_request` and start two reviews, one on each review model: a
+`delegate_task` with `role: "review"`, `isolation: "worktree"` and high
+effort in `target.options` (`thought_level: "high"` for Gemini Neon,
+`reasoningEffort: "high"` for GPT Astra). Each follows
+`.agents/skills/cleanup/references/review-brief.md`. Give each the PR number,
 the head SHA, the base branch (the parent PR's branch for a stacked PR),
 `CARGO_BUILD_JOBS`, and a focus list: every "unchanged" claim in the PR
 description, and every merged helper or test that could have changed
@@ -181,22 +183,25 @@ a slot for nothing, and a T3 restart loses the wait.
 
 - Check each finding against the code before acting on it.
 - Send real findings to the implementer's thread with `t3_thread_send`.
-- After a fix that rewrites code, run a new, narrower review.
-- A review is clean when its latest round has no blocker or should-fix.
+- After a fix that rewrites code, run a new, narrower review on both review
+  models.
+- A PR's review is clean when neither reviewer's latest round has a blocker
+  or should-fix.
   Nits don't start another round, and a score doesn't gate it. A PR that
   still has should-fix findings after three rounds, or a docs PR that spans
   many crates, splits by crate.
 - Judgement calls go to the owner, with your recommendation.
-- If the review model is over its limit and the limit resets within about an
+- If a review model is over its limit and the limit resets within about an
   hour, wait: T3 resumes the delegate then. Otherwise stop the delegate with
-  `task_cancel`, so it can't report after its replacement. Then review on the
-  implementation model, and say so.
+  `task_cancel`, so it can't report after its replacement. Then the other
+  review model reviews alone, or the implementation model if both are over
+  their limits, and say so.
 
-The docs lane's PR changes wording on purpose, so its reviewer works
-without the review brief. Its task says to work at the head SHA without
+The docs lane's PR changes wording on purpose, so its reviewers work
+without the review brief. Their task says to work at the head SHA without
 pushing or commenting, check each changed claim against the code, check the
-wording against the `docs` skill, and run the repository's docs check. It
-reports findings with severity and `file:line`.
+wording against the `docs` skill, and run the repository's docs check. They
+report findings with severity and `file:line`.
 
 Every PR of the pass stays a draft: the owner marks it ready, or asks you
 to. Repositories that run slow jobs only on ready PRs say so in `AGENTS.md`,
@@ -268,11 +273,11 @@ Every bug an agent or reviewer reports gets an issue and a fix PR:
    updates the docs it affects, runs the agent brief's checks, and opens a
    draft PR with `file-pr` that says `Fixes <issue>`.
 4. Review and ship it as in Review, but without the review brief, which
-   treats any behaviour change as a finding. The reviewer's task says to
+   treats any behaviour change as a finding. The reviewers' task says to
    work at the head SHA without pushing or commenting, revert the fix
    locally to check the test then fails, or that the output matches the
    PR's before output, and check the fix is correct and minimal and nothing
-   else changed. It reports findings with severity and `file:line`.
+   else changed. They report findings with severity and `file:line`.
 
 Run at most 3 fixes at a time.
 
