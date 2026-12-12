@@ -2,16 +2,17 @@ use super::set;
 use crate::testing::Repository;
 use crate::workspace::Workspace;
 
-/// Committed, renamed, staged, unstaged and untracked files count; ignored
-/// files and a later commit on main don't.
+/// Committed, renamed, deleted, staged and unstaged paths count, even if
+/// ignored. Ignored new files and a later commit on main don't.
 #[test]
 fn changed_paths_count_every_change_since_the_merge_base() {
     let repository = Repository::new();
-    for path in ["committed", "renamed", "unstaged"] {
+    for path in ["committed", "renamed", "unstaged", "deleted"] {
         repository.write(path, path);
     }
-    repository.write(".gitignore", "ignored\n");
     repository.git(&["add", "."]);
+    repository.write(".gitignore", "ignored\nunstaged\n");
+    repository.git(&["add", ".gitignore"]);
     repository.git(&["commit", "--quiet", "--message=base"]);
     repository.write("on-main", "on-main");
     repository.git(&["add", "on-main"]);
@@ -23,6 +24,7 @@ fn changed_paths_count_every_change_since_the_merge_base() {
     repository.write("staged", "staged");
     repository.git(&["add", "staged"]);
     repository.write("unstaged", "changed");
+    std::fs::remove_file(repository.root().join("deleted")).expect("a tracked deletion");
     repository.write("untracked", "untracked");
     repository.write("ignored", "ignored");
 
@@ -33,6 +35,7 @@ fn changed_paths_count_every_change_since_the_merge_base() {
         changed,
         set(&[
             "committed",
+            "deleted",
             "moved",
             "renamed",
             "staged",

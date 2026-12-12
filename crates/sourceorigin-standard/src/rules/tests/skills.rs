@@ -27,9 +27,10 @@ fn every_file_of_the_skills_directory_is_embedded_and_named_for_its_skill() {
     let dir = "crates/sourceorigin-standard/skills";
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let on_disk: BTreeSet<_> = Workspace::new(root)
-        .files(&[dir])
-        .expect("git lists the skills")
+        .files()
+        .expect("the workspace lists the skills")
         .into_iter()
+        .filter(|path| Path::new(path).starts_with(dir))
         .map(|path| {
             Path::new(&path)
                 .strip_prefix(dir)

@@ -46,12 +46,19 @@ A repository adopts the standard in seven steps:
 7. It runs `cargo xtask standard skills` and commits the
    [skills](#skills) it writes into `.agents/skills`.
 
+## Workspace files
+
+[`Workspace::files`] lists the paths the rules search, relative to the
+workspace root. Git includes tracked files and non-ignored new files.
+Files deleted from the working tree drop out. Git resolves attributes
+and tells fixes which skill files it tracks and which have local edits.
+
 ## The rules
 
 <!-- rules:start: generated from the docs of `Rule` by `just readme` -->
-- `workspace-lints`: In every Cargo workspace whose root manifest git tracks or would track, each crate's manifest has `[lints] workspace = true`, and `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, Clippy's `all` and `pedantic` groups at a negative priority, so a single lint can override them, each Clippy lint it turns off to `allow`, and every other lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no function's length, `trivially_copy_pass_by_ref`, as serde passes fields by reference, and those a rule or Dylint lint replaces: `self_named_module_files` and, with the Dylint lints, `map_err_ignore`.
+- `workspace-lints`: In every Cargo workspace whose root manifest the standard lists, each crate's manifest has `[lints] workspace = true`, and `[workspace.lints]` sets each lint the standard requires (the `rust` and `clippy` lints of its lint block) to `warn`, Clippy's `all` and `pedantic` groups at a negative priority, so a single lint can override them, each Clippy lint it turns off to `allow`, and every other lint to `warn` or `allow`. It turns off `too_many_lines`, as it caps no function's length, `trivially_copy_pass_by_ref`, as serde passes fields by reference, and those a rule or Dylint lint replaces: `self_named_module_files` and, with the Dylint lints, `map_err_ignore`.
 - `dylint-lints`: The root manifest's `[workspace.metadata.dylint]` loads the standard's Dylint lints from `https://github.com/sourceorigin-dev/standard` at a commit hash (`rev`) or a `tag`, with `pattern = "lints"`, and `unexpected_cfgs` in `[workspace.lints.rust]` lists `cfg(dylint_lib, values(any()))`, the cfg their exceptions use, in its `check-cfg`. A recipe of a justfile (or `*.just` file) runs `cargo dylint` as a command, and a step of `.github/workflows/ci.yml` names `cargo-dylint` in its `run` or a `with` input, to install it.
-- `rust-syntax`: Every Rust file git tracks or would track is UTF-8 text and parses as Rust.
+- `rust-syntax`: Every Rust file the standard lists is UTF-8 text and parses as Rust.
 - `config-syntax`: The crates' manifests, `budget.toml`, each workspace's cargo-deny configuration and toolchain file, `rustfmt.toml`, `clippy.toml`, `.config/nextest.toml`, `.cargo/config.toml`, every `.github` YAML file and `t3.json` parse, and `just --dump` reads the justfile. Each file a rule reads is UTF-8 text; one that isn't is one violation, and the rules go on. When `cargo metadata` can't read the workspace, the file cargo names, or else the root manifest, is the only violation, with cargo's whole message.
 - `unsafe-modules`: `#[expect(unsafe_code, …)]` sits only inside the modules `standard.toml`'s `unsafe-modules` lists, such as `my_crate::ffi` or `build_script_build` (a target's root module is its crate's name), and every listed module holds one.
 - `safety-section`: Every `unsafe fn` outside generated files, private, nested, a trait's methods and those an `unsafe extern` block declares `unsafe` included, has a `Safety` heading in its docs, at any level (`# Safety`, `## Safety`) and outside code blocks, saying what a caller must uphold. A trait impl's methods take their trait's. Clippy's `missing_safety_doc` checks only public items.
@@ -514,9 +521,16 @@ so `ci-shape` fails that pair.
 
 ## `check-changed`
 
-Runs CI's quick checks for only what changed since the merge base with
-`origin/main`, counting uncommitted and untracked files, so a developer or
-agent can hand work back without running the whole suite or guessing.
+Run `just check-changed [base]` at the repository root. In Git this checks
+changes since the merge base of `HEAD` and `base` (default `origin/main`).
+It includes staged and unstaged edits, deletions, both names of a rename
+and non-ignored new files. A missing base fails the command.
+
+An xtask that computes its own comparison can pass the base description
+and a set of changed paths to [`Ci::run_with_paths`]. Use paths relative to
+the workspace root. Include both names of a rename and keep deleted paths
+even though [`Workspace::files`] no longer lists them. Propagate comparison
+errors before calling the runner. An empty set means nothing changed.
 
 - It reads `.github/filters.yml`, the path filters CI's `changes` job passes
   to dorny/paths-filter, and matches the changed paths as paths-filter does:
@@ -654,6 +668,7 @@ fails when `check-changed` can't follow the workflow:
 [`Run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/enum.Run.html
 [`Run::Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/enum.Run.html#variant.Workspace
 [`Ci::check_workflow`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.check_workflow
+[`Ci::run_with_paths`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.run_with_paths
 [`Ci::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/check_changed/struct.Ci.html#method.run
 
 ## Wiring it into a repository's xtask
@@ -849,6 +864,7 @@ its command, quoted as a shell takes it, instead of running it.
 [`Release::step`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.step
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
+[`Workspace::files`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.files
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
 [`Workspace::target_dir`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.target_dir
 [`CommandExt::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/trait.CommandExt.html#tymethod.run

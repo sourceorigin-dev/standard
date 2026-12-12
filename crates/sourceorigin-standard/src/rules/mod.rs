@@ -86,6 +86,7 @@ use std::path::{Path, PathBuf};
 use crate::ReadError;
 use crate::config::{self, Config, ConfigError, Stale};
 use crate::metadata::{Metadata, MetadataError};
+use crate::vcs::Files;
 use crate::workspace::{CommandError, Workspace};
 use agent_files::AgentFiles;
 use budget::Budget;
@@ -153,7 +154,7 @@ macro_rules! rules {
 }
 
 rules! {
-    /// In every Cargo workspace whose root manifest git tracks or would track,
+    /// In every Cargo workspace whose root manifest the standard lists,
     /// each crate's manifest has `[lints] workspace = true`, and
     /// `[workspace.lints]` sets each lint the standard requires (the `rust` and
     /// `clippy` lints of its lint block) to `warn`, Clippy's `all` and
@@ -173,7 +174,7 @@ rules! {
     /// `cargo dylint` as a command, and a step of `.github/workflows/ci.yml`
     /// names `cargo-dylint` in its `run` or a `with` input, to install it.
     DylintLints = "dylint-lints" => dylint_lints,
-    /// Every Rust file git tracks or would track is UTF-8 text and parses
+    /// Every Rust file the standard lists is UTF-8 text and parses
     /// as Rust.
     RustSyntax = "rust-syntax" => rust_syntax,
     /// The crates' manifests, `budget.toml`, each workspace's cargo-deny
@@ -519,7 +520,10 @@ pub enum Error {
     /// A file a rule reads couldn't be read, or isn't UTF-8 text.
     #[error(transparent)]
     Read(#[from] ReadError),
-    /// git couldn't list the repository's files.
+    /// A file selector could not be compiled.
+    #[error("compile workspace file glob: {0}")]
+    Glob(#[from] globset::Error),
+    /// A command failed.
     #[error(transparent)]
     Command(#[from] crate::CommandError),
     /// What `just --dump --dump-format json` printed doesn't fit what the
@@ -659,11 +663,11 @@ struct Repository {
     workspace: CargoWorkspace,
     /// The other Cargo workspaces the repository holds.
     other_workspaces: Vec<CargoWorkspace>,
-    /// Every Rust file git tracks or would track that parses, by path.
+    /// Every Rust file the standard lists that parses, by path.
     sources: Vec<Source>,
     /// Every one that doesn't.
     unparsed: Vec<Unparsed>,
-    /// Every file git tracks or would track, from the root.
+    /// Every file the standard lists, from the root.
     files: BTreeSet<PathBuf>,
     /// The configuration files that don't parse.
     unreadable: Unreadable,
@@ -734,15 +738,17 @@ impl Repository {
             }
             Err(error) => return Err(error.into()),
         };
-        let (sources, unparsed) = Source::load_all(root)?;
+        let files = Workspace::new(root).inventory()?;
+        let (sources, unparsed) = Source::load_all(&files)?;
         let mut unreadable = Unreadable::default();
         let budget = Budget::load(root, &mut unreadable)?;
-        let other_workspaces = CargoWorkspace::others(root, &metadata, &sources, &mut unreadable)?;
+        let other_workspaces =
+            CargoWorkspace::others(&files, &metadata, &sources, &mut unreadable)?;
         let workspace = CargoWorkspace::root(root, metadata, &sources, &mut unreadable)?;
         let manifest_allows =
             budget::manifest_allows(root, &workspace, &other_workspaces, &mut unreadable)?;
-        let justfiles = TextFile::load_all(root, &cargo_locked::JUSTFILES, &mut unreadable)?;
-        unreadable.check_others(root)?;
+        let justfiles = TextFile::load_all(&files, &cargo_locked::JUSTFILES, &mut unreadable)?;
+        unreadable.check_others(&files)?;
         Ok(Loaded::Repository(Box::new(Self {
             config: Config::load(root)?,
             budget,
@@ -750,24 +756,20 @@ impl Repository {
             other_workspaces,
             manifest_allows,
             cargo_config: TomlFile::load(root, layout::CARGO_CONFIG, &mut unreadable)?,
-            workflows: Workflow::load_all(root, &mut unreadable)?,
+            workflows: Workflow::load_all(&files, &mut unreadable)?,
             t3: T3::load(root, &mut unreadable)?,
-            agent_files: AgentFiles::load(root, &mut unreadable)?,
+            agent_files: AgentFiles::load(&files, &mut unreadable)?,
             rustfmt: TomlFile::load_or_empty(root, rustfmt_config::PATH, &mut unreadable)?,
             clippy: TomlFile::load_or_empty(root, clippy_config::PATH, &mut unreadable)?,
             nextest: TomlFile::load_or_empty(root, nextest_config::PATH, &mut unreadable)?,
             justfile: Justfile::load(root)?,
-            pr_template: TextFile::load_all(root, &[pr_template::PATH], &mut unreadable)?.pop(),
+            pr_template: TextFile::load_all(&files, &[pr_template::PATH], &mut unreadable)?.pop(),
             book: TomlFile::load(root, docs_summary::BOOK, &mut unreadable)?,
-            markdown: TextFile::load_all(root, &["*.md"], &mut unreadable)?,
-            commented: Commented::load_all(root, &mut unreadable)?,
+            markdown: TextFile::load_all(&files, &["**/*.md"], &mut unreadable)?,
+            commented: Commented::load_all(&files, &mut unreadable)?,
             justfiles,
-            synced: Synced::load(root)?,
-            files: Workspace::new(root)
-                .files(&[])?
-                .into_iter()
-                .map(PathBuf::from)
-                .collect(),
+            synced: Synced::load(&files)?,
+            files: files.paths.into_iter().map(PathBuf::from).collect(),
             sources,
             unparsed,
             unreadable,
@@ -941,10 +943,11 @@ pub fn report(root: &Path) -> Result<Report, Error> {
 ///
 /// # Errors
 ///
-/// When `.agents/skills` can't be read, git fails, or a file can't be read,
-/// written or removed.
+/// When workspace files can't be listed, read, written or removed.
 pub fn sync_skills(root: &Path) -> Result<Vec<Fix>, Error> {
-    let mut fixes = Synced::load(root)?.checked().fixes;
+    let mut fixes = Synced::load(&Workspace::new(root).inventory()?)?
+        .checked()
+        .fixes;
     Fix::apply_all(root, &mut fixes)?;
     Ok(fixes)
 }

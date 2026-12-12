@@ -291,22 +291,41 @@ impl Ci {
     /// # Errors
     ///
     /// When a file it reads is missing or malformed, it can't follow the
-    /// workflow ([`Error::Drift`]), or a command can't run.
+    /// workflow ([`Error::Drift`]), the comparison is unavailable, or a
+    /// command fails to start.
     pub fn run(&self, root: &Path, base: &str) -> Result<ExitCode, Error> {
+        let (since, paths) = Workspace::new(root).changed_paths(base)?;
+        self.run_with_paths(root, &since, &paths)
+    }
+
+    /// Runs the same checks as [`Self::run`] for a comparison the caller made
+    /// against `base`. Pass every changed path relative to `root`, including
+    /// deletions, both names of a rename and new files outside ignore rules.
+    /// Propagate comparison errors before calling this method. An empty set
+    /// means the comparison succeeded and found no changes.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Self::run`], apart from finding the comparison base.
+    pub fn run_with_paths(
+        &self,
+        root: &Path,
+        base: &str,
+        paths: &BTreeSet<String>,
+    ) -> Result<ExitCode, Error> {
         let (workflow, filters) = self.load(root)?;
         let workspace = Workspace::new(root);
-        let (merge_base, paths) = workspace.changed_paths(base)?;
         if paths.is_empty() {
-            println!("Nothing changed since {merge_base}, the merge base with {base}.");
+            println!("Nothing changed since {base}.");
             return Ok(ExitCode::SUCCESS);
         }
         let metadata = Metadata::load(workspace)?;
         let builds = Config::load(root)?.check_changed.builds;
         self.check_crates(&metadata, &builds)?;
 
-        let matched = filters.matching(&paths);
+        let matched = filters.matching(paths);
         println!(
-            "{} changed since {merge_base}, the merge base with {base}, matching: {}.",
+            "{} changed since {base}, matching: {}.",
             PATHS.count(paths.len()),
             if matched.is_empty() {
                 "no filter".to_owned()
