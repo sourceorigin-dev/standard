@@ -141,8 +141,8 @@ owner the split in one message and start without waiting.
 
 Every worktree compiles the workspace in its own target directory, on a
 machine with no swap. Pick one `CARGO_BUILD_JOBS` value for every agent that
-compiles, and pass it to each. 4 suits 8 implementers and their reviewers on
-16 cores and 58 GB. Run at most 8 reviews at a time.
+compiles, and pass it to each. 4 suits 8 implementers and 8 reviewers on 16
+cores and 58 GB.
 
 ### Start the agents
 
@@ -175,7 +175,8 @@ effort in `target.options` (`thought_level: "high"` for Gemini Neon,
 the head SHA, the base branch (the parent PR's branch for a stacked PR),
 `CARGO_BUILD_JOBS`, and a focus list: every "unchanged" claim in the PR
 description, and every merged helper or test that could have changed
-behaviour.
+behaviour. Run at most 8 review delegates at a time: each PR's two reviews
+count as two.
 
 You watch CI, not the delegates: they push and report without waiting on
 it. `watch_pull_request` each PR once you link it, and when a check fails,
@@ -184,20 +185,21 @@ delegate that owns the PR. A delegate that waits on CI holds its memory and
 a slot for nothing, and a T3 restart loses the wait.
 
 - Check each finding against the code before acting on it.
-- Send real findings to the implementer's thread with `t3_thread_send`.
+- Send real findings to the implementer's thread with `t3_thread_send`,
+  once every reviewer of the round has reported, so one push fixes them.
 - After a fix that rewrites code, run a new, narrower review on both review
   models.
-- A PR's review is clean when neither reviewer's latest round has a blocker
-  or should-fix.
+- A PR's review is clean when every reviewer of its latest round has
+  reported, none with a blocker or should-fix.
   Nits don't start another round, and a score doesn't gate it. A PR that
   still has should-fix findings after three rounds, or a docs PR that spans
   many crates, splits by crate.
 - Judgement calls go to the owner, with your recommendation.
 - If a review model is over its limit and the limit resets within about an
   hour, wait: T3 resumes the delegate then. Otherwise stop the delegate with
-  `task_cancel`, so it can't report after its replacement. Then the other
-  review model reviews alone, or the implementation model if both are over
-  their limits, and say so.
+  `task_cancel`, so it can't report late. Then review with the other review
+  model alone, or with the implementation model if both are over their
+  limits, and say so.
 
 The docs lane's PR changes wording on purpose, so its reviewers work
 without the review brief. Their task says to work at the head SHA without
@@ -255,8 +257,8 @@ like the others.
 
 Every bug an agent or reviewer reports gets an issue and a fix PR:
 
-1. Check it against current `main`, with a review-model delegate when there
-   are many.
+1. Check it against current `main`, with a delegate on either review model
+   when there are many.
    Merge duplicate reports, and ask the owner about anything that might be
    intended. A vulnerability, anything an attacker could exploit, stops
    here: tell the owner only, and open no issue or PR (`SECURITY.md`).
