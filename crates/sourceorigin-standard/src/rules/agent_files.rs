@@ -8,8 +8,7 @@ use super::config_syntax::Unreadable;
 use super::fix::{Checked, Fix};
 use super::skills::{DIR as SKILLS, MARKER, Skill};
 use super::text_file::TextFile;
-use super::{Error, Finding, Repository};
-use crate::workspace::Workspace;
+use super::{Error, Files, Finding, Repository};
 
 /// The agents' instructions, from the repository's root.
 pub(super) const AGENTS_MD: &str = "AGENTS.md";
@@ -36,29 +35,26 @@ pub(super) struct AgentFiles {
     /// The skills under `.claude/skills` whose `SKILL.md` says it is synced
     /// from the crate.
     claude_synced: BTreeSet<String>,
-    /// The files under `.claude/skills` git tracks, which `--fix` may
-    /// delete, as it can get them back, unless they have changes git
-    /// hasn't committed.
+    /// The tracked files under `.claude/skills`.
     claude_tracked: BTreeSet<String>,
     claude_modified: BTreeSet<String>,
 }
 
 impl AgentFiles {
-    /// The agents' files under `root`; `unreadable` records those that
+    /// The agents' files in the workspace; `unreadable` records those that
     /// aren't UTF-8 text.
-    pub(super) fn load(root: &Path, unreadable: &mut Unreadable) -> Result<Self, Error> {
-        let workspace = Workspace::new(root);
+    pub(super) fn load(files: &Files<'_>, unreadable: &mut Unreadable) -> Result<Self, Error> {
+        let root = files.root;
         let claude_skill_mds =
-            TextFile::load_all(root, &[":(glob).claude/skills/*/SKILL.md"], unreadable)?;
+            TextFile::load_all(files, &[".claude/skills/*/SKILL.md"], unreadable)?;
         Ok(Self {
-            agents_md: TextFile::load_all(root, &[AGENTS_MD], unreadable)?.pop(),
-            claude_md: TextFile::load_all(root, &[":(glob)**/CLAUDE.md"], unreadable)?,
-            skills: TextFile::load_all(root, &[":(glob).agents/skills/*/SKILL.md"], unreadable)?,
+            agents_md: TextFile::load_all(files, &[AGENTS_MD], unreadable)?.pop(),
+            claude_md: TextFile::load_all(files, &["**/CLAUDE.md"], unreadable)?,
+            skills: TextFile::load_all(files, &[".agents/skills/*/SKILL.md"], unreadable)?,
             claude_skills: std::fs::read_link(root.join(CLAUDE_SKILLS)).ok(),
-            claude_skill_files: workspace
-                .files(&[":(glob).claude/skills/**"])?
-                .into_iter()
-                .filter(|path| path != CLAUDE_SKILLS)
+            claude_skill_files: files
+                .matching(&[".claude/skills/**"])?
+                .cloned()
                 .map(|path| {
                     let free = !root.join(Self::moved(&path)).exists();
                     (path, free)
@@ -69,8 +65,8 @@ impl AgentFiles {
                 .filter(|file| file.text.contains(MARKER))
                 .filter_map(|file| Self::skill_of(file.path.to_str()?).map(str::to_owned))
                 .collect(),
-            claude_tracked: workspace.tracked(&[":(glob).claude/skills/**"])?,
-            claude_modified: workspace.modified(&[":(glob).claude/skills/**"])?,
+            claude_tracked: files.tracked(CLAUDE_SKILLS)?,
+            claude_modified: files.modified(CLAUDE_SKILLS)?,
         })
     }
 }

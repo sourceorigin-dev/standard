@@ -139,8 +139,7 @@ impl Workspace<'_> {
                 .unwrap_or(default)
         };
         let summary = Path::new(setting("book", "src", SRC)).join("SUMMARY.md");
-        let summary = format!(":!{}", summary.display());
-        let files = self.files(&["*.md", &summary])?;
+        let files = self.inventory()?;
         let built = root.join(setting("build", "build-dir", BUILD_DIR));
         let built = built.display().to_string();
         let pattern = github.pattern();
@@ -155,7 +154,12 @@ impl Workspace<'_> {
             "--remap",
             &elsewhere,
         ];
-        args.extend(files.iter().map(String::as_str));
+        args.extend(
+            files
+                .matching(&["**/*.md"])?
+                .filter(|path| Path::new(path) != summary)
+                .map(String::as_str),
+        );
         args.push(&built);
         Ok(if self.status("lychee", &args, &[])? {
             ExitCode::SUCCESS

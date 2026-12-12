@@ -11,8 +11,8 @@ use super::yaml::{Node, Style};
 use super::{Finding, Repository};
 use crate::shell::{Command, Scan};
 
-/// The justfiles, whose recipe bodies the rule reads, as git pathspecs.
-pub(super) const JUSTFILES: [&str; 2] = [":(glob)**/justfile", ":(glob)**/*.just"];
+/// The justfiles, whose recipe bodies the rule reads, as root-relative globs.
+pub(super) const JUSTFILES: [&str; 2] = ["**/justfile", "**/*.just"];
 
 /// The Cargo subcommands that resolve dependencies, so take `--locked`.
 /// `cargo xtask` takes it through its alias, which `layout` checks.

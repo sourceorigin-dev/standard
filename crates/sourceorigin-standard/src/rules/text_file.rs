@@ -1,12 +1,12 @@
 //! The text files the rules read line by line, such as justfiles and
 //! workflows.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::Error;
+use super::Files;
 use super::config_syntax::Unreadable;
 use crate::shell::{Command, Scan};
-use crate::workspace::Workspace;
 
 /// A file's text.
 pub(super) struct TextFile {
@@ -16,17 +16,17 @@ pub(super) struct TextFile {
 }
 
 impl TextFile {
-    /// Every file git tracks or would track under `root` matching any of
-    /// `pathspecs` that is UTF-8 text; `unreadable` records the others.
+    /// Every file in `inventory` matching any of
+    /// `patterns` that is UTF-8 text; `unreadable` records the others.
     pub(super) fn load_all(
-        root: &Path,
-        pathspecs: &[&str],
+        inventory: &Files<'_>,
+        patterns: &[&str],
         unreadable: &mut Unreadable,
     ) -> Result<Vec<Self>, Error> {
         let mut files = Vec::new();
-        for path in Workspace::new(root).files(pathspecs)? {
+        for path in inventory.matching(patterns)? {
             let path = PathBuf::from(path);
-            if let Some(text) = unreadable.text(root, &path)? {
+            if let Some(text) = unreadable.text(inventory.root, &path)? {
                 files.push(Self { path, text });
             }
         }

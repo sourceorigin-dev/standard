@@ -5,36 +5,9 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use super::{Error, Run};
+use crate::Workspace;
 use crate::config::Builds;
 use crate::metadata::Metadata;
-use crate::workspace::{CommandExt as _, Workspace};
-
-impl Workspace<'_> {
-    /// The merge base of HEAD and `base`, and the paths changed since,
-    /// from the repository's root: committed, staged, unstaged, and
-    /// untracked but not ignored, by diffing the working tree. A renamed
-    /// file counts under both paths, as paths-filter counts it.
-    pub(super) fn changed_paths(self, base: &str) -> Result<(String, BTreeSet<String>), Error> {
-        let merge_base = self
-            .command("git")
-            .args(["merge-base", base, "HEAD"])
-            .read()
-            .map_err(|source| Error::MergeBase {
-                base: base.to_owned(),
-                source,
-            })?;
-        let mut paths =
-            self.git_paths(&["diff", "--name-only", "--no-renames", "-z", &merge_base])?;
-        paths.extend(self.git_paths(&[
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "--full-name",
-            "-z",
-        ])?);
-        Ok((merge_base, paths))
-    }
-}
 
 /// The crates a change reaches: those it changes, and those depending on
 /// them.

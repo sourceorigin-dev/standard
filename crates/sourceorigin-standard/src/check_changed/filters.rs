@@ -71,7 +71,7 @@ impl Pattern {
     /// Compiles `pattern` as picomatch does with `dot: true`: `*` matches
     /// within a path segment and `**` across them, both match dotfiles, and
     /// a leading `!` negates the rest. picomatch also matches a directory
-    /// itself against `dir/**`, which is moot here: git lists only files.
+    /// itself against `dir/**`, which is moot here: only file paths are listed.
     /// An extglob, `?(…)`, `*(…)`, `+(…)`, `@(…)` or `!(…)` anywhere, is
     /// rejected: globset would read it literally and match wrongly.
     fn parse(filter: &str, pattern: &str) -> Result<Self, Error> {

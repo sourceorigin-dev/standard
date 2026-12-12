@@ -32,7 +32,7 @@ fn main() -> Result<ExitCode> {
             let base = rest.first().copied().unwrap_or(DEFAULT_BASE);
             ci::CI
                 .run(root, base)
-                .context("check what changed since the merge base")
+                .context("check what changed against the requested base")
         }
         ["standard", rest @ ..] => rules::run(root, rest).context("run `cargo xtask standard`"),
         ["readme"] => {
