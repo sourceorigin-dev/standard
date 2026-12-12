@@ -434,7 +434,7 @@ permissions:
 
 jobs:
   standard:
-    uses: sourceorigin-dev/standard/.github/workflows/pr-checks.yml@<sha> # v0.1.3
+    uses: sourceorigin-dev/standard/.github/workflows/pr-checks.yml@<sha> # v0.2.0
     permissions:
       contents: read
       pull-requests: read
