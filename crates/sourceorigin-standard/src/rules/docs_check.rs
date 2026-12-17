@@ -8,6 +8,7 @@ use toml_edit::Item;
 
 use super::docs_summary::{BOOK, SRC};
 use super::manifest::ROOT;
+use super::modules::Modules;
 use super::{Error, Finding, Repository};
 use crate::ReadError;
 use crate::workspace::Workspace;
@@ -138,8 +139,9 @@ impl Workspace<'_> {
                 .and_then(Item::as_str)
                 .unwrap_or(default)
         };
-        let summary = Path::new(setting("book", "src", SRC)).join("SUMMARY.md");
-        let files = self.inventory()?;
+        let summary =
+            Modules::normalize(&Path::new(setting("book", "src", SRC)).join("SUMMARY.md"));
+        let files = self.inventory("**/*.md")?;
         let built = root.join(setting("build", "build-dir", BUILD_DIR));
         let built = built.display().to_string();
         let pattern = github.pattern();
@@ -156,7 +158,8 @@ impl Workspace<'_> {
         ];
         args.extend(
             files
-                .matching(&["**/*.md"])?
+                .paths
+                .iter()
                 .filter(|path| Path::new(path) != summary)
                 .map(String::as_str),
         );

@@ -10,23 +10,12 @@ use globset::{GlobBuilder, GlobSet};
 use crate::{CommandError, Workspace, rules};
 
 impl<'a> Workspace<'a> {
-    /// Lists the files visible to the standard, relative to the workspace root.
-    /// Use this to filter new files when supplying a comparison to
-    /// [`Ci::run_with_paths`](crate::check_changed::Ci::run_with_paths).
-    /// Keep modified and deleted paths even when they aren't listed.
-    ///
-    /// # Errors
-    ///
-    /// When the working copy can't be listed or a path isn't UTF-8.
-    pub fn files(self) -> Result<BTreeSet<String>, rules::Error> {
-        Ok(self.git_files()?)
-    }
-
-    /// The files shared by the rules in a single run.
-    pub(crate) fn inventory(self) -> Result<Files<'a>, rules::Error> {
+    /// The files matching `pattern` from the workspace root, or all files
+    /// for `**`. Fails if Git can't list them or a matching path isn't UTF-8.
+    pub(crate) fn inventory(self, pattern: &str) -> Result<Files<'a>, CommandError> {
         Ok(Files {
             root: self.root(),
-            paths: self.files()?,
+            paths: self.git_files(pattern)?,
         })
     }
 }

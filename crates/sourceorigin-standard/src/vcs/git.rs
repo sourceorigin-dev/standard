@@ -9,7 +9,8 @@ use crate::{CommandError, CommandExt as _, Workspace};
 impl Workspace<'_> {
     /// Tracked files still present in the working tree and untracked files
     /// Git doesn't ignore.
-    pub(super) fn git_files(self) -> Result<BTreeSet<String>, CommandError> {
+    pub(super) fn git_files(self, pattern: &str) -> Result<BTreeSet<String>, CommandError> {
+        let selector = format!(":(glob){pattern}");
         let mut files = self.git_paths(&[
             "ls-files",
             "--cached",
@@ -17,10 +18,16 @@ impl Workspace<'_> {
             "--exclude-standard",
             "-z",
             "--",
+            &selector,
         ])?;
-        for deleted in
-            self.git_paths(&["diff-files", "--name-only", "--diff-filter=D", "-z", "--"])?
-        {
+        for deleted in self.git_paths(&[
+            "diff-files",
+            "--name-only",
+            "--diff-filter=D",
+            "-z",
+            "--",
+            &selector,
+        ])? {
             files.remove(&deleted);
         }
         Ok(files)

@@ -521,7 +521,7 @@ pub enum Error {
     #[error(transparent)]
     Read(#[from] ReadError),
     /// A file selector could not be compiled.
-    #[error("compile workspace file glob: {0}")]
+    #[error("compile workspace file glob")]
     Glob(#[from] globset::Error),
     /// A command failed.
     #[error(transparent)]
@@ -738,7 +738,7 @@ impl Repository {
             }
             Err(error) => return Err(error.into()),
         };
-        let files = Workspace::new(root).inventory()?;
+        let files = Workspace::new(root).inventory("**")?;
         let (sources, unparsed) = Source::load_all(&files)?;
         let mut unreadable = Unreadable::default();
         let budget = Budget::load(root, &mut unreadable)?;
@@ -945,9 +945,8 @@ pub fn report(root: &Path) -> Result<Report, Error> {
 ///
 /// When workspace files can't be listed, read, written or removed.
 pub fn sync_skills(root: &Path) -> Result<Vec<Fix>, Error> {
-    let mut fixes = Synced::load(&Workspace::new(root).inventory()?)?
-        .checked()
-        .fixes;
+    let inventory = Workspace::new(root).inventory(&format!("{}/**", skills::DIR))?;
+    let mut fixes = Synced::load(&inventory)?.checked().fixes;
     Fix::apply_all(root, &mut fixes)?;
     Ok(fixes)
 }

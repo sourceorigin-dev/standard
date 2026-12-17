@@ -48,8 +48,8 @@ A repository adopts the standard in seven steps:
 
 ## Workspace files
 
-[`Workspace::files`] lists the paths the rules search, relative to the
-workspace root. Git includes tracked files and non-ignored new files.
+The rules share a list of paths relative to the workspace root. Git
+includes tracked files and non-ignored new files.
 Files deleted from the working tree drop out. Git resolves attributes
 and tells fixes which skill files it tracks and which have local edits.
 
@@ -528,9 +528,9 @@ and non-ignored new files. A missing base fails the command.
 
 An xtask that computes its own comparison can pass the base description
 and a set of changed paths to [`Ci::run_with_paths`]. Use paths relative to
-the workspace root. Include both names of a rename and keep deleted paths
-even though [`Workspace::files`] no longer lists them. Propagate comparison
-errors before calling the runner. An empty set means nothing changed.
+the workspace root. Include both names of a rename and keep deleted paths.
+Propagate comparison errors before calling the runner. An empty set means
+nothing changed.
 
 - It reads `.github/filters.yml`, the path filters CI's `changes` job passes
   to dorny/paths-filter, and matches the changed paths as paths-filter does:
@@ -864,7 +864,6 @@ its command, quoted as a shell takes it, instead of running it.
 [`Release::step`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.step
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
-[`Workspace::files`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.files
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
 [`Workspace::target_dir`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.target_dir
 [`CommandExt::run`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/trait.CommandExt.html#tymethod.run
