@@ -48,10 +48,10 @@ A repository adopts the standard in seven steps:
 
 ## Workspace files
 
-The rules share a list of paths relative to the workspace root. Git
-includes tracked files and non-ignored new files.
-Files deleted from the working tree drop out. Git resolves attributes
-and tells fixes which skill files it tracks and which have local edits.
+The standard lists tracked files and non-ignored new files relative to the
+workspace root. It omits files deleted from the working tree. Git resolves
+attributes and tells fixes which skill files it tracks and which have local
+edits.
 
 ## The rules
 
@@ -528,7 +528,8 @@ and non-ignored new files. A missing base fails the command.
 
 An xtask that computes its own comparison can pass the base description
 and a set of changed paths to [`Ci::run_with_paths`]. Use paths relative to
-the workspace root. Include both names of a rename and keep deleted paths.
+the repository root with `/` separators and no `.` or `..` components.
+A leading `./` is ignored. Include both names of a rename and deleted paths.
 Propagate comparison errors before calling the runner. An empty set means
 nothing changed.
 

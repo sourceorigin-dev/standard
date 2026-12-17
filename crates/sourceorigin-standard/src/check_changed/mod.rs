@@ -299,8 +299,9 @@ impl Ci {
     }
 
     /// Runs the same checks as [`Self::run`] for a comparison the caller made
-    /// against `base`. Pass every changed path relative to `root`, including
-    /// deletions, both names of a rename and new files outside ignore rules.
+    /// against `base`. Pass file paths relative to the repository root, with
+    /// `/` separators and no `.` or `..` components. A leading `./` is ignored.
+    /// Include deletions, both names of a rename and non-ignored new files.
     /// Propagate comparison errors before calling this method. An empty set
     /// means the comparison succeeded and found no changes.
     ///
@@ -323,7 +324,11 @@ impl Ci {
         let builds = Config::load(root)?.check_changed.builds;
         self.check_crates(&metadata, &builds)?;
 
-        let matched = filters.matching(paths);
+        let paths: BTreeSet<_> = paths
+            .iter()
+            .map(|path| path.trim_start_matches("./"))
+            .collect();
+        let matched = filters.matching(&paths);
         println!(
             "{} changed since {base}, matching: {}.",
             PATHS.count(paths.len()),
@@ -337,7 +342,10 @@ impl Ci {
         for job in &workflow.jobs {
             let trigger = workflow.condition(&job.gate);
             let scope = trigger.holds(&matched).then(|| {
-                let covered = paths.iter().filter(|path| trigger.covers(&filters, path));
+                let covered = paths
+                    .iter()
+                    .copied()
+                    .filter(|path| trigger.covers(&filters, path));
                 Scope::new(&metadata, &builds, covered)
             });
             let mut recipes: Vec<_> = job

@@ -34,13 +34,17 @@ impl Scope {
     pub(super) fn new<'a>(
         metadata: &Metadata,
         builds: &[Builds],
-        paths: impl IntoIterator<Item = &'a String>,
+        paths: impl IntoIterator<Item = &'a str>,
     ) -> Self {
         let mut reached = BTreeSet::new();
         for path in paths {
             match metadata.package_of(path) {
                 Some(package) => reached.insert(package.name.as_str()),
-                None => return Self::Workspace { path: path.clone() },
+                None => {
+                    return Self::Workspace {
+                        path: path.to_owned(),
+                    };
+                }
             };
         }
         while let Some(dependent) = metadata.packages.iter().find(|package| {

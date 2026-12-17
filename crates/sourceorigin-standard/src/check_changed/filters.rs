@@ -183,7 +183,7 @@ impl Filters {
     }
 
     /// The names of the filters any of `paths` matches, in lower case.
-    pub(super) fn matching(&self, paths: &BTreeSet<String>) -> BTreeSet<String> {
+    pub(super) fn matching(&self, paths: &BTreeSet<&str>) -> BTreeSet<String> {
         self.patterns
             .keys()
             .filter(|name| paths.iter().any(|path| self.matches(name, path)))
