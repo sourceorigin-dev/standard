@@ -6,15 +6,17 @@ use std::path::{Path, PathBuf};
 use gix_attributes::glob::pattern::Case;
 use gix_attributes::search::{MetadataCollection, Outcome};
 use gix_attributes::{Search, StateRef};
+use gix_ignore::glob::search::pattern::List;
+use gix_ignore::search::Ignore;
 use globset::GlobBuilder;
-use ignore::gitignore::GitignoreBuilder;
 
 use super::Generated;
 use crate::rules::Error;
 use crate::{File, ReadError, Workspace};
 
 impl File<'_> {
-    /// Whether this path holds a regular file, without following a symlink.
+    /// Returns false for a missing file or a symlink at the final component.
+    /// Other metadata errors propagate.
     fn regular(self) -> Result<bool, ReadError> {
         match self.0.symlink_metadata() {
             Ok(metadata) => Ok(metadata.is_file()),
@@ -35,21 +37,26 @@ impl Workspace<'_> {
             .build()?
             .compile_matcher();
         let mut files = BTreeSet::new();
-        let mut pending = vec![PathBuf::new()];
-        let mut rules = Vec::new();
-        while let Some(dir) = pending.pop() {
+        let mut pending = vec![(PathBuf::new(), 0)];
+        let mut rules = gix_ignore::Search::default();
+        let mut buffer = Vec::new();
+        while let Some((dir, inherited)) = pending.pop() {
             let absolute = self.root().join(&dir);
-            let mut local = GitignoreBuilder::new(&absolute);
+            rules.patterns.truncate(inherited);
             for name in [".gitignore", ".originignore"] {
                 let path = absolute.join(name);
-                if File(&path).regular()?
-                    && let Some(error) = local.add(path)
-                {
-                    return Err(error.into());
+                if File(&path).regular()? {
+                    let patterns = List::from_file(
+                        &path,
+                        Some(self.root()),
+                        false,
+                        &mut buffer,
+                        Ignore::default(),
+                    )
+                    .map_err(|source| ReadError::Io { path, source })?;
+                    rules.patterns.extend(patterns);
                 }
             }
-            rules.truncate(dir.components().count());
-            rules.push(local.build()?);
             let io = |source| ReadError::Io {
                 path: absolute.clone(),
                 source,
@@ -61,19 +68,19 @@ impl Workspace<'_> {
                     continue;
                 }
                 let kind = entry.file_type().map_err(io)?;
-                let path = entry.path();
+                let relative = dir.join(name);
                 if rules
-                    .iter()
-                    .rev()
-                    .map(|rule| rule.matched(&path, kind.is_dir()))
-                    .find(|matched| !matched.is_none())
-                    .is_some_and(|matched| matched.is_ignore())
+                    .pattern_matching_relative_path(
+                        relative.as_os_str().as_encoded_bytes().into(),
+                        Some(kind.is_dir()),
+                        Case::Sensitive,
+                    )
+                    .is_some_and(|matched| !matched.pattern.is_negative())
                 {
                     continue;
                 }
-                let relative = dir.join(name);
                 if kind.is_dir() {
-                    pending.push(relative);
+                    pending.push((relative, rules.patterns.len()));
                 } else if (kind.is_file() || kind.is_symlink()) && selector.is_match(&relative) {
                     let name = relative
                         .into_os_string()

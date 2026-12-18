@@ -520,9 +520,6 @@ pub enum Error {
     /// A file a rule reads couldn't be read, or isn't UTF-8 text.
     #[error(transparent)]
     Read(#[from] ReadError),
-    /// The Origin working copy or an ignore file could not be read.
-    #[error("list Origin workspace files")]
-    Walk(#[from] ignore::Error),
     /// A workspace path cannot be represented as text.
     #[error("workspace path {0:?} isn't UTF-8")]
     NonUtf8Path(PathBuf),

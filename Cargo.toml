@@ -15,8 +15,8 @@ sourceorigin-standard = { path = "crates/sourceorigin-standard", version = "0.2.
 # returns `thiserror` errors.
 anyhow = "1.0.100"
 # Read generated-file attributes and ignore rules without a Git checkout.
-gix-attributes = "0.33.2"
-ignore = "0.4.34"
+gix-attributes = "0.38.0"
+gix-ignore = "0.25.0"
 # Path globs; with `literal_separator`, they match as paths-filter's picomatch
 # does with `dot: true`. Its only default feature is logging.
 globset = { version = "0.4.21", default-features = false }
