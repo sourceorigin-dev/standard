@@ -67,7 +67,9 @@ Both read `linguist-generated` from `.gitattributes`, including overrides
 in subdirectories. In Origin, `--fix` and `standard skills` leave obsolete
 synced files in place because they cannot confirm a recoverable copy.
 Sync still updates the files the crate ships. If a file it would replace
-exists outside the inventory, sync leaves that skill alone.
+exists outside the inventory, or a file or symlink blocks the destination,
+sync leaves that skill alone. It never writes through a symlink to mark
+the copies in `.gitattributes`.
 
 ## The rules
 
@@ -741,7 +743,9 @@ fn check_origin(ci: &Ci, root: &Path, base: &str) -> Result<ExitCode> {
 under ignored directories. [`Ci::run_with_paths`] takes only the difference
 from the local target tip, including both names of a rename. Keep the
 working copy unchanged while checking it. The plugin releases the store
-lock before running any recipes.
+lock before running any recipes. If CI also runs `just standard`, that
+recipe walks the working copy unless its xtask reads the inherited plugin
+context and supplies the snapshot too.
 
 ## Wiring it into a repository's xtask
 

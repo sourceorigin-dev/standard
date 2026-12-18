@@ -84,6 +84,29 @@ impl Skill {
             .map(|(path, text)| (self.copy_path(path), Self::copy(path, text)))
     }
 
+    /// Returns the first path that blocks copying this skill in Origin, or
+    /// `None` if none does. Metadata errors other than a missing path propagate.
+    fn blocked(&self, files: &Files<'_>) -> Result<Option<PathBuf>, ReadError> {
+        for (file, _) in self.files {
+            let path = self.copy_path(file);
+            let mut prefix = PathBuf::new();
+            for component in &path {
+                prefix.push(component);
+                let Some(kind) = File(&files.root.join(&prefix)).kind()? else {
+                    break;
+                };
+                if prefix == path {
+                    if !kind.is_file() || !files.paths.contains(path.to_string_lossy().as_ref()) {
+                        return Ok(Some(path));
+                    }
+                } else if !kind.is_dir() {
+                    return Ok(Some(prefix));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// The `.gitattributes` line that marks its copies `linguist-generated`.
     fn attribute(&self) -> String {
         format!("{DIR}/{}/** linguist-generated", self.name)
@@ -97,8 +120,9 @@ pub(super) struct Synced {
     /// Each directory holding a listed file, by name.
     dirs: BTreeMap<String, SkillDir>,
     tracked: Tracked,
-    /// A file sync would overwrite outside the inventory, by skill name.
-    unlisted: BTreeMap<&'static str, PathBuf>,
+    /// The path preventing each skill from being synced.
+    blocked: BTreeMap<&'static str, PathBuf>,
+    attributes_blocked: bool,
     /// The names of the crate's skills with a copy `.gitattributes` doesn't
     /// mark `linguist-generated`, and none unsets it on.
     unmarked: BTreeSet<&'static str>,
@@ -126,6 +150,16 @@ impl Synced {
             ..Self::default()
         };
         let root = files.root;
+        if matches!(synced.tracked, Tracked::Unknown) {
+            synced.attributes_blocked = File(&root.join(ATTRIBUTES))
+                .kind()?
+                .is_some_and(|kind| !kind.is_file());
+            for skill in SKILLS {
+                if let Some(path) = skill.blocked(files)? {
+                    synced.blocked.insert(skill.name, path);
+                }
+            }
+        }
         for listed in &files.paths {
             let path = Path::new(listed);
             let Some(name) = path
@@ -137,6 +171,9 @@ impl Synced {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
+            if synced.blocked.contains_key(name.as_str()) {
+                continue;
+            }
             let Some(contents) = File(&root.join(path)).bytes()? else {
                 continue;
             };
@@ -151,27 +188,12 @@ impl Synced {
         }
         let copies: BTreeSet<String> = SKILLS
             .iter()
+            .filter(|skill| !synced.blocked.contains_key(skill.name))
             .flat_map(|skill| skill.files.iter().map(|(path, _)| skill.copy_path(path)))
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
         let states = files.linguist_generated(&copies)?;
         for skill in SKILLS {
-            if matches!(synced.tracked, Tracked::Unknown) {
-                for (file, _) in skill.files {
-                    let path = skill.copy_path(file);
-                    if files.paths.contains(path.to_string_lossy().as_ref()) {
-                        continue;
-                    }
-                    match root.join(&path).symlink_metadata() {
-                        Ok(_) => {
-                            synced.unlisted.insert(skill.name, path);
-                            break;
-                        }
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(source) => return Err(ReadError::Io { path, source }.into()),
-                    }
-                }
-            }
             let has = |wanted: Generated| {
                 skill.files.iter().any(|(path, _)| {
                     states.get(&*skill.copy_path(path).to_string_lossy()) == Some(&wanted)
@@ -215,12 +237,12 @@ impl Synced {
         let mut copies = BTreeSet::new();
         let mut attributes = Vec::new();
         for skill in SKILLS {
-            if let Some(path) = self.unlisted.get(skill.name) {
+            if let Some(path) = self.blocked.get(skill.name) {
                 checked.findings.push(Finding {
                     path: path.clone(),
                     line: 1,
                     message: format!(
-                        "the workspace doesn't list this file, so sync leaves the `{}` skill alone: check the ignore rules or move the file",
+                        "sync leaves the `{}` skill alone: check for an ignored file, a symlink or a file in place of a directory",
                         skill.name
                     ),
                 });
@@ -262,7 +284,7 @@ impl Synced {
                     ),
                 });
             }
-            if self.unmarked.contains(skill.name) {
+            if self.unmarked.contains(skill.name) && !self.attributes_blocked {
                 checked.findings.push(Finding {
                     path: PathBuf::from(ATTRIBUTES),
                     line: 1,
@@ -302,6 +324,15 @@ impl Synced {
                 copies.insert(path);
             }
         }
+        if self.attributes_blocked && !self.unmarked.is_empty() {
+            checked.findings.push(Finding {
+                path: PathBuf::from(ATTRIBUTES),
+                line: 1,
+                message: format!(
+                    "sync needs a regular `{ATTRIBUTES}` file to mark the skills generated"
+                ),
+            });
+        }
         if !attributes.is_empty() {
             checked.fixes.push(Fix::append(
                 ATTRIBUTES,
@@ -310,9 +341,6 @@ impl Synced {
             ));
         }
         for (name, dir) in self.dirs.iter().filter(|(_, dir)| dir.marked) {
-            if self.unlisted.contains_key(name.as_str()) {
-                continue;
-            }
             let what = if Skill::ships(name) {
                 format!("the `{name}` skill doesn't ship this file")
             } else {

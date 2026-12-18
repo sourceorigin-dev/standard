@@ -14,21 +14,6 @@ use super::Generated;
 use crate::rules::Error;
 use crate::{File, ReadError, Workspace};
 
-impl File<'_> {
-    /// Returns false for a missing file or a symlink at the final component.
-    /// Other metadata errors propagate.
-    fn regular(self) -> Result<bool, ReadError> {
-        match self.0.symlink_metadata() {
-            Ok(metadata) => Ok(metadata.is_file()),
-            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(source) => Err(ReadError::Io {
-                path: self.0.to_owned(),
-                source,
-            }),
-        }
-    }
-}
-
 impl Workspace<'_> {
     /// Origin's files and symlinks, with the repository's ignore rules applied.
     pub(super) fn origin_files(self, pattern: &str) -> Result<BTreeSet<String>, Error> {
@@ -45,7 +30,7 @@ impl Workspace<'_> {
             rules.patterns.truncate(inherited);
             for name in [".gitignore", ".originignore"] {
                 let path = absolute.join(name);
-                if File(&path).regular()? {
+                if File(&path).kind()?.is_some_and(|kind| kind.is_file()) {
                     let patterns = List::from_file(
                         &path,
                         Some(self.root()),
