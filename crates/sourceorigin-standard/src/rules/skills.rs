@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use super::fix::{Checked, Fix};
 use super::{Error, Finding, Repository};
-use crate::File;
 use crate::vcs::{Files, Generated, Tracked};
+use crate::{File, ReadError};
 
 /// Where a repository's skills live, from its root.
 pub(super) const DIR: &str = ".agents/skills";
@@ -97,6 +97,8 @@ pub(super) struct Synced {
     /// Each directory holding a listed file, by name.
     dirs: BTreeMap<String, SkillDir>,
     tracked: Tracked,
+    /// A file sync would overwrite outside the inventory, by skill name.
+    unlisted: BTreeMap<&'static str, PathBuf>,
     /// The names of the crate's skills with a copy `.gitattributes` doesn't
     /// mark `linguist-generated`, and none unsets it on.
     unmarked: BTreeSet<&'static str>,
@@ -154,6 +156,22 @@ impl Synced {
             .collect();
         let states = files.linguist_generated(&copies)?;
         for skill in SKILLS {
+            if matches!(synced.tracked, Tracked::Unknown) {
+                for (file, _) in skill.files {
+                    let path = skill.copy_path(file);
+                    if files.paths.contains(path.to_string_lossy().as_ref()) {
+                        continue;
+                    }
+                    match root.join(&path).symlink_metadata() {
+                        Ok(_) => {
+                            synced.unlisted.insert(skill.name, path);
+                            break;
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(source) => return Err(ReadError::Io { path, source }.into()),
+                    }
+                }
+            }
             let has = |wanted: Generated| {
                 skill.files.iter().any(|(path, _)| {
                     states.get(&*skill.copy_path(path).to_string_lossy()) == Some(&wanted)
@@ -197,6 +215,17 @@ impl Synced {
         let mut copies = BTreeSet::new();
         let mut attributes = Vec::new();
         for skill in SKILLS {
+            if let Some(path) = self.unlisted.get(skill.name) {
+                checked.findings.push(Finding {
+                    path: path.clone(),
+                    line: 1,
+                    message: format!(
+                        "the workspace doesn't list this file, so sync leaves the `{}` skill alone: check the ignore rules or move the file",
+                        skill.name
+                    ),
+                });
+                continue;
+            }
             let dir = self.dirs.get(skill.name);
             if dir.is_some_and(|dir| !dir.marked) {
                 checked.findings.push(Finding {

@@ -65,7 +65,8 @@ Git, including when `.git` is a linked worktree's file.
 Both read `linguist-generated` from `.gitattributes`, including overrides
 in subdirectories. In Origin, `--fix` and `standard skills` leave obsolete
 synced files in place because they cannot confirm a recoverable copy.
-Sync still updates the files the crate ships.
+Sync still updates the files the crate ships. If a file it would replace
+exists outside the inventory, sync leaves that skill alone.
 
 ## The rules
 

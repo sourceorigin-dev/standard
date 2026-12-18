@@ -58,7 +58,8 @@ impl Workspace<'_> {
         Ok(files)
     }
 
-    /// The attributes along each path, from the root to the nearest directory.
+    /// Returns the effective `linguist-generated` setting for each path.
+    /// Fails if a `.gitattributes` file cannot be read.
     pub(super) fn origin_generated(
         self,
         paths: &BTreeSet<String>,

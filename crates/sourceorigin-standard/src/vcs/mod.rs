@@ -52,8 +52,9 @@ impl<'a> Workspace<'a> {
 }
 
 impl Vcs<'_> {
-    /// A description of the comparison point and every changed path, including
-    /// both names of a rename.
+    /// Returns Git's merge base description and the paths changed since,
+    /// including both names of a rename. Fails in Origin or if Git can't
+    /// find the merge base or list the paths.
     pub(crate) fn changed_paths(
         self,
         base: &str,

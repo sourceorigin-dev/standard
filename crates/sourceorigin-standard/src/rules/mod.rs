@@ -526,6 +526,9 @@ pub enum Error {
     /// A workspace path cannot be represented as text.
     #[error("workspace path {0:?} isn't UTF-8")]
     NonUtf8Path(PathBuf),
+    /// A path supplied to [`check_with_paths`] isn't repository-relative.
+    #[error("expected a repository-relative file path, got {0:?}")]
+    InvalidPath(String),
     /// A file selector could not be compiled.
     #[error("compile workspace file glob")]
     Glob(#[from] globset::Error),
@@ -912,15 +915,20 @@ pub fn check(root: &Path) -> Result<Vec<Violation>, Error> {
     Ok(Repository::load(root)?.violations())
 }
 
-/// Checks the same rules as [`check`] with the working copy's complete file
-/// list. Pass all present paths relative to `root` with `/` separators,
-/// including tracked files matched by ignore rules. The rules read their
-/// contents from disk. Use this when the caller can list a native snapshot.
+/// Checks the same rules as [`check`] and reads file contents from disk.
+/// Pass every tracked file still present, even if ignored, and all
+/// non-ignored new files. Paths must be relative to `root` with `/`
+/// separators and no empty, `.` or `..` components.
 ///
 /// # Errors
 ///
-/// As for [`check`].
+/// As for [`check`], or if a supplied path isn't repository-relative.
 pub fn check_with_paths(root: &Path, paths: BTreeSet<String>) -> Result<Vec<Violation>, Error> {
+    if let Some(path) = paths.iter().find(|path| {
+        path.split('/').any(|part| matches!(part, "" | "." | "..")) || Path::new(path).has_root()
+    }) {
+        return Err(Error::InvalidPath(path.clone()));
+    }
     Ok(Repository::load_with_paths(root, Some(paths))?.violations())
 }
 

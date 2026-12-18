@@ -296,9 +296,20 @@ fn origin_honours_nested_attributes_and_ignores_but_keeps_skills_without_a_known
     let root = tempfile::tempdir().expect("a scratch workspace");
     let root = root.path();
     std::fs::create_dir(root.join(".origin")).expect("an Origin workspace");
+    let local = root.join(DIR).join("cleanup/SKILL.md");
+    std::fs::create_dir_all(root.join(DIR).join("cleanup")).expect("a local skill");
+    std::fs::write(&local, "my draft").expect("an unsynced draft");
+    std::fs::write(
+        root.join(".originignore"),
+        "notes.md\n/.agents/skills/cleanup/\n",
+    )
+    .expect("a root ignore rule");
     sync_skills(root).expect("sync without git");
+    assert_eq!(
+        crate::File(&local).required_text().expect("the draft"),
+        "my draft"
+    );
     let dir = root.join(DIR).join("docs");
-    std::fs::write(root.join(".originignore"), "notes.md\n").expect("a root ignore rule");
     std::fs::write(dir.join(".gitignore"), "!*.md\n*.swp\n").expect("a nested rule");
     std::fs::write(dir.join(".originignore"), "!keep.swp\n").expect("a local override");
     std::fs::write(dir.join("keep.swp"), "mine").expect("a visible file");
