@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::fix::{Checked, Fix};
 use super::{Error, Finding, Repository};
 use crate::File;
-use crate::workspace::{Generated, Workspace};
+use crate::vcs::{Files, Generated};
 
 /// Where a repository's skills live, from its root.
 pub(super) const DIR: &str = ".agents/skills";
@@ -94,8 +94,9 @@ impl Skill {
 /// skills `.gitattributes` doesn't mark generated.
 #[derive(Debug, Default)]
 pub(super) struct Synced {
-    /// Each directory holding a file git tracks or would track, by name.
+    /// Each directory holding a listed file, by name.
     dirs: BTreeMap<String, SkillDir>,
+    tracked: BTreeSet<PathBuf>,
     /// The names of the crate's skills with a copy `.gitattributes` doesn't
     /// mark `linguist-generated`, and none unsets it on.
     unmarked: BTreeSet<&'static str>,
@@ -110,24 +111,21 @@ struct SkillDir {
     /// Whether its `SKILL.md` carries [`MARKER`]: only then does it come
     /// from the crate, for the rule to check and `--fix` to change.
     marked: bool,
-    /// Each of its files git tracks or would track, by its path from the
-    /// repository's root, with its contents.
+    /// Each listed file's contents, by path from the repository root.
     files: BTreeMap<PathBuf, Vec<u8>>,
-    /// Those of its files git tracks, which `--fix` may delete as it can
-    /// get them back.
-    tracked: BTreeSet<PathBuf>,
 }
 
 impl Synced {
-    /// Loads the skills under `root`'s `.agents/skills`, as git lists them,
-    /// so the files it ignores, such as editors' swap files, don't count,
-    /// and asks git which of the crate's skills' copies `.gitattributes`
-    /// marks `linguist-generated`.
-    pub(super) fn load(root: &Path) -> Result<Self, Error> {
-        let mut synced = Self::default();
-        let tracked = Workspace::new(root).tracked(&[DIR])?;
-        for listed in Workspace::new(root).files(&[DIR])? {
-            let path = PathBuf::from(&listed);
+    /// Loads the listed skills under `.agents/skills` and checks which
+    /// copies `.gitattributes` marks `linguist-generated`.
+    pub(super) fn load(files: &Files<'_>) -> Result<Self, Error> {
+        let mut synced = Self {
+            tracked: files.tracked(DIR)?.into_iter().map(PathBuf::from).collect(),
+            ..Self::default()
+        };
+        let root = files.root;
+        for listed in &files.paths {
+            let path = Path::new(listed);
             let Some(name) = path
                 .strip_prefix(DIR)
                 .ok()
@@ -137,14 +135,11 @@ impl Synced {
                 continue;
             };
             let name = name.to_string_lossy().into_owned();
-            let Some(contents) = File(&root.join(&path)).bytes()? else {
+            let Some(contents) = File(&root.join(path)).bytes()? else {
                 continue;
             };
             let dir = synced.dirs.entry(name).or_default();
-            if tracked.contains(&listed) {
-                dir.tracked.insert(path.clone());
-            }
-            dir.files.insert(path, contents);
+            dir.files.insert(path.to_owned(), contents);
         }
         for (name, dir) in &mut synced.dirs {
             dir.marked = dir
@@ -157,7 +152,7 @@ impl Synced {
             .flat_map(|skill| skill.files.iter().map(|(path, _)| skill.copy_path(path)))
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
-        let states = Workspace::new(root).linguist_generated(&copies)?;
+        let states = files.linguist_generated(&copies)?;
         for skill in SKILLS {
             let has = |wanted: Generated| {
                 skill.files.iter().any(|(path, _)| {
@@ -189,8 +184,8 @@ impl Synced {
 
     /// Each copy that is missing or differs from the crate's, and each file
     /// of a marked directory the crate doesn't ship, with the fix that
-    /// writes or deletes it; one git doesn't track is reported without a
-    /// fix, as deleting it would lose it. Each skill `.gitattributes`
+    /// writes or deletes it. Untracked extra files are reported without a
+    /// fix. Each skill `.gitattributes`
     /// doesn't mark generated, with the fix that appends its line, or none
     /// when a `.gitattributes` unsets it. A
     /// directory of the repository's own that shares a skill's name is
@@ -283,7 +278,7 @@ impl Synced {
                 format!("sourceorigin-standard no longer ships the `{name}` skill")
             };
             for path in dir.files.keys().filter(|path| !copies.contains(*path)) {
-                if !dir.tracked.contains(path) {
+                if !self.tracked.contains(path) {
                     checked.findings.push(Finding {
                         path: path.clone(),
                         line: 1,

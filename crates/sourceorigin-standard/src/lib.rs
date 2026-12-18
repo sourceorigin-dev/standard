@@ -11,6 +11,7 @@ pub mod rules;
 mod shell;
 #[cfg(test)]
 mod testing;
+mod vcs;
 mod workspace;
 
 pub use config::ConfigError;

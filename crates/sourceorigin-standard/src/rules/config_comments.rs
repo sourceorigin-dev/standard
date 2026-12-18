@@ -1,20 +1,19 @@
 //! `config-comments`: comments in manifests, justfiles and workflows stay
 //! short.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::config_syntax::Unreadable;
-use super::{Error, Finding, Repository};
+use super::{Error, Files, Finding, Repository};
 use crate::config;
-use crate::workspace::Workspace;
 
-/// The files whose comments the rule caps, as git pathspecs.
+/// The files whose comments the rule caps, as root-relative globs.
 const FILES: [&str; 5] = [
-    ":(glob)**/Cargo.toml",
-    ":(glob)**/justfile",
-    ":(glob)**/*.just",
-    ":(glob).github/**/*.yml",
-    ":(glob).github/**/*.yaml",
+    "**/Cargo.toml",
+    "**/justfile",
+    "**/*.just",
+    ".github/**/*.yml",
+    ".github/**/*.yaml",
 ];
 
 /// A file whose comments are `#` lines, and its comment blocks.
@@ -27,13 +26,16 @@ pub(super) struct Commented {
 }
 
 impl Commented {
-    /// Every manifest, justfile and `.github` workflow under `root` that is
-    /// UTF-8 text; `unreadable` records the others.
-    pub(super) fn load_all(root: &Path, unreadable: &mut Unreadable) -> Result<Vec<Self>, Error> {
+    /// The UTF-8 Cargo manifests, justfiles and YAML files under `.github`
+    /// selected by [`FILES`]. `unreadable` records those that aren't UTF-8.
+    pub(super) fn load_all(
+        files: &Files<'_>,
+        unreadable: &mut Unreadable,
+    ) -> Result<Vec<Self>, Error> {
         let mut commented = Vec::new();
-        for path in Workspace::new(root).files(&FILES)? {
+        for path in files.matching(&FILES)? {
             let path = PathBuf::from(path);
-            if let Some(text) = unreadable.text(root, &path)? {
+            if let Some(text) = unreadable.text(files.root, &path)? {
                 commented.push(Self::of(path, &text));
             }
         }

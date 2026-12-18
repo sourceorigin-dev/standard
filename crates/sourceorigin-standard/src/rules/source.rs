@@ -10,7 +10,7 @@ use syn::{Attribute, Meta, Token};
 use super::Error;
 use super::comments::{Comment, DocBlock, Scan};
 use super::level::Level;
-use crate::workspace::{Generated, Workspace};
+use crate::vcs::{Files, Generated};
 
 /// A Rust file of the repository.
 pub(super) struct Source {
@@ -40,16 +40,14 @@ pub(super) struct Unparsed {
 }
 
 impl Source {
-    /// Every Rust file git tracks or would track under `root`: those that
-    /// parse, and those that don't.
-    pub(super) fn load_all(root: &Path) -> Result<(Vec<Self>, Vec<Unparsed>), Error> {
-        let workspace = Workspace::new(root);
-        let paths = workspace.files(&["*.rs"])?;
-        let generated = workspace.linguist_generated(&paths)?;
+    /// The Rust files that parse, and those that don't.
+    pub(super) fn load_all(files: &Files<'_>) -> Result<(Vec<Self>, Vec<Unparsed>), Error> {
+        let paths = files.matching(&["**/*.rs"])?.cloned().collect();
+        let generated = files.linguist_generated(&paths)?;
         let mut sources = Vec::new();
         let mut unparsed = Vec::new();
         for path in &paths {
-            let text = match Unparsed::read(root, Path::new(path))? {
+            let text = match Unparsed::read(files.root, Path::new(path))? {
                 Some(Ok(text)) => text,
                 Some(Err(not_utf8)) => {
                     unparsed.push(not_utf8);

@@ -1,18 +1,18 @@
 //! The repository's GitHub Actions workflows and composite actions.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use super::Error;
 use super::config_syntax::Unreadable;
 use super::text_file::TextFile;
 use super::yaml::Node;
+use super::{Error, Files};
 
-/// The files, as git pathspecs.
+/// The files, as root-relative globs.
 const FILES: [&str; 4] = [
-    ":(glob).github/workflows/*.yml",
-    ":(glob).github/workflows/*.yaml",
-    ":(glob).github/actions/**/action.yml",
-    ":(glob).github/actions/**/action.yaml",
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+    ".github/actions/**/action.yml",
+    ".github/actions/**/action.yaml",
 ];
 
 /// A workflow, or a composite action.
@@ -25,11 +25,14 @@ pub(super) struct Workflow {
 }
 
 impl Workflow {
-    /// Every workflow and composite action under `root` that parses;
+    /// Every workflow and composite action in `files` that parses;
     /// `unreadable` records the others.
-    pub(super) fn load_all(root: &Path, unreadable: &mut Unreadable) -> Result<Vec<Self>, Error> {
+    pub(super) fn load_all(
+        files: &Files<'_>,
+        unreadable: &mut Unreadable,
+    ) -> Result<Vec<Self>, Error> {
         let mut workflows = Vec::new();
-        for file in TextFile::load_all(root, &FILES, unreadable)? {
+        for file in TextFile::load_all(files, &FILES, unreadable)? {
             match Node::parse(&file.text) {
                 Ok(Some(document)) => workflows.push(Self {
                     path: file.path,

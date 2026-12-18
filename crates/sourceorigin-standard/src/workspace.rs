@@ -1,7 +1,6 @@
 //! The repository a check or an xtask task runs in, and the commands it runs
 //! there.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::string::FromUtf8Error;
@@ -181,8 +180,7 @@ impl<'a> Workspace<'a> {
 
     /// The workspace two directories above `manifest_dir`, an xtask's
     /// `CARGO_MANIFEST_DIR` at `tools/xtask`, or `manifest_dir` itself when
-    /// it has fewer parents. Its path holds no `..`, so it compares equal to
-    /// the paths git prints. [`workspace!`] calls it.
+    /// it has fewer parents. [`workspace!`] calls it.
     #[must_use]
     pub fn of_xtask(manifest_dir: &'a str) -> Self {
         let manifest_dir = Path::new(manifest_dir);
@@ -231,82 +229,6 @@ impl<'a> Workspace<'a> {
     /// When `cargo metadata` fails or prints something unexpected.
     pub fn target_dir(self) -> Result<PathBuf, MetadataError> {
         Ok(Metadata::load(self)?.target_directory)
-    }
-
-    /// The files git tracks or would track, from the root, matching any of
-    /// `pathspecs`, such as `*.rs`, except those deleted from the working
-    /// tree, as `git status` shows them.
-    pub(crate) fn files(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        let listed = self.listed(
-            &["ls-files", "--cached", "--others", "--exclude-standard"],
-            pathspecs,
-        )?;
-        let deleted = self.listed(&["diff-files", "--name-only", "--diff-filter=D"], pathspecs)?;
-        Ok(&listed - &deleted)
-    }
-
-    /// The files git tracks, from the root, matching any of `pathspecs`:
-    /// those a deletion can be undone for.
-    pub(crate) fn tracked(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["ls-files", "--cached"], pathspecs)
-    }
-
-    /// The files git tracks whose working copy differs from what it holds,
-    /// from the root, matching any of `pathspecs`: deleting one would lose
-    /// the change.
-    pub(crate) fn modified(self, pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        self.listed(&["ls-files", "--modified"], pathspecs)
-    }
-
-    /// The paths the git subcommand `which` lists, with its flags, such as
-    /// `ls-files --cached`, matching any of `pathspecs`.
-    fn listed(self, which: &[&str], pathspecs: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        let mut args = which.to_vec();
-        args.extend(["-z", "--"]);
-        args.extend(pathspecs);
-        self.git_paths(&args)
-    }
-
-    /// The paths `git` prints from the root with `args`, which hold `-z`
-    /// to separate them with NUL, or a [`CommandError`] when git doesn't
-    /// start, fails or prints something other than UTF-8.
-    pub(crate) fn git_paths(self, args: &[&str]) -> Result<BTreeSet<String>, CommandError> {
-        Ok(self
-            .command("git")
-            .args(args)
-            .read()?
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect())
-    }
-
-    /// Each of `paths`, tracked or not, with how `.gitattributes` gives it
-    /// `linguist-generated`. Fails when `git check-attr` does.
-    pub(crate) fn linguist_generated(
-        self,
-        paths: &BTreeSet<String>,
-    ) -> Result<BTreeMap<&str, Generated>, CommandError> {
-        if paths.is_empty() {
-            return Ok(BTreeMap::new());
-        }
-        let mut args = vec!["check-attr", "-z", "linguist-generated", "--"];
-        args.extend(paths.iter().map(String::as_str));
-        let output = self.command("git").args(&args).read()?;
-        let fields: Vec<&str> = output.split('\0').collect();
-        Ok(fields
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .filter_map(|[path, _, value]| {
-                let state = match *value {
-                    "unspecified" => Generated::Unspecified,
-                    "unset" | "false" => Generated::Unset,
-                    _ => Generated::Set,
-                };
-                Some((paths.get(*path)?.as_str(), state))
-            })
-            .collect())
     }
 
     /// Runs `program` with `args` and the variables `env` from the root,
@@ -375,16 +297,4 @@ impl<'a> Workspace<'a> {
             .map(Some)
             .map_err(|source| JustDumpError::Json { source })
     }
-}
-
-/// How `.gitattributes` gives a path `linguist-generated`, as GitHub's
-/// Linguist reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Generated {
-    /// Set, or given any value but `false`.
-    Set,
-    /// Unset, as `-linguist-generated` does, or given `false`.
-    Unset,
-    /// Not given.
-    Unspecified,
 }

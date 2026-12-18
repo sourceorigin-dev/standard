@@ -13,7 +13,7 @@ use super::source::{Source, Unparsed};
 use super::toml_file::TomlFile;
 use super::toolchain::{self, ToolchainFile};
 use super::workspace_lints::LintLevel;
-use super::{Error, Repository};
+use super::{Error, Files, Repository};
 use crate::metadata::{Metadata, MetadataError};
 use crate::workspace::{CommandError, Workspace};
 
@@ -74,21 +74,18 @@ impl CargoWorkspace {
         Self::load(root, PathBuf::new(), metadata, sources, unreadable)
     }
 
-    /// Every other workspace under `root`: each manifest git tracks or
-    /// would track, outside the crates of the root's `metadata` and of each
-    /// other workspace, with a `[workspace]` table. One `cargo metadata`
+    /// Every manifest with a `[workspace]` table outside the crates of
+    /// the root and each other workspace. One `cargo metadata`
     /// can't read is a violation of `config-syntax`.
     pub(super) fn others(
-        root: &Path,
+        files: &Files<'_>,
         metadata: &Metadata,
         sources: &[Source],
         unreadable: &mut Unreadable,
     ) -> Result<Vec<Self>, Error> {
+        let root = files.root;
         let workspace = Workspace::new(root);
-        let mut paths: Vec<String> = workspace
-            .files(&[":(glob)**/Cargo.toml"])?
-            .into_iter()
-            .collect();
+        let mut paths: Vec<_> = files.matching(&["**/Cargo.toml"])?.cloned().collect();
         paths.sort_by_key(|path| Path::new(path).components().count());
         let mut others: Vec<Self> = Vec::new();
         for path in paths {

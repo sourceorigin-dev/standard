@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use yaml_rust2::YamlLoader;
 
 use super::source::Unparsed;
-use super::{Error, Finding, Repository};
+use super::{Error, Files, Finding, Repository};
 use crate::config::line_of;
 use crate::workspace::{JUSTFILE, Workspace};
 use crate::{File, ReadError};
@@ -25,8 +25,8 @@ const TOML: [&str; 8] = [
     ".cargo/config.toml",
 ];
 
-/// The workflows and other YAML files of `.github`, as git pathspecs.
-const YAML: [&str; 2] = [":(glob).github/**/*.yml", ":(glob).github/**/*.yaml"];
+/// The workflows and other YAML files of `.github`, as root-relative globs.
+const YAML: [&str; 2] = [".github/**/*.yml", ".github/**/*.yaml"];
 
 /// T3 Code's scripts.
 const JSON: &str = "t3.json";
@@ -78,7 +78,8 @@ impl Unreadable {
     /// Records each other configuration file under `root` that doesn't
     /// parse as its format: the TOML files, `.github`'s YAML, `t3.json`,
     /// and the justfile, as `just --dump` reads it.
-    pub(super) fn check_others(&mut self, root: &Path) -> Result<(), Error> {
+    pub(super) fn check_others(&mut self, files: &Files<'_>) -> Result<(), Error> {
+        let root = files.root;
         for path in TOML {
             if let Some(text) = self.text(root, Path::new(path))?
                 && let Err(error) = toml::from_str::<toml::Table>(&text)
@@ -87,8 +88,8 @@ impl Unreadable {
                 self.record(path.into(), line, error.message().to_owned());
             }
         }
-        for path in Workspace::new(root).files(&YAML)? {
-            if let Some(text) = self.text(root, Path::new(&path))?
+        for path in files.matching(&YAML)? {
+            if let Some(text) = self.text(root, Path::new(path))?
                 && let Err(error) = YamlLoader::load_from_str(&text)
             {
                 self.record(path.into(), error.marker().line(), error.to_string());

@@ -134,7 +134,7 @@ fn quantifiers_combine_negated_patterns_as_paths_filter_does() {
 fn aliases_include_the_filters_they_name() {
     let filters = Filters::parse(FILTERS, Quantifier::Some).expect("the filters parse");
     assert_eq!(
-        filters.matching(&set(&["Cargo.lock"])),
+        filters.matching(&["Cargo.lock"].into()),
         set(&["crates", "rust", "workspace"])
     );
 }
