@@ -301,7 +301,7 @@ fn origin_honours_nested_attributes_and_ignores_but_keeps_skills_without_a_known
     std::fs::write(&local, "my draft").expect("an unsynced draft");
     std::fs::write(
         root.join(".originignore"),
-        "notes.md\n/.agents/skills/cleanup/\n",
+        "notes.md\n/.agents/skills/cleanup/\n/.agents/skills/review-pass/references/\n",
     )
     .expect("a root ignore rule");
     sync_skills(root).expect("sync without git");
@@ -338,6 +338,17 @@ fn origin_honours_nested_attributes_and_ignores_but_keeps_skills_without_a_known
             .findings
             .iter()
             .any(|finding| finding.path.ends_with("notes.md"))
+    );
+    assert_eq!(
+        checked
+            .findings
+            .iter()
+            .filter(|finding| finding.path.starts_with(".agents/skills/review-pass"))
+            .map(|finding| finding.path.as_path())
+            .collect::<Vec<_>>(),
+        [Path::new(
+            ".agents/skills/review-pass/references/reviewer.md"
+        )]
     );
     assert!(checked.fixes.is_empty());
 }

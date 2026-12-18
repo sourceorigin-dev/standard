@@ -242,14 +242,23 @@ impl Synced {
                 continue;
             }
             if self.unset.contains(skill.name) {
+                let advice = match self.tracked {
+                    Tracked::Unknown => format!(
+                        ", checking `{ATTRIBUTES}` in `{DIR}/{}` and its parent directories",
+                        skill.name
+                    ),
+                    Tracked::Index(_) => format!(
+                        ", which `git check-attr -a {DIR}/{}/SKILL.md` helps find",
+                        skill.name
+                    ),
+                };
                 checked.findings.push(Finding {
                     path: PathBuf::from(ATTRIBUTES),
                     line: 1,
                     message: format!(
                         "a `{ATTRIBUTES}` unsets `linguist-generated` on the `{}` skill's copy, \
-                         so GitHub shows it in diffs: remove the line that does, which \
-                         `git check-attr -a {DIR}/{}/SKILL.md` helps find",
-                        skill.name, skill.name
+                         so GitHub shows it in diffs: remove the line that does{advice}",
+                        skill.name
                     ),
                 });
             }
@@ -301,6 +310,9 @@ impl Synced {
             ));
         }
         for (name, dir) in self.dirs.iter().filter(|(_, dir)| dir.marked) {
+            if self.unlisted.contains_key(name.as_str()) {
+                continue;
+            }
             let what = if Skill::ships(name) {
                 format!("the `{name}` skill doesn't ship this file")
             } else {
