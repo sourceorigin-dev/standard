@@ -2,6 +2,7 @@
 
 [pr-checks]
 scopes = ["check-changed", "rules", "lints", "pr-checks", "skills", "xtask"]
+issue-prefix = "PQD-"
 approvers = ["PiquelChips"]
 measured-paths = ["crates/sourceorigin-standard/src/rules/*.rs", "lints/src/*.rs"]
 

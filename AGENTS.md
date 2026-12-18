@@ -115,11 +115,18 @@ this list and say which entries applied:
 
 ## Issues, commits & pull requests
 
-Issues live in GitHub Issues. Titles of issues and pull requests follow
-Conventional Commits and say what changes for whoever uses the crate; pull
-requests are squash-merged, so the title becomes the commit on `main`, and a
-stacked pull request is rebased onto `main` once the one below it merges. No
-`Co-authored-by` trailers.
+Issues live in Linear, in the `PQD` team of the `sourceorigin` workspace, which
+also holds `sourceorigin-dev/piqueld`. Read, create and update them through the
+Linear MCP server. New issues go to Triage with a Type label (Feature, Bug, Task,
+Security or Epic). GitHub issues are only for outside reports: Linear copies new
+ones into Triage, so never triage or close them on GitHub. A pull request names
+its Linear issue in the description: `Fixes PQD-123` closes the issue when it
+merges, and `Part of PQD-123` only links it.
+
+Titles of issues and pull requests follow Conventional Commits and say what
+changes for whoever uses the crate; pull requests are squash-merged, so the
+title becomes the commit on `main`, and a stacked pull request is rebased onto
+`main` once the one below it merges. No `Co-authored-by` trailers.
 
 Keep pull requests small and focused: one change each, which a reviewer can
 read in one sitting. Split refactors from behaviour changes, and stack

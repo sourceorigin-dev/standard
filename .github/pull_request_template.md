@@ -4,7 +4,7 @@ Keep the pull request to one change; stack dependent ones. -->
 
 ## What and why
 
-<!-- What was wrong, what this changes, and the issue it closes ("Fixes #123"). -->
+<!-- What was wrong, what this changes, and the Linear issue it closes ("Fixes PQD-123"). -->
 
 ## Testing
 
