@@ -1,17 +1,31 @@
 //! Origin working copies, including those sharing another workspace's store.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gix_attributes::glob::pattern::Case;
 use gix_attributes::search::{MetadataCollection, Outcome};
 use gix_attributes::{Search, StateRef};
 use globset::GlobBuilder;
-use ignore::WalkBuilder;
+use ignore::gitignore::GitignoreBuilder;
 
 use super::Generated;
 use crate::rules::Error;
-use crate::{ReadError, Workspace};
+use crate::{File, ReadError, Workspace};
+
+impl File<'_> {
+    /// Whether this path holds a regular file, without following a symlink.
+    fn regular(self) -> Result<bool, ReadError> {
+        match self.0.symlink_metadata() {
+            Ok(metadata) => Ok(metadata.is_file()),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(source) => Err(ReadError::Io {
+                path: self.0.to_owned(),
+                source,
+            }),
+        }
+    }
+}
 
 impl Workspace<'_> {
     /// Origin's files and symlinks, with the repository's ignore rules applied.
@@ -21,38 +35,52 @@ impl Workspace<'_> {
             .build()?
             .compile_matcher();
         let mut files = BTreeSet::new();
-        let walk = WalkBuilder::new(self.root())
-            .standard_filters(false)
-            .add_custom_ignore_filename(".gitignore")
-            .add_custom_ignore_filename(".originignore")
-            .filter_entry(|entry| {
-                let name = entry.file_name();
-                !name.eq_ignore_ascii_case(".origin") && !name.eq_ignore_ascii_case(".git")
-            })
-            .build();
-        for entry in walk {
-            let entry = entry?;
-            if let Some(error) = entry.error() {
-                return Err(error.clone().into());
+        let mut pending = vec![PathBuf::new()];
+        let mut rules = Vec::new();
+        while let Some(dir) = pending.pop() {
+            let absolute = self.root().join(&dir);
+            let mut local = GitignoreBuilder::new(&absolute);
+            for name in [".gitignore", ".originignore"] {
+                let path = absolute.join(name);
+                if File(&path).regular()?
+                    && let Some(error) = local.add(path)
+                {
+                    return Err(error.into());
+                }
             }
-            if entry
-                .file_type()
-                .is_some_and(|kind| kind.is_file() || kind.is_symlink())
-            {
-                let absolute = entry.path();
-                let path = absolute
-                    .strip_prefix(self.root())
-                    .map_err(|source| ReadError::Io {
-                        path: absolute.to_owned(),
-                        source: std::io::Error::other(source),
-                    })?;
-                if !selector.is_match(path) {
+            rules.truncate(dir.components().count());
+            rules.push(local.build()?);
+            let io = |source| ReadError::Io {
+                path: absolute.clone(),
+                source,
+            };
+            for entry in std::fs::read_dir(&absolute).map_err(io)? {
+                let entry = entry.map_err(io)?;
+                let name = entry.file_name();
+                if name.eq_ignore_ascii_case(".origin") || name.eq_ignore_ascii_case(".git") {
                     continue;
                 }
-                let name = path
-                    .to_str()
-                    .ok_or_else(|| Error::NonUtf8Path(path.to_owned()))?;
-                files.insert(name.to_owned());
+                let kind = entry.file_type().map_err(io)?;
+                let path = entry.path();
+                if rules
+                    .iter()
+                    .rev()
+                    .map(|rule| rule.matched(&path, kind.is_dir()))
+                    .find(|matched| !matched.is_none())
+                    .is_some_and(|matched| matched.is_ignore())
+                {
+                    continue;
+                }
+                let relative = dir.join(name);
+                if kind.is_dir() {
+                    pending.push(relative);
+                } else if (kind.is_file() || kind.is_symlink()) && selector.is_match(&relative) {
+                    let name = relative
+                        .into_os_string()
+                        .into_string()
+                        .map_err(|path| Error::NonUtf8Path(path.into()))?;
+                    files.insert(name);
+                }
             }
         }
         Ok(files)

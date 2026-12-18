@@ -56,9 +56,10 @@ Git, including when `.git` is a linked worktree's file.
   skill files it tracks and which have local edits.
 - In an Origin working copy without Git, the standard walks files and
   symlinks, skipping `.origin` and `.git` at any depth. It reads nested
-  `.gitignore` and `.originignore` files. Deeper rules win, and within a
-  directory `.originignore` wins. The CLI has no tracked-file listing,
-  so this walk also skips tracked files that match an ignore rule.
+  `.gitignore` and `.originignore` files, skipping symlinks with those
+  names. Deeper rules win, and within a directory `.originignore` wins.
+  The CLI has no tracked-file listing, so this walk also skips tracked
+  files that match an ignore rule.
   An [Origin plugin](#checking-an-origin-workspace) can supply the exact
   snapshot instead.
 
