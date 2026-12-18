@@ -27,8 +27,8 @@ per consumer.
 | Repository | Clone | Merges | Issues |
 | --- | --- | --- | --- |
 | `sourceorigin-dev/piqueld` | `~/Projects/piqueld` | squash, merge queue | Linear `PQD` team: `Part of PQD-123` |
-| `sourceorigin-dev/sourceorigin` | `~/Projects/sourceorigin` | squash, merge queue | GitHub Issues |
-| `sourceorigin-dev/origin` | `~/Projects/origin` | squash | GitHub Issues |
+| `sourceorigin-dev/sourceorigin` | `~/Projects/sourceorigin` | squash, merge queue | Linear `ORI` team: `Part of ORI-123` |
+| `sourceorigin-dev/origin` | `~/Projects/origin` | squash | Linear `ORI` team: `Part of ORI-123` |
 | `DirkEngine/DirkEngine` | `~/Projects/DirkEngine` | squash | GitHub Issues |
 
 Each one wires the crate the same way:
