@@ -290,3 +290,65 @@ fn an_old_synced_copy_with_uncommitted_changes_is_reported_and_kept() {
         "it is reported"
     );
 }
+
+#[test]
+fn origin_honours_nested_attributes_and_ignores_but_keeps_skills_without_a_known_backup() {
+    let root = tempfile::tempdir().expect("a scratch workspace");
+    let root = root.path();
+    std::fs::create_dir(root.join(".origin")).expect("an Origin workspace");
+    let local = root.join(DIR).join("cleanup/SKILL.md");
+    std::fs::create_dir_all(root.join(DIR).join("cleanup")).expect("a local skill");
+    std::fs::write(&local, "my draft").expect("an unsynced draft");
+    std::fs::write(
+        root.join(".originignore"),
+        "notes.md\n/.agents/skills/cleanup/\n/.agents/skills/review-pass/references/\n",
+    )
+    .expect("a root ignore rule");
+    sync_skills(root).expect("sync without git");
+    assert_eq!(
+        crate::File(&local).required_text().expect("the draft"),
+        "my draft"
+    );
+    let dir = root.join(DIR).join("docs");
+    std::fs::write(dir.join(".gitignore"), "!*.md\n*.swp\n").expect("a nested rule");
+    std::fs::write(dir.join(".originignore"), "!keep.swp\n").expect("a local override");
+    std::fs::write(dir.join("keep.swp"), "mine").expect("a visible file");
+    std::fs::write(dir.join(".gitattributes"), "SKILL.md -linguist-generated\n")
+        .expect("an override");
+    std::fs::write(dir.join("notes.md"), "mine").expect("an extra file");
+    std::fs::write(dir.join("notes.swp"), "swap").expect("an ignored file");
+    std::fs::write(root.join(".origin/private.rs"), "metadata").expect("metadata");
+    let files = Workspace::new(root)
+        .inventory("**")
+        .expect("the workspace is listed");
+    assert!(!files.paths.contains(".origin/private.rs"));
+    assert!(!files.paths.contains(".agents/skills/docs/notes.swp"));
+    assert!(files.paths.contains(".agents/skills/docs/keep.swp"));
+    let checked = crate::rules::skills::Synced::load(&files)
+        .expect("read the skills")
+        .checked();
+    assert!(
+        checked
+            .findings
+            .iter()
+            .any(|finding| finding.message.contains("unsets `linguist-generated`"))
+    );
+    assert!(
+        checked
+            .findings
+            .iter()
+            .any(|finding| finding.path.ends_with("notes.md"))
+    );
+    assert_eq!(
+        checked
+            .findings
+            .iter()
+            .filter(|finding| finding.path.starts_with(".agents/skills/review-pass"))
+            .map(|finding| finding.path.as_path())
+            .collect::<Vec<_>>(),
+        [Path::new(
+            ".agents/skills/review-pass/references/reviewer.md"
+        )]
+    );
+    assert!(checked.fixes.is_empty());
+}

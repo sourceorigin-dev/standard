@@ -29,6 +29,7 @@ fn changed_paths_count_every_change_since_the_merge_base() {
     repository.write("ignored", "ignored");
 
     let (_, changed) = Workspace::new(repository.root())
+        .vcs()
         .changed_paths("main")
         .expect("the paths are listed");
     assert_eq!(
@@ -43,4 +44,14 @@ fn changed_paths_count_every_change_since_the_merge_base() {
             "untracked",
         ])
     );
+}
+
+#[test]
+fn an_origin_comparison_never_falls_back_to_git_or_an_empty_change() {
+    let root = tempfile::tempdir().expect("a scratch workspace");
+    std::fs::create_dir(root.path().join(".origin")).expect("an Origin workspace");
+    let error = super::CI
+        .run(root.path(), "release")
+        .expect_err("no named-base comparison");
+    assert!(matches!(error, crate::check_changed::Error::OriginBase { base } if base == "release"));
 }

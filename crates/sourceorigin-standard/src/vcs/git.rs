@@ -88,7 +88,7 @@ impl Workspace<'_> {
     /// relative to the repository root that differ from it. Includes both
     /// names of a rename and untracked files Git doesn't ignore. Fails if
     /// Git can't find the merge base or list the paths.
-    pub(crate) fn changed_paths(self, base: &str) -> Result<(String, BTreeSet<String>), Error> {
+    pub(super) fn git_changes(self, base: &str) -> Result<(String, BTreeSet<String>), Error> {
         let merge_base = self
             .command("git")
             .args(["merge-base", base, "HEAD"])

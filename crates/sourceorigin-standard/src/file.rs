@@ -32,6 +32,19 @@ pub enum ReadError {
 }
 
 impl File<'_> {
+    /// Returns the file type without following a final symlink, or `None`
+    /// if the path is missing. Other metadata errors propagate.
+    pub(crate) fn kind(self) -> Result<Option<std::fs::FileType>, ReadError> {
+        match self.0.symlink_metadata() {
+            Ok(metadata) => Ok(Some(metadata.file_type())),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(ReadError::Io {
+                path: self.0.to_owned(),
+                source,
+            }),
+        }
+    }
+
     /// Its bytes.
     #[expect(
         clippy::disallowed_methods,

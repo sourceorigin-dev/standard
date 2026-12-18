@@ -175,6 +175,14 @@ pub enum Error {
         #[source]
         source: CommandError,
     },
+    /// Origin cannot compare this workspace to the requested base.
+    #[error(
+        "cannot compare the Origin working copy with `{base}`: the Origin CLI has no machine-readable diff against a named base. Run `just validate` for all checks"
+    )]
+    OriginBase {
+        /// The requested base.
+        base: String,
+    },
     /// `cargo metadata` couldn't describe the workspace.
     #[error(transparent)]
     Metadata(#[from] MetadataError),
@@ -281,12 +289,11 @@ impl fmt::Display for Names<'_> {
 }
 
 impl Ci {
-    /// Runs the checks the change since the merge base of HEAD and `base`
-    /// needs, from `root`, the repository's root, printing each step and a
-    /// summary, and returns [`ExitCode::FAILURE`] when a check failed. A
-    /// failed check skips the rest of its job, as in CI; other jobs, and
-    /// other legs of a matrix job, still run. The summary lists each job but
-    /// `changes` that runs no `just` recipe as left to CI.
+    /// Runs checks from `root` for changes since Git's merge base of HEAD
+    /// and `base`. Prints the steps and summary. A failed check skips the
+    /// rest of its job and returns [`ExitCode::FAILURE`] after the other
+    /// jobs and matrix legs finish. An Origin plugin can supply a comparison
+    /// to [`Self::run_with_paths`].
     ///
     /// # Errors
     ///
@@ -294,7 +301,7 @@ impl Ci {
     /// workflow ([`Error::Drift`]), the comparison is unavailable, or a
     /// command fails to start.
     pub fn run(&self, root: &Path, base: &str) -> Result<ExitCode, Error> {
-        let (since, paths) = Workspace::new(root).changed_paths(base)?;
+        let (since, paths) = Workspace::new(root).vcs().changed_paths(base)?;
         self.run_with_paths(root, &since, &paths)
     }
 

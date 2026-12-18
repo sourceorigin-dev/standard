@@ -520,6 +520,12 @@ pub enum Error {
     /// A file a rule reads couldn't be read, or isn't UTF-8 text.
     #[error(transparent)]
     Read(#[from] ReadError),
+    /// A workspace path cannot be represented as text.
+    #[error("workspace path {0:?} isn't UTF-8")]
+    NonUtf8Path(PathBuf),
+    /// A path supplied to [`check_with_paths`] isn't repository-relative.
+    #[error("expected a repository-relative file path, got {0:?}")]
+    InvalidPath(String),
     /// A file selector could not be compiled.
     #[error("compile workspace file glob")]
     Glob(#[from] globset::Error),
@@ -731,6 +737,11 @@ impl Repository {
     /// Loads everything the rules read, so the rules themselves can't
     /// fail.
     fn load(root: &Path) -> Result<Loaded, Error> {
+        Self::load_with_paths(root, None)
+    }
+
+    /// Loads the repository using the caller's file list when supplied.
+    fn load_with_paths(root: &Path, paths: Option<BTreeSet<String>>) -> Result<Loaded, Error> {
         let metadata = match Metadata::load(Workspace::new(root)) {
             Ok(metadata) => metadata,
             Err(MetadataError::Command(CommandError::Failed { stderr, .. })) => {
@@ -738,7 +749,11 @@ impl Repository {
             }
             Err(error) => return Err(error.into()),
         };
-        let files = Workspace::new(root).inventory("**")?;
+        let workspace = Workspace::new(root);
+        let files = match paths {
+            Some(paths) => workspace.with_paths(paths),
+            None => workspace.inventory("**")?,
+        };
         let (sources, unparsed) = Source::load_all(&files)?;
         let mut unreadable = Unreadable::default();
         let budget = Budget::load(root, &mut unreadable)?;
@@ -897,6 +912,23 @@ pub fn check(root: &Path) -> Result<Vec<Violation>, Error> {
     Ok(Repository::load(root)?.violations())
 }
 
+/// Checks the same rules as [`check`] and reads file contents from disk.
+/// Pass every tracked file still present, even if ignored, and all
+/// non-ignored new files. Paths must be relative to `root` with `/`
+/// separators and no empty, `.` or `..` components.
+///
+/// # Errors
+///
+/// As for [`check`], or if a supplied path isn't repository-relative.
+pub fn check_with_paths(root: &Path, paths: BTreeSet<String>) -> Result<Vec<Violation>, Error> {
+    if let Some(path) = paths.iter().find(|path| {
+        path.split('/').any(|part| matches!(part, "" | "." | "..")) || Path::new(path).has_root()
+    }) {
+        return Err(Error::InvalidPath(path.clone()));
+    }
+    Ok(Repository::load_with_paths(root, Some(paths))?.violations())
+}
+
 /// Makes every mechanical fix the rules know in the repository at `root`,
 /// such as adding `[lints] workspace = true` or lowering a budget of
 /// `budget.toml` to what the crate holds, and returns them. Each is an edit
@@ -937,8 +969,8 @@ pub fn report(root: &Path) -> Result<Report, Error> {
 /// Writes the crate's skills (`standard`, `cleanup`, `docs` and
 /// `review-pass`) into `.agents/skills` of the repository at `root`, appends
 /// to `.gitattributes` a `linguist-generated` line for each skill it doesn't
-/// mark yet, removes the files of synced skills the crate no longer ships,
-/// and returns what it changed.
+/// mark yet, and returns what it changed. It removes obsolete files only
+/// when the workspace can confirm a tracked copy.
 /// `cargo xtask standard skills` calls it; [`fix`] does it too.
 ///
 /// # Errors
