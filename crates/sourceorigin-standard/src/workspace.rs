@@ -2,7 +2,7 @@
 //! there.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Output};
 use std::string::FromUtf8Error;
 
 use serde::de::DeserializeOwned;
@@ -109,24 +109,34 @@ impl CommandExt for Command {
     }
 
     fn read(&mut self) -> Result<String, CommandError> {
-        let output = self.output().map_err(|source| CommandError::Start {
-            command: line(self),
-            source,
-        })?;
-        if !output.status.success() {
-            return Err(CommandError::Failed {
-                command: line(self),
-                status: output.status,
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            });
-        }
-        let mut stdout = String::from_utf8(output.stdout).map_err(|source| CommandError::Utf8 {
-            command: line(self),
-            source,
-        })?;
-        stdout.truncate(stdout.trim_end().len());
-        Ok(stdout)
+        let output = self.output();
+        stdout(self, output)
     }
+}
+
+/// What `command` printed on standard output, as [`CommandExt::read`]
+/// returns it, from the `output` of running it.
+pub(crate) fn stdout(
+    command: &Command,
+    output: std::io::Result<Output>,
+) -> Result<String, CommandError> {
+    let output = output.map_err(|source| CommandError::Start {
+        command: line(command),
+        source,
+    })?;
+    if !output.status.success() {
+        return Err(CommandError::Failed {
+            command: line(command),
+            status: output.status,
+            stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        });
+    }
+    let mut text = String::from_utf8(output.stdout).map_err(|source| CommandError::Utf8 {
+        command: line(command),
+        source,
+    })?;
+    text.truncate(text.trim_end().len());
+    Ok(text)
 }
 
 /// `command`'s program and arguments, as a shell runs them: joined by
