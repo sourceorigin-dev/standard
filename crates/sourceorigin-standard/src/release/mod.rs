@@ -1,9 +1,10 @@
 //! The steps the repositories' `cargo xtask release` and `publish` share:
-//! choosing and setting the version, the clean-tree guard, the annotated tag
-//! and the milestone. Each repository orders them, and adds its own, in its
-//! xtask.
+//! choosing and setting the version, drafting the notes, the clean-tree
+//! guard, the annotated tag and the milestone. Each repository orders
+//! them, and adds its own, in its xtask.
 
 mod manifest;
+mod notes;
 #[cfg(test)]
 mod tests;
 
@@ -14,6 +15,7 @@ use std::process::Command;
 use std::str::FromStr;
 
 use self::manifest::Manifest;
+pub use self::notes::{FirstRelease, Notes, NotesError, Style};
 use crate::workspace::{CommandExt as _, Workspace, line};
 use crate::{CommandError, MetadataError, ReadError};
 

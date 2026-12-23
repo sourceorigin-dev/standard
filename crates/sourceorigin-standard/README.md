@@ -877,6 +877,68 @@ its command, quoted as a shell takes it, instead of running it, and
 run either way. Tags count as releases only when they are `v` and a
 [`Version`], so a nightly's never does.
 
+### Release notes
+
+[`Notes::draft`] drafts a release's notes in Markdown from the squash
+commits since the previous release, for a person to review before they
+ship:
+
+```rust,no_run
+use sourceorigin_standard::release::{FirstRelease, Notes, Release, Style, Version};
+use sourceorigin_standard::workspace;
+
+const NOTES: Notes<'static> = Notes {
+    project: "my-project",
+    audience: "developers who use its CLI",
+    style: Style::Full,
+    first_release: FirstRelease::History,
+};
+
+/// The draft of `version`'s notes, to commit or print for review.
+fn draft_notes(version: Version) -> Result<String, Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let previous = Release::new(workspace, false).previous(version)?.map(Version::tag);
+    let key = std::env::var("OPENAI_API_KEY").ok();
+    Ok(NOTES.draft(workspace, previous.as_deref(), key.as_deref())?)
+}
+```
+
+- `audience` completes "release notes for …" in the request.
+- `style` is [`Style::Full`], up to five highlights, then every feature and
+  notable fix by area, or [`Style::Brief`], up to seven highlights.
+- `first_release` is what the notes hold when there is no previous release:
+  [`FirstRelease::Text`], such as an introduction or nothing, or
+  [`FirstRelease::History`], a description of the project drafted from its
+  whole history. A first release has no upgrade notes.
+
+With a key, such as `OPENAI_API_KEY`'s, each commit's subject and up to 500
+characters of its description, 4,000 for a breaking change, are sent to
+`api.openai.com`. Pass `None` to send nothing.
+
+A commit is breaking when its subject has a `!` before the colon, or its
+description has one of these:
+
+- a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer;
+- a **Breaking change** or **Upgrade note** heading, singular or plural;
+- a bold label starting with **Breaking**, **Upgrade note:** or **Upgrade
+  impact:**.
+
+The notes list every breaking change. One the model leaves out is added with
+its subject, its pull request, and the instructions under the footer, heading
+or label. One it covers has the steps it wrote, so check them against the
+pull request. Without a key, or when a request fails, which prints a warning, the
+notes are those breaking changes and a count of the fixes, or empty when
+nothing breaks. So a release never needs the model.
+
+[`Notes::breaking_since`] lists the breaking changes that landed after a
+commit, to stop a release whose notes were reviewed before them.
+
+[`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
+[`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
+[`Style::Full`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Full
+[`Style::Brief`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Brief
+[`FirstRelease::Text`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.FirstRelease.html#variant.Text
+[`FirstRelease::History`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.FirstRelease.html#variant.History
 [`release`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/index.html
 [`Version`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html
 [`tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html#method.tag
@@ -908,3 +970,4 @@ run either way. Tags count as releases only when they are `v` and a
   rejected rather than matched differently.
 - The repository's root is its Cargo workspace's root, and `just` and `git`
   are installed.
+- Drafting release notes with an API key needs `curl` 8.3 or newer.
