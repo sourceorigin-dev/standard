@@ -828,10 +828,12 @@ orders them and adds its own:
 use sourceorigin_standard::release::{Release, Version};
 use sourceorigin_standard::workspace;
 
-/// `cargo xtask release [--dry-run]`, from the latest `main`.
-fn release(version: Version, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
+/// `cargo xtask release [version] [--dry-run]`, from the latest `main`.
+fn release(requested: Option<Version>, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = workspace!();
     let release = Release::new(workspace, dry_run);
+    let version = release.next_version(requested)?;
+    release.set_version(version)?;
     release.check_clean()?;
     release.step(workspace.command("cargo").args(["publish", "--locked", "--workspace"]))?;
     release.tag(version, &format!("my-project {version}"))?;
@@ -840,10 +842,28 @@ fn release(version: Version, dry_run: bool) -> Result<(), Box<dyn std::error::Er
 }
 ```
 
+When `set_version` changes files, the run stops at `check_clean`: merge the
+version, then run it again from `main`. When the workspace has the version
+already, as before a first release, the run publishes it. A dry run prints
+the steps of both runs.
+
 - [`Version`] is `major.minor.patch`, parsed with `str::parse`. Its
   [`tag`] is `v<version>`, and its [`milestone`] is `v<major>.<minor>`.
 - [`Release::check_clean`] fails while the working tree has uncommitted or
   untracked changes. A caller with an `--allow-dirty` flag skips the call.
+- [`Release::next_version`] is the version to release: the one requested,
+  else the workspace's until it has a tag on `origin`, else the next minor
+  version. A first release takes the version the workspace starts with. It
+  fails for a version already released or lower than the workspace's.
+- [`Release::set_version`] sets `version` in the root manifest's
+  `[workspace.package]`, in each path dependency of
+  `[workspace.dependencies]` that has a version and whose crate has
+  `version.workspace = true`, and in `Cargo.lock`. A `=` before a requirement
+  stays, and so does the version of a crate that has its own. It changes
+  nothing once they have the version, so it can run again. Committing the
+  change is up to the repository.
+- [`Release::previous`] is the version released before another, or `None` for
+  a first release. It fetches that version's tag.
 - [`Release::tag`] tags `HEAD` `v<version>`, annotated, and pushes the tag.
 - [`Release::close_milestone`] closes the version's open milestone with
   `gh`, or prints that none is open, as for a patch release.
@@ -852,14 +872,19 @@ fn release(version: Version, dry_run: bool) -> Result<(), Box<dyn std::error::Er
   others do.
 
 In a dry run, each step that changes something outside the checkout prints
-its command, quoted as a shell takes it, instead of running it.
-`check_clean` only reads, so it runs either way.
+its command, quoted as a shell takes it, instead of running it, and
+`set_version` changes no file. The others only read, or fetch a tag, so they
+run either way. Tags count as releases only when they are `v` and a
+[`Version`], so a nightly's never does.
 
 [`release`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/index.html
 [`Version`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html
 [`tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html#method.tag
 [`milestone`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Version.html#method.milestone
 [`Release::check_clean`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.check_clean
+[`Release::next_version`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.next_version
+[`Release::set_version`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.set_version
+[`Release::previous`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.previous
 [`Release::tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.tag
 [`Release::close_milestone`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.close_milestone
 [`Release::step`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.step
