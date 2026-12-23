@@ -67,7 +67,7 @@ impl Fix {
 
     /// Replaces the value `item` holds with `new`, keeping the comments and
     /// spacing around it.
-    pub(super) fn set(item: &mut Item, new: impl Into<Value>) {
+    pub(crate) fn set(item: &mut Item, new: impl Into<Value>) {
         if let Some(value) = item.as_value_mut() {
             let decor = value.decor().clone();
             *value = new.into();
