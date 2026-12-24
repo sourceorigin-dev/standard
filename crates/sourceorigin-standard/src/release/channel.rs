@@ -373,8 +373,8 @@ impl Release<'_> {
     }
 
     /// Deletes the nightlies of `releases` before `newest` that are old or
-    /// drafts, with their tags. One it can't delete prints a warning and stays
-    /// for the next nightly to delete.
+    /// drafts, then their tags. A failure prints a warning: the next nightly
+    /// deletes a release that stays, but not a tag that lost its release.
     fn delete_old_nightlies(self, newest: &BuildVersion, releases: &[GitHubRelease]) {
         for release in releases {
             let superseded =

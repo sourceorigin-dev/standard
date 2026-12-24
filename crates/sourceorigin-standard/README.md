@@ -1019,6 +1019,9 @@ jobs:
       needed: ${{ steps.check.outputs.needed }}
     steps:
       - uses: actions/checkout@<hash> # v<version>
+      - uses: taiki-e/install-action@<hash> # v<version>
+        with:
+          tool: just
       - id: check
         run: just needs-nightly >>"$GITHUB_OUTPUT"
   # `build` needs `check`, runs `if: needs.check.outputs.needed == 'true'`,
@@ -1039,6 +1042,9 @@ jobs:
       - uses: actions/checkout@<hash> # v<version>
         with:
           fetch-depth: 0
+      - uses: taiki-e/install-action@<hash> # v<version>
+        with:
+          tool: just
       - uses: actions/download-artifact@<hash> # v<version>
         with:
           path: target/dist
