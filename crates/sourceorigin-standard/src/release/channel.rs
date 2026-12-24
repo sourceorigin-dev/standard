@@ -160,12 +160,13 @@ struct GitHubRelease {
     state: State,
 }
 
-/// Whether a [`GitHubRelease`] is published, and long ago.
+/// Whether a [`GitHubRelease`] is a draft, published, or a prerelease
+/// published over [`NIGHTLY_DAYS`] ago.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// Not published, as a run that failed leaves one.
+    /// Not published.
     Draft,
-    /// Published.
+    /// Published, and not an old prerelease.
     Published,
     /// A prerelease published over [`NIGHTLY_DAYS`] ago.
     OldPrerelease,
@@ -204,7 +205,7 @@ impl Release<'_> {
 
     /// The tag of the build before `build` on its channel, which it fetches
     /// from `origin`: what its notes start from. A first nightly's is the
-    /// newest release's of another commit, and a first release has none.
+    /// newest release on another commit, and a first release has none.
     ///
     /// # Errors
     ///
@@ -235,10 +236,10 @@ impl Release<'_> {
 
     /// Publishes `build` on its channel with `gh`, as steps: creates its GitHub
     /// release, titled `title`, with `files` and `notes`, then points the
-    /// channel's tag at its commit, unless the channel has a newer version.
-    /// A nightly older than the channel's changes nothing, and a newer one
-    /// deletes those published over 14 days ago, if it can. Run again after a failure, it
-    /// replaces a draft of the release, and keeps a published one.
+    /// channel's tag at its commit. Once the channel has a newer version, a
+    /// nightly changes nothing, and a stable build only gets its release. A
+    /// nightly then deletes those published over 14 days ago or left as drafts.
+    /// After a failure, run it again: it replaces a draft of the release.
     ///
     /// # Errors
     ///
@@ -438,8 +439,7 @@ impl Release<'_> {
             .collect())
     }
 
-    /// The tags on `origin`, each with the commit it names. `ls-remote` lists
-    /// an annotated tag's own hash first, then its commit's, as `<tag>^{}`.
+    /// The tags on `origin`, each with the commit it names.
     pub(super) fn tags(self) -> Result<Tags, CommandError> {
         let mut tags = BTreeMap::new();
         for line in self

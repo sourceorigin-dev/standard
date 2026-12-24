@@ -1060,8 +1060,9 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-A stable build's workflow is the same without `check`, on `push` of the tags
-`v*` except `v*-nightly.*`. Pushing the version's tag with [`Release::tag`] starts it.
+Its recipes run the two xtask commands above. A stable build's workflow is the
+same without `check`, on `push` of the tags `v*` except `v*-nightly.*`. Pushing
+the version's tag with [`Release::tag`] starts it.
 
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
 [`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
