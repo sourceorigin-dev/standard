@@ -997,7 +997,30 @@ fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std:
   `origin` first. After a failure, run it again: it replaces a draft of the
   release, and keeps the release once published.
 
-They need the whole history, `gh` with a token that can write the
+[`Release::archive`] packs what a build holds, the same way on Linux and
+macOS, as `dist/<name>.tar.gz` in Cargo's target directory, under one
+directory of that name:
+
+```rust,no_run
+use std::path::PathBuf;
+
+use sourceorigin_standard::release::{Build, Release};
+use sourceorigin_standard::workspace;
+
+/// The archive of the CLI, from `cargo build --release`.
+fn pack(build: &Build) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let name = format!("my-cli-{}-x86_64-linux", build.version);
+    let files = [
+        (workspace.target_dir()?.join("release/my-cli"), "my-cli"),
+        (workspace.root().join("assets"), "assets"),
+        (workspace.root().join("LICENSE"), "LICENSE"),
+    ];
+    Ok(Release::new(workspace, false).archive(&name, &files)?)
+}
+```
+
+Publishing needs the whole history, `gh` with a token that can write the
 repository's contents, and one publish of a channel at a time. In a workflow
 of the nightly's:
 
@@ -1085,6 +1108,7 @@ the version's tag with [`Release::tag`] starts it.
 [`Release::is_published`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.is_published
 [`Release::previous_build`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.previous_build
 [`Release::publish`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.publish
+[`Release::archive`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.archive
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command

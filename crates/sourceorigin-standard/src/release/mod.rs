@@ -1,8 +1,8 @@
 //! The steps the repositories' `cargo xtask release` and `publish` share:
 //! choosing and setting the version, drafting the notes, the clean-tree
-//! guard, the annotated tag, the milestone, and publishing builds on the
-//! stable and nightly channels. Each repository orders them, and adds its
-//! own, in its xtask.
+//! guard, the annotated tag, the milestone, and packing and publishing
+//! builds on the stable and nightly channels. Each repository orders them,
+//! and adds its own, in its xtask.
 
 mod channel;
 mod manifest;
@@ -12,7 +12,7 @@ mod tests;
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
 
@@ -306,6 +306,50 @@ impl<'a> Release<'a> {
                 .command("cargo")
                 .args(["update", "--workspace"]),
         )?)
+    }
+
+    /// Packs `files`, each a file or directory and its path in the archive, in
+    /// `dist/<name>.tar.gz` of Cargo's target directory, under one directory
+    /// named `name`, and returns its path. List a directory before any file that
+    /// goes inside it. It replaces an archive of that name. Everything in it
+    /// belongs to root, whoever packs it, and it needs `cp` and `tar`, GNU's on
+    /// Linux and the system's on macOS.
+    ///
+    /// # Errors
+    ///
+    /// When a file is missing, or the archive can't be written.
+    pub fn archive(self, name: &str, files: &[(PathBuf, &str)]) -> Result<PathBuf, ReleaseError> {
+        let target = self.workspace.target_dir()?;
+        let dist = target.join("dist");
+        let staging = target.join(format!("archive/{}.staging", name.replace('/', "-")));
+        let root = staging.join(name);
+        let run = |program: &str, args: &[&Path]| self.workspace.command(program).args(args).run();
+        run("rm", &[Path::new("-rf"), &staging])?;
+        for (from, to) in files {
+            let to = root.join(to);
+            run("mkdir", &[Path::new("-p"), to.parent().unwrap_or(&root)])?;
+            run("cp", &[Path::new("-RL"), from, &to])?;
+        }
+        let owner: &[&str] = if cfg!(target_os = "macos") {
+            &["--uid", "0", "--gid", "0", "--no-xattrs"]
+        } else {
+            &["--owner=0", "--group=0", "--numeric-owner"]
+        };
+        run("mkdir", &[Path::new("-p"), &dist])?;
+        let archive = dist.join(format!("{name}.tar.gz"));
+        self.workspace
+            .command("tar")
+            .env("COPYFILE_DISABLE", "1")
+            .args(["-c", "-z"])
+            .args(owner)
+            .arg("-f")
+            .arg(&archive)
+            .arg("-C")
+            .args([&staging, Path::new(name)])
+            .run()?;
+        run("rm", &[Path::new("-rf"), &staging])?;
+        println!("wrote {}", archive.display());
+        Ok(archive)
     }
 
     /// Tags `HEAD` `v<version>`, annotated with `title`, such as
