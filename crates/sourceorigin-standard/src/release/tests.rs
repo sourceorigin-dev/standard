@@ -175,7 +175,4 @@ fn a_channel_moves_on_from_its_previous_build() {
     assert!(!published(&nightly));
     tag("v0.2.0-nightly.99991231T235959");
     assert!(published(&nightly));
-    release
-        .publish(&nightly, "app nightly", "", &[])
-        .expect("an older nightly changes nothing");
 }

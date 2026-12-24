@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::{Release, ReleaseError, Version};
+use super::{Notes, Release, ReleaseError, Version};
 use crate::CommandError;
 use crate::workspace::CommandExt as _;
 
@@ -59,6 +59,11 @@ impl BuildVersion {
         }
     }
 
+    /// Whether `other` is a newer version of the same channel.
+    fn precedes(&self, other: &Self) -> bool {
+        self.channel() == other.channel() && self < other
+    }
+
     /// `v<version>`, its tag and its GitHub release's.
     #[must_use]
     pub fn tag(&self) -> String {
@@ -71,8 +76,13 @@ impl BuildVersion {
         let Some((next, time)) = version.split_once("-nightly.") else {
             return version.parse().ok().map(Self::Stable);
         };
-        Some(Self::Nightly {
-            next: next.parse().ok()?,
+        let next = next.parse().ok()?;
+        let (date, clock) = time.split_once('T')?;
+        let digits = |text: &str, count| {
+            text.len() == count && text.bytes().all(|byte| byte.is_ascii_digit())
+        };
+        (digits(date, 8) && digits(clock, 6)).then(|| Self::Nightly {
+            next,
             time: time.to_owned(),
         })
     }
@@ -117,12 +127,6 @@ impl Tags {
         })
     }
 
-    /// Whether `version`'s channel has a newer build with a tag.
-    fn supersede(&self, version: &BuildVersion) -> bool {
-        self.builds()
-            .any(|(build, _)| build.channel() == version.channel() && build > *version)
-    }
-
     /// Whether `tag` names `commit`.
     fn names(&self, tag: &str, commit: &str) -> bool {
         self.0.get(tag).is_some_and(|named| named == commit)
@@ -131,24 +135,20 @@ impl Tags {
     /// The tag of the build before `build` on its channel. A first nightly
     /// follows the newest release of another commit.
     fn previous(&self, build: &Build) -> Option<String> {
-        let nightly = self
+        let previous = self
             .builds()
             .map(|(version, _)| version)
-            .filter(|version| version.channel() == Channel::Nightly && *version < build.version)
+            .filter(|version| version.precedes(&build.version))
             .max();
-        let released = self
-            .released()
-            .filter(|(version, commit)| match &build.version {
-                BuildVersion::Stable(current) => version < current,
-                BuildVersion::Nightly { next, .. } => version < next && *commit != build.commit,
-            })
-            .map(|(version, _)| BuildVersion::Stable(version))
-            .max();
-        match build.version.channel() {
-            Channel::Stable => released,
-            Channel::Nightly => nightly.or(released),
-        }
-        .map(|version| version.tag())
+        let released = || match &build.version {
+            BuildVersion::Stable(_) => None,
+            BuildVersion::Nightly { next, .. } => self
+                .released()
+                .filter(|(version, commit)| version < next && *commit != build.commit)
+                .map(|(version, _)| BuildVersion::Stable(version))
+                .max(),
+        };
+        previous.or_else(released).map(|version| version.tag())
     }
 }
 
@@ -164,10 +164,10 @@ struct GitHubRelease {
 enum State {
     /// A person or a failed run hasn't published it.
     Draft,
-    /// Published in the last [`NIGHTLY_DAYS`].
-    Recent,
-    /// Published before that.
-    Old,
+    /// Published.
+    Published,
+    /// A prerelease published over [`NIGHTLY_DAYS`] ago.
+    OldPrerelease,
 }
 
 impl Release<'_> {
@@ -226,14 +226,17 @@ impl Release<'_> {
         let tags = self.tags()?;
         let channel = build.version.channel();
         Ok(tags.names(&channel.to_string(), &build.commit)
-            || channel == Channel::Nightly && tags.supersede(&build.version))
+            || channel == Channel::Nightly
+                && tags
+                    .builds()
+                    .any(|(other, _)| build.version.precedes(&other)))
     }
 
     /// Publishes `build` on its channel with `gh`, as steps: creates its GitHub
     /// release, titled `title`, with `files` and `notes`, then points the
     /// channel's tag at its commit, unless the channel has a newer version.
     /// A nightly older than the channel's changes nothing, and a newer one
-    /// deletes those published over 14 days ago. Run again after a failure, it
+    /// deletes those published over 14 days ago, if it can. Run again after a failure, it
     /// replaces a draft of the release, and keeps a published one.
     ///
     /// # Errors
@@ -250,11 +253,6 @@ impl Release<'_> {
         let tags = self.tags()?;
         let tag = build.version.tag();
         let nightly = build.version.channel() == Channel::Nightly;
-        let superseded = tags.supersede(&build.version);
-        if nightly && superseded {
-            println!("the nightly channel has a newer build than {tag}");
-            return Ok(());
-        }
         let untagged = match tags.0.get(&tag) {
             Some(commit) => *commit != build.commit,
             None => !nightly,
@@ -266,6 +264,15 @@ impl Release<'_> {
             });
         }
         let releases = self.github_releases()?;
+        let superseded = releases.iter().any(|release| {
+            release.state != State::Draft
+                && BuildVersion::from_tag(&release.tag)
+                    .is_some_and(|other| build.version.precedes(&other))
+        });
+        if nightly && superseded {
+            println!("the nightly channel has a newer build than {tag}");
+            return Ok(());
+        }
         let mut published = false;
         for release in releases.iter().filter(|release| release.tag == tag) {
             if release.state == State::Draft {
@@ -295,7 +302,7 @@ impl Release<'_> {
             self.move_channel(build, &tags)?;
         }
         if nightly {
-            self.delete_old_nightlies(&build.version, &releases)?;
+            self.delete_old_nightlies(&build.version, &releases);
         }
         Ok(())
     }
@@ -372,26 +379,25 @@ impl Release<'_> {
     }
 
     /// Deletes the old nightlies of `releases` before `newest`, with their
-    /// tags.
-    fn delete_old_nightlies(
-        self,
-        newest: &BuildVersion,
-        releases: &[GitHubRelease],
-    ) -> Result<(), CommandError> {
+    /// tags. One it can't delete prints a warning and stays for the next
+    /// nightly to delete.
+    fn delete_old_nightlies(self, newest: &BuildVersion, releases: &[GitHubRelease]) {
         for release in releases {
-            let nightly = BuildVersion::from_tag(&release.tag)
-                .is_some_and(|build| build.channel() == Channel::Nightly && build < *newest);
-            if nightly && release.state == State::Old {
-                self.step(self.workspace.command("gh").args([
+            let superseded =
+                BuildVersion::from_tag(&release.tag).is_some_and(|build| build.precedes(newest));
+            if superseded && release.state == State::OldPrerelease {
+                let deleted = self.step(self.workspace.command("gh").args([
                     "release",
                     "delete",
                     &release.tag,
                     "--yes",
                     "--cleanup-tag",
-                ]))?;
+                ]));
+                if let Err(error) = deleted {
+                    Notes::warn("couldn't delete an old nightly", Some(&error));
+                }
             }
         }
-        Ok(())
     }
 
     /// The repository's releases on GitHub, drafts included when the token can
@@ -399,7 +405,7 @@ impl Release<'_> {
     fn github_releases(self) -> Result<Vec<GitHubRelease>, CommandError> {
         let query = format!(
             r#"(now - {NIGHTLY_DAYS} * 86400 | floor | todate) as $old
-            | .[] | [.tag_name, .id, if .draft then "draft" elif .published_at < $old then "old" else "recent" end]
+            | .[] | [.tag_name, .id, if .draft then "draft" elif .prerelease and .published_at < $old then "old" else "published" end]
             | @tsv"#
         );
         Ok(self
@@ -420,8 +426,8 @@ impl Release<'_> {
                     id: fields.next()?,
                     state: match fields.next()?.as_str() {
                         "draft" => State::Draft,
-                        "old" => State::Old,
-                        _ => State::Recent,
+                        "old" => State::OldPrerelease,
+                        _ => State::Published,
                     },
                 })
             })

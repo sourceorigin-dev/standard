@@ -1002,11 +1002,16 @@ on:
     - cron: "7 0 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   # `build` packs the files and uploads them as artifacts.
   publish:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     concurrency:
       group: nightly
       cancel-in-progress: false
@@ -1028,14 +1033,14 @@ jobs:
       - uses: actions/attest-build-provenance@<hash>
         with:
           subject-path: target/dist/*
-      - run: cargo xtask publish-build nightly target/dist/*
+      - run: just publish-build nightly target/dist/*
         env:
           GH_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-A stable build's workflow is the same, on `push` of the tags `v*` except
-`v*-nightly.*`. Pushing the version's tag with [`Release::tag`] starts it.
+A stable build's workflow is the same without the `if`, on `push` of the tags
+`v*` except `v*-nightly.*`. Pushing the version's tag with [`Release::tag`] starts it.
 
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
 [`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
