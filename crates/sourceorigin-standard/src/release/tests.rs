@@ -1,6 +1,6 @@
-//! Tests of the version a release chooses and sets, on scratch repositories.
+//! Tests of the versions releases and nightlies get, on scratch repositories.
 
-use super::{Release, ReleaseError, Version};
+use super::{Build, Channel, Release, ReleaseError, Version};
 use crate::testing::Repository;
 use crate::{File, Workspace};
 
@@ -129,4 +129,53 @@ fn setting_the_version_follows_inherited_versions_and_can_run_again() {
         assert_eq!(lock.matches("version = \"0.2.0\"").count(), 2);
         repository.write("Cargo.lock", &lock.replace("0.2.0", "0.1.0"));
     }
+}
+
+#[test]
+fn a_channel_moves_on_from_its_previous_build() {
+    let repository = workspace();
+    let origin = Repository::new();
+    let url = origin.root().to_str().expect("a UTF-8 path");
+    repository.git(&["remote", "add", "origin", url]);
+    repository.git(&["add", "."]);
+    let commit = || repository.git(&["commit", "--quiet", "--allow-empty", "--message", "feat: x"]);
+    let tag = |tag: &str| {
+        repository.git(&["tag", "--annotate", "--message", tag, tag]);
+        repository.git(&["push", "--quiet", "origin", tag]);
+    };
+    let release = Release::new(Workspace::new(repository.root()), false);
+    let build = |channel| release.build(channel).expect("a build of HEAD");
+    let previous = |build: &Build| release.previous_build(build).expect("origin's tags");
+    let published = |build: &Build| release.is_published(build).expect("origin's tags");
+
+    commit();
+    let stable = build(Channel::Stable);
+    assert_eq!(previous(&stable), None);
+    assert!(matches!(
+        release.publish(&stable, "app 0.1.0", "", &[]),
+        Err(ReleaseError::Untagged { .. })
+    ));
+    tag("v0.1.0");
+    assert_eq!(previous(&build(Channel::Nightly)), None);
+    assert!(!published(&stable));
+    tag("stable");
+    assert!(published(&stable));
+
+    commit();
+    let nightly = build(Channel::Nightly);
+    let number = nightly.version.to_string();
+    let time = number.strip_prefix("0.2.0-nightly.").expect("a nightly");
+    assert_eq!(time.len(), "20261125T143012".len());
+    assert_eq!(previous(&nightly).as_deref(), Some("v0.1.0"));
+    tag("v0.2.0-nightly.20200101T000000");
+    assert_eq!(
+        previous(&nightly).as_deref(),
+        Some("v0.2.0-nightly.20200101T000000")
+    );
+    assert!(!published(&nightly));
+    tag("v0.2.0-nightly.99991231T235959");
+    assert!(published(&nightly));
+    release
+        .publish(&nightly, "app nightly", "", &[])
+        .expect("an older nightly changes nothing");
 }

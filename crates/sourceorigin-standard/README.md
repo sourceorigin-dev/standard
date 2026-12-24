@@ -933,6 +933,110 @@ nothing breaks. So a release never needs the model.
 [`Notes::breaking_since`] lists the breaking changes that landed after a
 commit, to stop a release whose notes were reviewed before them.
 
+### Nightly and stable builds
+
+A repository that ships builds has up to two channels, `stable` and
+`nightly`. [`Release::publish`] puts a build on one: it creates the GitHub
+release, then points the channel's tag, `stable` or `nightly`, at its commit.
+What a build holds, and when it is made, is up to the repository:
+
+```rust,no_run
+use std::path::PathBuf;
+
+use sourceorigin_standard::release::{Channel, FirstRelease, Notes, Release, Style};
+use sourceorigin_standard::workspace;
+
+const NIGHTLY_NOTES: Notes<'static> = Notes {
+    project: "my-project",
+    audience: "developers who use its CLI",
+    style: Style::Brief,
+    first_release: FirstRelease::Text(""),
+};
+
+/// `cargo xtask publish-build <channel> <files>`, once `files` are built.
+fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let release = Release::new(workspace, false);
+    let build = release.build(channel)?;
+    if release.is_published(&build)? {
+        return Ok(());
+    }
+    let notes = match channel {
+        Channel::Stable => {
+            let reviewed = format!("releases/{}.md", build.version.tag());
+            std::fs::read_to_string(workspace.root().join(reviewed))?
+        }
+        Channel::Nightly => {
+            let previous = release.previous_build(&build)?;
+            let key = std::env::var("OPENAI_API_KEY").ok();
+            NIGHTLY_NOTES.draft(workspace, previous.as_deref(), key.as_deref())?
+        }
+    };
+    release.publish(&build, &format!("my-project {}", build.version), &notes, files)?;
+    Ok(())
+}
+```
+
+- [`Release::build`] is the build of `HEAD` for a channel, with its version,
+  commit and commit time, for a repository to compile in. A nightly's version
+  is the next minor version with its commit's time in UTC, such as
+  `0.3.0-nightly.20261125T143012` after 0.2.x.
+- [`Release::is_published`] is whether the channel is at that commit, or has a
+  newer nightly. Check it before building, to skip a night without changes.
+- [`Release::previous_build`] is the tag the notes start from: the channel's
+  previous build, or for a first nightly the newest release.
+- [`Release::publish`] uploads the files, with the notes above GitHub's list of
+  pull requests. A nightly is a prerelease, so GitHub's latest release stays
+  the stable one, and publishing one deletes the nightlies published over 14
+  days ago. A stable build needs its `v<version>` tag on `origin` first. After
+  a failure, run it again: it replaces a draft of the release, and keeps the
+  release once published.
+
+They need the whole history, `gh` with a token that can write the
+repository's contents, and one publish of a channel at a time. In a workflow
+of the nightly's:
+
+```yaml
+on:
+  schedule:
+    - cron: "7 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  # `build` packs the files and uploads them as artifacts.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: nightly
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      # For the attestation, which `gh attestation verify` checks.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@<hash>
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@<hash>
+        with:
+          path: target/dist
+          merge-multiple: true
+      - run: sha256sum -- * >SHA256SUMS
+        working-directory: target/dist
+      - uses: actions/attest-build-provenance@<hash>
+        with:
+          subject-path: target/dist/*
+      - run: cargo xtask publish-build nightly target/dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+```
+
+A stable build's workflow is the same, on `push` of the tags `v*` except
+`v*-nightly.*`. Pushing the version's tag with [`Release::tag`] starts it.
+
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
 [`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
 [`Style::Full`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Full
@@ -950,6 +1054,10 @@ commit, to stop a release whose notes were reviewed before them.
 [`Release::tag`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.tag
 [`Release::close_milestone`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.close_milestone
 [`Release::step`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.step
+[`Release::build`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.build
+[`Release::is_published`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.is_published
+[`Release::previous_build`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.previous_build
+[`Release::publish`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.publish
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html
 [`Workspace::command`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html#method.command
