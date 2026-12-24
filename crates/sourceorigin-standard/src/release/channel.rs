@@ -236,10 +236,10 @@ impl Release<'_> {
 
     /// Publishes `build` on its channel with `gh`, as steps: creates its GitHub
     /// release, titled `title`, with `files` and `notes`, then points the
-    /// channel's tag at its commit. Once the channel has a newer version, a
-    /// nightly changes nothing, and a stable build only gets its release. A
-    /// nightly then deletes those published over 14 days ago or left as drafts.
-    /// After a failure, run it again: it replaces a draft of the release.
+    /// channel's tag at its commit. A nightly also deletes the older
+    /// ones published over 14 days ago or left as drafts. Once the channel has a
+    /// newer version, a nightly changes nothing, and a stable build only gets
+    /// its release. After a failure, run it again: it replaces a draft.
     ///
     /// # Errors
     ///

@@ -992,10 +992,10 @@ fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std:
   previous build, or for a first nightly the newest release.
 - [`Release::publish`] uploads the files, with the notes above GitHub's list of
   pull requests. A nightly is a prerelease, so GitHub's latest release stays
-  the stable one, and publishing one deletes the nightlies published over 14
-  days ago. A stable build needs its `v<version>` tag on `origin` first. After
-  a failure, run it again: it replaces a draft of the release, and keeps the
-  release once published.
+  the stable one, and publishing one deletes the older nightlies published over
+  14 days ago or left as drafts. A stable build needs its `v<version>` tag on
+  `origin` first. After a failure, run it again: it replaces a draft of the
+  release, and keeps the release once published.
 
 They need the whole history, `gh` with a token that can write the
 repository's contents, and one publish of a channel at a time. In a workflow
