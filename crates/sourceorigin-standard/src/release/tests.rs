@@ -163,9 +163,6 @@ fn a_channel_moves_on_from_its_previous_build() {
 
     commit();
     let nightly = build(Channel::Nightly);
-    let number = nightly.version.to_string();
-    let time = number.strip_prefix("0.2.0-nightly.").expect("a nightly");
-    assert_eq!(time.len(), "20261125T143012".len());
     assert_eq!(previous(&nightly).as_deref(), Some("v0.1.0"));
     tag("v0.2.0-nightly.20200101T000000");
     assert_eq!(

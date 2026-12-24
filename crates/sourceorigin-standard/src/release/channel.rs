@@ -11,7 +11,8 @@ use crate::workspace::CommandExt as _;
 /// The longest description of a release GitHub takes, in characters.
 const BODY_LIMIT: usize = 125_000;
 
-/// How many days a nightly stays published once a newer one is.
+/// How many days after it is published a nightly is deleted, once a newer one
+/// is published.
 const NIGHTLY_DAYS: u32 = 14;
 
 /// A stream of builds users can follow, whose tag on `origin`, `stable` or
@@ -159,10 +160,10 @@ struct GitHubRelease {
     state: State,
 }
 
-/// How far a [`GitHubRelease`] is.
+/// Whether a [`GitHubRelease`] is published, and long ago.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// A person or a failed run hasn't published it.
+    /// Not published, as a run that failed leaves one.
     Draft,
     /// Published.
     Published,
@@ -203,7 +204,7 @@ impl Release<'_> {
 
     /// The tag of the build before `build` on its channel, which it fetches
     /// from `origin`: what its notes start from. A first nightly's is the
-    /// newest release's, and a first release has none.
+    /// newest release's of another commit, and a first release has none.
     ///
     /// # Errors
     ///
@@ -276,12 +277,7 @@ impl Release<'_> {
         let mut published = false;
         for release in releases.iter().filter(|release| release.tag == tag) {
             if release.state == State::Draft {
-                self.step(self.workspace.command("gh").args([
-                    "api",
-                    "--method",
-                    "DELETE",
-                    &format!("repos/{{owner}}/{{repo}}/releases/{}", release.id),
-                ]))?;
+                self.delete(&format!("releases/{}", release.id))?;
             } else {
                 println!("{tag} is already published");
                 published = true;
@@ -295,6 +291,9 @@ impl Release<'_> {
                 create.args(["--target", &build.commit, "--prerelease", "--latest=false"]);
             } else {
                 create.arg("--verify-tag");
+                if superseded {
+                    create.arg("--latest=false");
+                }
             }
             self.step(create.arg("--notes-file").arg(body).args(files))?;
         }
@@ -353,21 +352,16 @@ impl Release<'_> {
         Ok(path)
     }
 
-    /// Points the tag of `build`'s channel at its commit. A workflow's token
-    /// can't move a tag across commits that change workflows, so this deletes
-    /// the tag and creates it again.
+    /// Points the tag of `build`'s channel at its commit, by deleting it and
+    /// creating it again: a workflow's token can't move one across commits
+    /// that change workflows.
     fn move_channel(self, build: &Build, tags: &Tags) -> Result<(), CommandError> {
         let channel = build.version.channel().to_string();
         if tags.names(&channel, &build.commit) {
             return Ok(());
         }
         if tags.0.contains_key(&channel) {
-            self.step(self.workspace.command("gh").args([
-                "api",
-                "--method",
-                "DELETE",
-                &format!("repos/{{owner}}/{{repo}}/git/refs/tags/{channel}"),
-            ]))?;
+            self.delete(&format!("git/refs/tags/{channel}"))?;
         }
         self.step(
             self.workspace
@@ -378,26 +372,36 @@ impl Release<'_> {
         )
     }
 
-    /// Deletes the old nightlies of `releases` before `newest`, with their
-    /// tags. One it can't delete prints a warning and stays for the next
-    /// nightly to delete.
+    /// Deletes the nightlies of `releases` before `newest` that are old or
+    /// drafts, with their tags. One it can't delete prints a warning and stays
+    /// for the next nightly to delete.
     fn delete_old_nightlies(self, newest: &BuildVersion, releases: &[GitHubRelease]) {
         for release in releases {
             let superseded =
                 BuildVersion::from_tag(&release.tag).is_some_and(|build| build.precedes(newest));
-            if superseded && release.state == State::OldPrerelease {
-                let deleted = self.step(self.workspace.command("gh").args([
-                    "release",
-                    "delete",
-                    &release.tag,
-                    "--yes",
-                    "--cleanup-tag",
-                ]));
-                if let Err(error) = deleted {
-                    Notes::warn("couldn't delete an old nightly", Some(&error));
-                }
+            if !superseded || release.state == State::Published {
+                continue;
+            }
+            let deleted = self
+                .delete(&format!("releases/{}", release.id))
+                .and_then(|()| match release.state {
+                    State::Draft => Ok(()),
+                    _ => self.delete(&format!("git/refs/tags/{}", release.tag)),
+                });
+            if let Err(error) = deleted {
+                Notes::warn("couldn't delete an old nightly", Some(&error));
             }
         }
+    }
+
+    /// Deletes what is at `path` in the repository's API on GitHub, as a step.
+    fn delete(self, path: &str) -> Result<(), CommandError> {
+        self.step(
+            self.workspace
+                .command("gh")
+                .args(["api", "--method", "DELETE"])
+                .arg(format!("repos/{{owner}}/{{repo}}/{path}")),
+        )
     }
 
     /// The repository's releases on GitHub, drafts included when the token can
@@ -434,8 +438,8 @@ impl Release<'_> {
             .collect())
     }
 
-    /// The tags on `origin`. `ls-remote` lists an annotated one twice: its own
-    /// hash, then its commit's, under its name and `^{}`.
+    /// The tags on `origin`, each with the commit it names. `ls-remote` lists
+    /// an annotated tag's own hash first, then its commit's, as `<tag>^{}`.
     pub(super) fn tags(self) -> Result<Tags, CommandError> {
         let mut tags = BTreeMap::new();
         for line in self

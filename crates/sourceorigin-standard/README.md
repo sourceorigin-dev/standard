@@ -953,14 +953,19 @@ const NIGHTLY_NOTES: Notes<'static> = Notes {
     first_release: FirstRelease::Text(""),
 };
 
+/// `cargo xtask needs-nightly`, before building one: whether `HEAD` is newer.
+fn needs_nightly() -> Result<(), Box<dyn std::error::Error>> {
+    let release = Release::new(workspace!(), false);
+    let build = release.build(Channel::Nightly)?;
+    println!("needed={}", !release.is_published(&build)?);
+    Ok(())
+}
+
 /// `cargo xtask publish-build <channel> <files>`, once `files` are built.
 fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = workspace!();
     let release = Release::new(workspace, false);
     let build = release.build(channel)?;
-    if release.is_published(&build)? {
-        return Ok(());
-    }
     let notes = match channel {
         Channel::Stable => {
             let reviewed = format!("releases/{}.md", build.version.tag());
@@ -982,7 +987,7 @@ fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std:
   is the next minor version with its commit's time in UTC, such as
   `0.3.0-nightly.20261125T143012` after 0.2.x.
 - [`Release::is_published`] is whether the channel is at that commit, or has a
-  newer nightly. Check it before building, to skip a night without changes.
+  newer nightly. Checked before building, it skips a night without changes.
 - [`Release::previous_build`] is the tag the notes start from: the channel's
   previous build, or for a first nightly the newest release.
 - [`Release::publish`] uploads the files, with the notes above GitHub's list of
@@ -1006,10 +1011,20 @@ permissions:
   contents: read
 
 jobs:
-  # `build` packs the files and uploads them as artifacts.
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@<hash>
+      - id: check
+        run: just needs-nightly >>"$GITHUB_OUTPUT"
+  # `build` needs `check`, runs `if: needs.check.outputs.needed == 'true'`,
+  # packs the files and uploads them as artifacts.
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -1039,7 +1054,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
-A stable build's workflow is the same without the `if`, on `push` of the tags
+A stable build's workflow is the same without `check`, on `push` of the tags
 `v*` except `v*-nightly.*`. Pushing the version's tag with [`Release::tag`] starts it.
 
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
