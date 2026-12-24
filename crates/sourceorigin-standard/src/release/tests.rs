@@ -165,6 +165,7 @@ fn a_channel_moves_on_from_its_previous_build() {
     let nightly = build(Channel::Nightly);
     assert_eq!(previous(&nightly).as_deref(), Some("v0.1.0"));
     tag("v0.2.0-nightly.20200101T000000");
+    tag("v0.2.0-nightly.test");
     assert_eq!(
         previous(&nightly).as_deref(),
         Some("v0.2.0-nightly.20200101T000000")

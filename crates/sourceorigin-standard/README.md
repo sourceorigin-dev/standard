@@ -1018,7 +1018,7 @@ jobs:
     outputs:
       needed: ${{ steps.check.outputs.needed }}
     steps:
-      - uses: actions/checkout@<hash>
+      - uses: actions/checkout@<hash> # v<version>
       - id: check
         run: just needs-nightly >>"$GITHUB_OUTPUT"
   # `build` needs `check`, runs `if: needs.check.outputs.needed == 'true'`,
@@ -1036,16 +1036,16 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@<hash>
+      - uses: actions/checkout@<hash> # v<version>
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@<hash>
+      - uses: actions/download-artifact@<hash> # v<version>
         with:
           path: target/dist
           merge-multiple: true
       - run: sha256sum -- * >SHA256SUMS
         working-directory: target/dist
-      - uses: actions/attest-build-provenance@<hash>
+      - uses: actions/attest-build-provenance@<hash> # v<version>
         with:
           subject-path: target/dist/*
       - run: just publish-build nightly target/dist/*
