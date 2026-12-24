@@ -163,7 +163,7 @@ impl Notes<'_> {
 
     /// Prints `message`, then `error` and its sources, on standard error, as
     /// an annotation in GitHub Actions.
-    fn warn(message: &str, error: Option<&(dyn Error + 'static)>) {
+    pub(super) fn warn(message: &str, error: Option<&(dyn Error + 'static)>) {
         let message = std::iter::successors(error, |&error| error.source())
             .fold(message.to_owned(), |text, error| format!("{text}: {error}"));
         if std::env::var_os("GITHUB_ACTIONS").is_some() {

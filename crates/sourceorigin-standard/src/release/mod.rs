@@ -1,8 +1,10 @@
 //! The steps the repositories' `cargo xtask release` and `publish` share:
 //! choosing and setting the version, drafting the notes, the clean-tree
-//! guard, the annotated tag and the milestone. Each repository orders
-//! them, and adds its own, in its xtask.
+//! guard, the annotated tag, the milestone, and publishing builds on the
+//! stable and nightly channels. Each repository orders them, and adds its
+//! own, in its xtask.
 
+mod channel;
 mod manifest;
 mod notes;
 #[cfg(test)]
@@ -14,6 +16,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::str::FromStr;
 
+pub use self::channel::{Build, BuildVersion, Channel};
 use self::manifest::Manifest;
 pub use self::notes::{FirstRelease, Notes, NotesError, Style};
 use crate::workspace::{CommandExt as _, Workspace, line};
@@ -121,10 +124,10 @@ pub enum ReleaseError {
         #[source]
         source: Box<toml_edit::TomlError>,
     },
-    /// The root manifest couldn't be written.
+    /// The root manifest or a release's description couldn't be written.
     #[error("write {}", path.display())]
     Write {
-        /// The manifest.
+        /// The file.
         path: PathBuf,
         /// Why it couldn't be written.
         #[source]
@@ -155,6 +158,14 @@ pub enum ReleaseError {
     /// The version has its tag on `origin`.
     #[error("{} is already released", .0.tag())]
     Released(Version),
+    /// `origin` doesn't have the build's tag on its commit.
+    #[error("origin has no tag {tag} on {commit}: publish from the tagged commit")]
+    Untagged {
+        /// The tag.
+        tag: String,
+        /// The build's commit.
+        commit: String,
+    },
 }
 
 /// The steps of a release or publish of a workspace, from its root. In a
@@ -253,10 +264,7 @@ impl<'a> Release<'a> {
     pub fn previous(self, version: Version) -> Result<Option<Version>, CommandError> {
         let previous = self.released()?.range(..version).next_back().copied();
         if let Some(previous) = previous {
-            self.workspace
-                .command("git")
-                .args(["fetch", "--quiet", "origin", "tag", &previous.tag()])
-                .run()?;
+            self.fetch_tag(&previous.tag())?;
         }
         Ok(previous)
     }
@@ -265,15 +273,9 @@ impl<'a> Release<'a> {
     /// pre-release's included, don't count.
     fn released(self) -> Result<BTreeSet<Version>, CommandError> {
         Ok(self
-            .workspace
-            .command("git")
-            .args(["ls-remote", "--tags", "--refs", "origin"])
-            .read()?
-            .lines()
-            .filter_map(|line| {
-                let (_, name) = line.split_once('\t')?;
-                name.strip_prefix("refs/tags/v")?.parse().ok()
-            })
+            .tags()?
+            .released()
+            .map(|(version, _)| version)
             .collect())
     }
 
