@@ -276,7 +276,7 @@ impl Draft<'_> {
                 {
                     gaps.add(
                         &format!(
-                            "no usable release notes for commits {first} to {}: review them by hand, from `{}` through `{}`",
+                            "no usable release notes for commits {first} to {}: review them by hand, from \"{}\" through \"{}\"",
                             first + batch.len() - 1,
                             self.commits[first - 1].subject,
                             self.commits[first + batch.len() - 2].subject
@@ -307,10 +307,7 @@ impl Draft<'_> {
         }
         for (_, commit) in self.omitted(&summary) {
             gaps.add(
-                &format!(
-                    "the model left out how to upgrade past `{}`",
-                    commit.subject
-                ),
+                &format!("the model left out how to upgrade past {}", commit.subject),
                 None,
             );
         }

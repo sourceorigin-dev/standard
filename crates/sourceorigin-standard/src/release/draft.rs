@@ -43,7 +43,8 @@ impl Release<'_> {
     ///
     /// # Errors
     ///
-    /// [`ReleaseError::Drafts`] when there are several, and when `notes`, git
+    /// [`ReleaseError::Released`] when it is published, [`ReleaseError::Drafts`]
+    /// when there are several, and when `notes`, git
     /// or `gh` fails.
     pub fn draft(
         self,
@@ -53,6 +54,9 @@ impl Release<'_> {
     ) -> Result<String, ReleaseError> {
         let tag = version.tag();
         let releases = self.github_releases()?;
+        if GitHubRelease::published(&releases, &tag) {
+            return Err(ReleaseError::Released(version));
+        }
         match GitHubRelease::drafts(&releases, &tag)[..] {
             [] => {}
             [draft] => {

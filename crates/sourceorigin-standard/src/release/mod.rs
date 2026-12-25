@@ -210,7 +210,7 @@ pub enum ReleaseError {
         /// Their subjects, one per line.
         changes: String,
     },
-    /// The version has its tag on `origin`.
+    /// The version has its tag on `origin`, or its release on GitHub.
     #[error("{} is already released", .0.tag())]
     Released(Version),
     /// `origin` doesn't have the build's tag on its commit.
