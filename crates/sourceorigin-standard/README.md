@@ -441,7 +441,7 @@ permissions:
 
 jobs:
   standard:
-    uses: sourceorigin-dev/standard/.github/workflows/pr-checks.yml@<sha> # v0.2.0
+    uses: sourceorigin-dev/standard/.github/workflows/pr-checks.yml@<sha> # v0.3.0
     permissions:
       contents: read
       pull-requests: read
@@ -504,7 +504,7 @@ all the workflow asks for:
 jobs:
   # Merge queue: cancels the run at the first failed job.
   fail-fast:
-    uses: sourceorigin-dev/standard/.github/workflows/fail-fast.yml@<sha> # v0.2.0
+    uses: sourceorigin-dev/standard/.github/workflows/fail-fast.yml@<sha> # v0.3.0
     permissions:
       actions: write
 ```
