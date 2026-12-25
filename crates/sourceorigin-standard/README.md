@@ -926,18 +926,203 @@ description has one of these:
 The notes list every breaking change. One the model leaves out is added with
 its subject, its pull request, and the instructions under the footer, heading
 or label. One it covers has the steps it wrote, so check them against the
-pull request. Without a key, or when a request fails, which prints a warning, the
-notes are those breaking changes and a count of the fixes, or empty when
-nothing breaks. So a release never needs the model.
+pull request. Without a key, or when a request fails, the notes are those
+breaking changes and a count of the fixes, or empty when nothing breaks. So a
+release never needs the model. It prints a warning of whatever the model
+didn't write.
 
 [`Notes::breaking_since`] lists the breaking changes that landed after a
 commit, to stop a release whose notes were reviewed before them.
 
+### Stable releases, reviewed as a draft
+
+A stable release's notes live in a draft GitHub release, where a person
+reviews and edits them, until publishing that same release. They are never in
+the repository or a pull request. GitHub Actions drafts them, so the key stays
+an Actions secret and no machine that releases needs one:
+
+```rust,no_run
+use std::path::PathBuf;
+
+use sourceorigin_standard::release::{FirstRelease, Notes, Release, Style, Version};
+use sourceorigin_standard::workspace;
+
+const NOTES: Notes<'static> = Notes {
+    project: "my-project",
+    audience: "developers who use its CLI",
+    style: Style::Full,
+    first_release: FirstRelease::History,
+};
+
+/// `cargo xtask draft-notes`, which the notes' workflow runs with the key and
+/// the previous tag, empty for a first release, in its environment.
+fn draft_notes() -> Result<(), Box<dyn std::error::Error>> {
+    let key = std::env::var("OPENAI_API_KEY").ok();
+    let previous = std::env::var("PREVIOUS").ok().filter(|tag| !tag.is_empty());
+    let release = Release::new(workspace!(), false);
+    release.save_notes(&NOTES, previous.as_deref(), key.as_deref())?;
+    Ok(())
+}
+
+/// `cargo xtask release-pr [version] [--dry-run]`, from the latest `main`:
+/// drafts the release, and opens the pull request that sets its version.
+fn release_pr(requested: Option<Version>, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let release = Release::new(workspace, dry_run);
+    let version = release.next_version(requested)?;
+    let previous = release.previous(version)?;
+    let draft = release.draft(version, &format!("my-project {version}"), || {
+        release.request_notes(previous)
+    })?;
+    if release.version()? == version {
+        println!("review {draft}, then run `cargo xtask release`");
+        return Ok(());
+    }
+    release.check_clean()?;
+    let title = format!("chore: release {version}");
+    let branch = format!("release/{}", version.tag());
+    let body = format!("Review and edit the notes of {draft} before this merges.");
+    release.step(workspace.command("git").args(["switch", "--create", &branch]))?;
+    release.set_version(version)?;
+    release.step(workspace.command("git").args(["commit", "--all", "--message", &title]))?;
+    release.step(workspace.command("git").args(["push", "--set-upstream", "origin", &branch]))?;
+    release.step(
+        workspace
+            .command("gh")
+            .args(["pr", "create", "--draft", "--head", &branch])
+            .args(["--title", &title, "--body", &body]),
+    )?;
+    Ok(())
+}
+
+/// `cargo xtask release [--dry-run]`, from `main` once that pull request
+/// merged.
+fn release(dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let release = Release::new(workspace, dry_run);
+    release.check_clean()?;
+    let version = release.version()?;
+    release.check_notes(version)?;
+    release.step(workspace.command("cargo").args(["publish", "--locked", "--workspace"]))?;
+    release.tag(version, &format!("my-project {version}"))?;
+    release.close_milestone(version)?;
+    Ok(())
+}
+
+/// `cargo xtask publish-stable <files>`, which the workflow of the version's
+/// tag runs once it built `files`.
+fn publish_stable(files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
+    Release::new(workspace!(), false).publish_stable(files)?;
+    Ok(())
+}
+```
+
+1. [`Release::draft`] creates the draft release, with the notes
+   [`Release::request_notes`] gets from GitHub Actions. When the version has a
+   draft already, it keeps it, edits included, and drafts nothing. To start
+   over, delete the draft on GitHub.
+2. A person edits the notes on GitHub, and marks the version's pull request
+   ready once they are right. Don't press **Publish release** there: GitHub
+   would create the version's tag before its version is on `main`. Nor
+   **Generate release notes**: publishing adds that list.
+3. [`Release::check_notes`] stops the release while the notes aren't ready,
+   before the first step that can't be undone.
+4. Pushing the tag starts the workflow that builds the files, and
+   [`Release::publish_stable`] publishes the draft with them. Its last request
+   adds GitHub's list of pull requests to the notes and publishes them at once,
+   so the list is there once, and a run that fails before it leaves the notes
+   as they were reviewed. Run again after it, it only moves the `stable` tag.
+   It publishes edits saved while the files upload, and fails when the draft
+   was replaced meanwhile.
+
+The first line of the draft's notes, `<!-- through <commit> -->`, is the commit
+they cover, and isn't published. `check_notes` fails when a breaking change
+landed after it. Add how to upgrade to the notes, then put the commit you
+reviewed on that line.
+
+Give the pull request the headings of the repository's template, or its
+`pr-body` check fails. A repository that waits for the pull request and merges
+it itself keeps doing so, between the two commands.
+
+The notes' workflow is `.github/workflows/release-notes.yml`. It only reads the
+repository; the draft is created by who runs the release:
+
+```yaml
+name: Release notes
+run-name: Release notes of ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit to release, on main
+        required: true
+      previous:
+        description: The previous stable release's tag, empty for a first release
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@<hash> # v<version>
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Only reviewed code gets the key.
+      - run: git merge-base --is-ancestor HEAD origin/main || { echo "::error::the commit isn't on main"; exit 1; }
+      - uses: taiki-e/install-action@<hash> # v<version>
+        with:
+          tool: just
+      - run: just draft-notes
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PREVIOUS: ${{ inputs.previous }}
+      - uses: actions/upload-artifact@<hash> # v<version>
+        with:
+          name: release-notes
+          path: target/release-notes
+          if-no-files-found: error
+```
+
+To adopt it:
+
+1. Add the workflow, `draft-notes` to the xtask, and a recipe that runs `cargo
+   xtask draft-notes` to the justfile. They must be on `main` before the first
+   release that uses them.
+2. Set the Actions secret `OPENAI_API_KEY` on the repository.
+3. Call [`Release::draft`] where the release opens its pull request,
+   [`Release::check_notes`] before it publishes, and
+   [`Release::publish_stable`] in the tag's workflow. Who releases needs a `gh`
+   that is logged in and can start workflows and write releases. `gh run watch`
+   doesn't take a fine-grained token.
+4. Delete the notes the repository keeps in files, and what reads them.
+
+- [`Release::request_notes`] asks GitHub for the run it starts, so it never
+  picks up another one. It takes only that run's notes, and only of the commit
+  it asked for: [`Release::save_notes`] names their file after the commit it
+  drafted them from.
+- When the run fails, or has no notes of that commit, the release stops before
+  it creates the draft, with the run's URL printed. Running it again starts a
+  new run.
+- When the key is missing or the model fails, the run still passes, with the
+  notes a release has without a model. Those notes, and any that lost a
+  breaking change, a feature the model had listed, or a malformed part of its
+  answer, start with a warning that says what to check. The release prints one
+  too, and `check_notes` fails until a person deletes it. A change the model
+  never listed, as it does with internal work, gives no warning: compare the
+  notes with the commits.
+
 ### Nightly and stable builds
 
 A repository that ships builds has up to two channels, `stable` and
-`nightly`. [`Release::publish`] puts a build on one: it creates the GitHub
-release, then points the channel's tag, `stable` or `nightly`, at its commit.
+`nightly`: tags on their newest build's commit. [`Release::publish_stable`]
+publishes a version's reviewed draft and moves the first,
+[`Release::publish_nightly`] creates a nightly's release and moves the second.
 What a build holds, and when it is made, is up to the repository:
 
 ```rust,no_run
@@ -961,23 +1146,15 @@ fn needs_nightly() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// `cargo xtask publish-build <channel> <files>`, once `files` are built.
-fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
+/// `cargo xtask publish-nightly <files>`, once `files` are built.
+fn publish_nightly(files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
     let workspace = workspace!();
     let release = Release::new(workspace, false);
-    let build = release.build(channel)?;
-    let notes = match channel {
-        Channel::Stable => {
-            let reviewed = format!("releases/{}.md", build.version.tag());
-            std::fs::read_to_string(workspace.root().join(reviewed))?
-        }
-        Channel::Nightly => {
-            let previous = release.previous_build(&build)?;
-            let key = std::env::var("OPENAI_API_KEY").ok();
-            NIGHTLY_NOTES.draft(workspace, previous.as_deref(), key.as_deref())?
-        }
-    };
-    release.publish(&build, &format!("my-project {}", build.version), &notes, files)?;
+    let build = release.build(Channel::Nightly)?;
+    let previous = release.previous_build(&build)?;
+    let key = std::env::var("OPENAI_API_KEY").ok();
+    let notes = NIGHTLY_NOTES.draft(workspace, previous.as_deref(), key.as_deref())?;
+    release.publish_nightly(&format!("my-project {}", build.version), &notes, files)?;
     Ok(())
 }
 ```
@@ -990,12 +1167,11 @@ fn publish_build(channel: Channel, files: &[PathBuf]) -> Result<(), Box<dyn std:
   newer nightly. Checked before building, it skips a night without changes.
 - [`Release::previous_build`] is the tag the notes start from: the channel's
   previous build, or for a first nightly the newest release.
-- [`Release::publish`] uploads the files, with the notes above GitHub's list of
-  pull requests. A nightly is a prerelease, so GitHub's latest release stays
-  the stable one, and publishing one deletes the older nightlies published over
-  14 days ago or left as drafts. A stable build needs its `v<version>` tag on
-  `origin` first. After a failure, run it again: it replaces a draft of the
-  release, and keeps the release once published.
+- [`Release::publish_nightly`] uploads the files, with the notes above GitHub's
+  list of pull requests. A nightly is a prerelease, so GitHub's latest release
+  stays the stable one, and publishing one deletes the older nightlies published
+  over 14 days ago or left as drafts. After a failure, run it again: it replaces
+  a draft of the nightly, and keeps the release once published.
 
 [`Release::archive`] packs what a build holds, the same way on Linux and
 macOS, as `dist/<name>.tar.gz` in Cargo's target directory, under one
@@ -1077,18 +1253,21 @@ jobs:
       - uses: actions/attest-build-provenance@<hash> # v<version>
         with:
           subject-path: target/dist/*
-      - run: just publish-build nightly target/dist/*
+      - run: just publish-nightly target/dist/*
         env:
           GH_TOKEN: ${{ github.token }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
 
 Its recipes run the two xtask commands above. A stable build's workflow is the
-same without `check`, on `push` of the tags `v*` except `v*-nightly.*`. Pushing
-the version's tag with [`Release::tag`] starts it.
+same without `check` and the key, on `push` of the tags `v*` except
+`v*-nightly.*`, and runs `publish-stable`. Pushing the version's tag with
+[`Release::tag`] starts it.
 
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
 [`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
+[`Release::request_notes`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.request_notes
+[`Release::save_notes`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.save_notes
 [`Style::Full`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Full
 [`Style::Brief`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Brief
 [`FirstRelease::Text`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.FirstRelease.html#variant.Text
@@ -1107,7 +1286,10 @@ the version's tag with [`Release::tag`] starts it.
 [`Release::build`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.build
 [`Release::is_published`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.is_published
 [`Release::previous_build`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.previous_build
-[`Release::publish`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.publish
+[`Release::publish_stable`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.publish_stable
+[`Release::publish_nightly`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.publish_nightly
+[`Release::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.draft
+[`Release::check_notes`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.check_notes
 [`Release::archive`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.archive
 [`Workspace`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/struct.Workspace.html
 [`workspace!`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/macro.workspace.html

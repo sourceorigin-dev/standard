@@ -5,6 +5,7 @@
 //! and adds its own, in its xtask.
 
 mod channel;
+mod draft;
 mod manifest;
 mod notes;
 #[cfg(test)]
@@ -103,6 +104,9 @@ pub enum ReleaseError {
     /// A command failed.
     #[error(transparent)]
     Command(#[from] CommandError),
+    /// The notes couldn't be drafted.
+    #[error(transparent)]
+    Notes(#[from] NotesError),
     /// The working tree has uncommitted changes, which `git status` lists.
     #[error("the working tree has uncommitted changes:\n{0}")]
     Dirty(String),
@@ -124,7 +128,8 @@ pub enum ReleaseError {
         #[source]
         source: Box<toml_edit::TomlError>,
     },
-    /// The root manifest or a release's description couldn't be written.
+    /// The root manifest, a release's description or its notes couldn't be
+    /// written.
     #[error("write {}", path.display())]
     Write {
         /// The file.
@@ -155,7 +160,58 @@ pub enum ReleaseError {
         /// The workspace's version.
         current: Version,
     },
-    /// The version has its tag on `origin`.
+    /// GitHub has no draft release of the version to publish, or several.
+    #[error("GitHub has {count} draft releases of {tag}: it takes one, with the reviewed notes")]
+    Drafts {
+        /// The version's tag.
+        tag: String,
+        /// How many there are.
+        count: usize,
+    },
+    /// The draft release's notes still have the warning of what to check.
+    #[error(
+        "the notes of {0}'s draft release still have a warning, with `{marker}`: do what it says, then delete it",
+        marker = notes::Gaps::MARKER
+    )]
+    Unreviewed(String),
+    /// The draft release's notes don't start with the commit they were reviewed
+    /// through.
+    #[error(
+        "the notes of {0}'s draft release don't start with `{through}`: restore the line, with the commit they were reviewed through",
+        through = draft::Through("<commit>")
+    )]
+    Through(String),
+    /// The commit the notes were reviewed through isn't one `HEAD` contains.
+    #[error(
+        "the notes of {tag}'s draft release were reviewed through {commit}, which this checkout's history doesn't have: name a commit on main there, and check out the whole history"
+    )]
+    NotMerged {
+        /// The version's tag.
+        tag: String,
+        /// The commit the notes name.
+        commit: String,
+        /// How git failed to compare it with `HEAD`.
+        #[source]
+        source: CommandError,
+    },
+    /// The draft release was deleted and made again while its files uploaded.
+    #[error(
+        "{0}'s draft release was replaced during the upload: review the new one, then publish again"
+    )]
+    Replaced(String),
+    /// Breaking changes landed after the notes were reviewed.
+    #[error(
+        "breaking changes landed after the notes of {tag}'s draft release were reviewed: cover them, then put {commit} on its first line:\n{changes}"
+    )]
+    Breaking {
+        /// The version's tag.
+        tag: String,
+        /// The commit to publish.
+        commit: String,
+        /// Their subjects, one per line.
+        changes: String,
+    },
+    /// The version has its tag on `origin`, or its release on GitHub.
     #[error("{} is already released", .0.tag())]
     Released(Version),
     /// `origin` doesn't have the build's tag on its commit.

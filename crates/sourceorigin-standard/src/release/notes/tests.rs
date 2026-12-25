@@ -146,7 +146,9 @@ fn a_draft_keeps_the_breaking_change_the_model_leaves_out() {
             json!({
                 "highlights": [{"text": "**Lists** <b>all</b> from https://example.com", "commits": [1]}],
                 "upgrades": [{"text": "Not extracted", "commits": [2]}],
-                "sections": {"CLI": [{"text": "`example list <kind>`", "commits": [1]}]},
+                "sections": {
+                    "": [],
+                    "CLI": [{"text": "`example list <kind>`", "commits": [1]}]},
             }),
         ),
     ]);
@@ -155,9 +157,12 @@ fn a_draft_keeps_the_breaking_change_the_model_leaves_out() {
         key: "secret\n",
         endpoint: &endpoint,
     };
-    let notes = NOTES
+    let (notes, gaps) = NOTES
         .draft_with(workspace, Some("v0.1.0"), Some(&model))
         .expect("the commits are read");
+    let marked = gaps.mark("");
+    assert_eq!(marked.matches("> - skipped a ").count(), 4);
+    assert_eq!(marked.matches("> - the model left out ").count(), 2);
     assert_eq!(
         notes,
         format!(
@@ -190,10 +195,11 @@ fn breaking_changes_stay_without_a_key_or_an_answer() {
         key: "secret",
         endpoint: &endpoint,
     };
-    let notes = NOTES
+    let (notes, gaps) = NOTES
         .draft_with(workspace, Some("v0.1.0"), Some(&model))
         .expect("the commits are read");
     assert_eq!(notes, expected);
+    assert!(gaps.mark(&notes).starts_with("> [!WARNING]\n"));
     requests.join().expect("one request");
 
     let breaking = |revision| Notes::breaking_since(workspace, revision).expect("a revision");
@@ -240,9 +246,10 @@ fn a_first_release_breaks_nothing() {
         style: Style::Brief,
         ..NOTES
     };
-    let notes = brief
+    let (notes, gaps) = brief
         .draft_with(workspace, None, Some(&model))
         .expect("the commits are read");
+    assert_eq!(gaps.mark(&notes), notes);
     assert_eq!(notes, "## Highlights\n\n- Lists items\n\n");
     let requests = requests.join().expect("one request");
     assert!(requests[0].contains("This is the first release"));

@@ -47,13 +47,14 @@ impl<'a> Model<'a> {
     /// How many seconds `curl` waits for each answer.
     const TIMEOUT: &'static str = "180";
 
-    /// `OpenAI`'s model, asked with `key`.
-    pub(super) const fn new(workspace: Workspace<'a>, key: &'a str) -> Self {
-        Self {
+    /// `OpenAI`'s model, asked with `key`, or `None` without one or when it is
+    /// blank.
+    pub(super) fn new(workspace: Workspace<'a>, key: Option<&'a str>) -> Option<Self> {
+        key.filter(|key| !key.trim().is_empty()).map(|key| Self {
             workspace,
             key,
             endpoint: "https://api.openai.com/v1/responses",
-        }
+        })
     }
 
     /// The JSON it answers `instructions` about `input` with.

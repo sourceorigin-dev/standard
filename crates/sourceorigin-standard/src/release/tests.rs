@@ -152,7 +152,7 @@ fn a_channel_moves_on_from_its_previous_build() {
     let stable = build(Channel::Stable);
     assert_eq!(previous(&stable), None);
     assert!(matches!(
-        release.publish(&stable, "app 0.1.0", "", &[]),
+        release.publish_stable(&[]),
         Err(ReleaseError::Untagged { .. })
     ));
     tag("v0.1.0");
