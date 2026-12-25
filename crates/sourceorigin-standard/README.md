@@ -1110,9 +1110,12 @@ To adopt it:
   it creates the draft, with the run's URL printed. Running it again starts a
   new run.
 - When the key is missing or the model fails, the run still passes, with the
-  notes a release has without a model. Those notes, and any the model leaves
-  something out of, start with a warning that says what to check. The release
-  prints one too, and `check_notes` fails until a person deletes it.
+  notes a release has without a model. Those notes, and any that lost a
+  breaking change, a feature the model had listed, or a malformed part of its
+  answer, start with a warning that says what to check. The release prints one
+  too, and `check_notes` fails until a person deletes it. A change the model
+  never listed, as it does with internal work, gives no warning: compare the
+  notes with the commits.
 
 ### Nightly and stable builds
 

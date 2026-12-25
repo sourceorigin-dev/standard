@@ -90,7 +90,7 @@ impl Notes<'_> {
     /// through `curl`, and adds the breaking changes the answer's upgrades
     /// leave out. Without a key, or after a request fails, the notes are the
     /// breaking changes and a count of the fixes, or empty when nothing
-    /// breaks. It prints a warning for each part the model didn't write.
+    /// breaks. It prints a warning for each part it knows is missing.
     ///
     /// # Errors
     ///
