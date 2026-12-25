@@ -19,7 +19,8 @@ impl Release<'_> {
     ///
     /// # Errors
     ///
-    /// When the run can't start or fails, or when it has no notes of `HEAD`.
+    /// When the version can't be read, the run can't start or fails, or it has
+    /// no notes of `HEAD`.
     pub fn request_notes(self, previous: Option<Version>) -> Result<String, ReleaseError> {
         let commit = self.build(Channel::Stable)?.commit;
         let previous = previous.map_or_default(Version::tag);
@@ -80,20 +81,8 @@ impl Release<'_> {
         let commit = self.build(Channel::Stable)?.commit;
         let model = Model::new(self.workspace, api_key);
         let (text, gaps) = notes.draft_with(self.workspace, previous, model.as_ref())?;
-        let directory = self.notes_directory()?;
-        let path = directory.join(format!("{commit}.md"));
-        std::fs::create_dir_all(&directory)
-            .and_then(|()| std::fs::write(&path, gaps.mark(&text)))
-            .map_err(|source| ReleaseError::Write {
-                path: path.clone(),
-                source,
-            })?;
+        let path = self.write_notes(&commit, &gaps.mark(&text))?;
         println!("wrote {}", path.display());
         Ok(path)
-    }
-
-    /// Where notes drafted in GitHub Actions are, in Cargo's target directory.
-    fn notes_directory(self) -> Result<PathBuf, ReleaseError> {
-        Ok(self.workspace.target_dir()?.join("release-notes"))
     }
 }

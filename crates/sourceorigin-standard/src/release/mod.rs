@@ -176,9 +176,23 @@ pub enum ReleaseError {
     /// The draft release's notes don't start with the commit they were reviewed
     /// through.
     #[error(
-        "the notes of {0}'s draft release don't start with `<!-- through <commit> -->`: restore the line, with the commit they were reviewed through"
+        "the notes of {0}'s draft release don't start with `{through}`: restore the line, with the commit they were reviewed through",
+        through = draft::Through("<commit>")
     )]
     Through(String),
+    /// The commit the notes were reviewed through isn't one `HEAD` contains.
+    #[error(
+        "the notes of {tag}'s draft release were reviewed through {commit}, which this checkout's history doesn't have: name a commit on main there, and check out the whole history"
+    )]
+    NotMerged {
+        /// The version's tag.
+        tag: String,
+        /// The commit the notes name.
+        commit: String,
+        /// How git failed to compare it with `HEAD`.
+        #[source]
+        source: CommandError,
+    },
     /// The draft release was deleted and made again while its files uploaded.
     #[error(
         "{0}'s draft release was replaced during the upload: review the new one, then publish again"

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::{Notes, Release, ReleaseError, Version};
 use crate::CommandError;
@@ -175,7 +175,7 @@ enum State {
 impl GitHubRelease {
     /// Whether `releases` has a published one newer than `version`, on its
     /// channel.
-    fn supersede(releases: &[Self], version: &BuildVersion) -> bool {
+    fn superseded(releases: &[Self], version: &BuildVersion) -> bool {
         releases.iter().any(|release| {
             release.state != State::Draft
                 && BuildVersion::from_tag(&release.tag)
@@ -287,7 +287,7 @@ impl Release<'_> {
             });
         }
         let releases = self.github_releases()?;
-        if GitHubRelease::supersede(&releases, &build.version) {
+        if GitHubRelease::superseded(&releases, &build.version) {
             println!("the nightly channel has a newer build than {tag}");
             return Ok(());
         }
@@ -323,8 +323,8 @@ impl Release<'_> {
     ///
     /// [`ReleaseError::Untagged`] when `origin` doesn't have the version's tag
     /// on `HEAD`, [`ReleaseError::Replaced`] when the draft is another one after
-    /// the upload, as [`Release::check_notes`], and when a file, git or `gh`
-    /// fails.
+    /// the upload, the errors of [`Release::check_notes`], and when a file, git
+    /// or `gh` fails.
     pub fn publish_stable(self, files: &[PathBuf]) -> Result<(), ReleaseError> {
         let build = self.build(Channel::Stable)?;
         let tags = self.tags()?;
@@ -336,7 +336,7 @@ impl Release<'_> {
             });
         }
         let releases = self.github_releases()?;
-        let superseded = GitHubRelease::supersede(&releases, &build.version);
+        let superseded = GitHubRelease::superseded(&releases, &build.version);
         if GitHubRelease::published(&releases, &tag) {
             println!("{tag} is already published");
         } else {
@@ -408,20 +408,23 @@ impl Release<'_> {
         self.write_notes(&tag, &body)
     }
 
-    /// Writes `text`, for `tag`'s release, to a file in Cargo's target
-    /// directory, and returns its path.
-    pub(super) fn write_notes(self, tag: &str, text: &str) -> Result<PathBuf, ReleaseError> {
-        let directory = self.workspace.target_dir()?;
-        let path = directory.join(format!("release-notes-{tag}.md"));
-        let write = |path: &Path| {
-            std::fs::create_dir_all(&directory)?;
-            std::fs::write(path, text)
-        };
-        write(&path).map_err(|source| ReleaseError::Write {
-            path: path.clone(),
-            source,
-        })?;
+    /// Writes `text` to `release-notes/<name>.md` in Cargo's target directory,
+    /// and returns its path.
+    pub(super) fn write_notes(self, name: &str, text: &str) -> Result<PathBuf, ReleaseError> {
+        let directory = self.notes_directory()?;
+        let path = directory.join(format!("{name}.md"));
+        std::fs::create_dir_all(&directory)
+            .and_then(|()| std::fs::write(&path, text))
+            .map_err(|source| ReleaseError::Write {
+                path: path.clone(),
+                source,
+            })?;
         Ok(path)
+    }
+
+    /// Where releases' notes are, in Cargo's target directory.
+    pub(super) fn notes_directory(self) -> Result<PathBuf, ReleaseError> {
+        Ok(self.workspace.target_dir()?.join("release-notes"))
     }
 
     /// Points the tag of `build`'s channel at its commit, by deleting it and

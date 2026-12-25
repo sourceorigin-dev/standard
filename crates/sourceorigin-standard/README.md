@@ -1023,7 +1023,8 @@ fn publish_stable(files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
    over, delete the draft on GitHub.
 2. A person edits the notes on GitHub, and marks the version's pull request
    ready once they are right. Don't press **Publish release** there: GitHub
-   would create the version's tag before its version is on `main`.
+   would create the version's tag before its version is on `main`. Nor
+   **Generate release notes**: publishing adds that list.
 3. [`Release::check_notes`] stops the release while the notes aren't ready,
    before the first step that can't be undone.
 4. Pushing the tag starts the workflow that builds the files, and

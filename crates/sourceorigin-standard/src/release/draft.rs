@@ -1,18 +1,45 @@
 //! A version's draft release on GitHub, which holds its notes for review until
 //! it is published.
 
+use std::fmt;
+
 use super::channel::{Channel, GitHubRelease};
 use super::notes::{Gaps, Notes};
 use super::{Release, ReleaseError, Version};
 use crate::workspace::CommandExt as _;
 
+/// The line above a draft's notes that names the commit they go through.
+pub(super) struct Through<'a>(pub(super) &'a str);
+
+impl<'a> Through<'a> {
+    const START: &'static str = "<!-- through ";
+    const END: &'static str = " -->";
+
+    /// The full hash of the commit the first line of `body` names, and the notes
+    /// under it.
+    fn split(body: &'a str) -> Option<(&'a str, &'a str)> {
+        body.trim_start()
+            .strip_prefix(Self::START)?
+            .split_once(Self::END)
+            .filter(|(commit, _)| {
+                commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+    }
+}
+
+impl fmt::Display for Through<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}{}", Self::START, self.0, Self::END)
+    }
+}
+
 impl Release<'_> {
     /// The URL of `version`'s draft release on GitHub, where a person reviews and
-    /// edits its notes. Without one, creates it, as a step, titled `title`, with
+    /// edits its notes. Without one, creates it with `gh`, titled `title`, with
     /// what `notes` returns, such as [`Release::request_notes`]'s, under a line
     /// naming `HEAD`, the commit they go through. One that exists keeps its
-    /// notes: delete it on GitHub to start over. A dry run that has none returns
-    /// a placeholder.
+    /// notes: delete it on GitHub to start over. A dry run prints
+    /// the command instead, and returns a placeholder.
     ///
     /// # Errors
     ///
@@ -40,7 +67,7 @@ impl Release<'_> {
             }
         }
         let commit = self.build(Channel::Stable)?.commit;
-        let notes = format!("<!-- through {commit} -->\n{}", notes()?);
+        let notes = format!("{}\n{}", Through(&commit), notes()?);
         let file = self.write_notes(&tag, &notes)?;
         let mut create = self.workspace.command("gh");
         create
@@ -64,6 +91,7 @@ impl Release<'_> {
     ///
     /// [`ReleaseError::Drafts`] unless there is one draft,
     /// [`ReleaseError::Through`] without the commit its notes go through,
+    /// [`ReleaseError::NotMerged`] when `HEAD` doesn't contain that commit,
     /// [`ReleaseError::Unreviewed`] when they still have a warning,
     /// [`ReleaseError::Breaking`] when a breaking change landed after that
     /// commit, and when git or `gh` fails.
@@ -87,18 +115,18 @@ impl Release<'_> {
             });
         };
         let body = self.release_field(draft, ".body")?.replace("\r\n", "\n");
-        let (commit, notes) = body
-            .trim_start()
-            .strip_prefix("<!-- through ")
-            .and_then(|body| body.split_once(" -->"))
-            .filter(|(commit, _)| {
-                commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
-            })
-            .ok_or_else(|| ReleaseError::Through(tag.to_owned()))?;
+        let (commit, notes) =
+            Through::split(&body).ok_or_else(|| ReleaseError::Through(tag.to_owned()))?;
         if notes.contains(Gaps::MARKER) {
             return Err(ReleaseError::Unreviewed(tag.to_owned()));
         }
-        let changes = Notes::breaking_since(self.workspace, commit)?;
+        let changes = Notes::breaking_since(self.workspace, commit).map_err(|source| {
+            ReleaseError::NotMerged {
+                tag: tag.to_owned(),
+                commit: commit.to_owned(),
+                source,
+            }
+        })?;
         if !changes.is_empty() {
             return Err(ReleaseError::Breaking {
                 tag: tag.to_owned(),
