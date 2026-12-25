@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use super::notes::Gaps;
 use super::{Notes, Release, ReleaseError, Version};
 use crate::CommandError;
 use crate::workspace::CommandExt as _;
@@ -243,8 +244,9 @@ impl Release<'_> {
     ///
     /// # Errors
     ///
-    /// [`ReleaseError::Untagged`] when `origin` has no tag of a stable build, or
-    /// has it on another commit, and when writing the notes, git or `gh` fails.
+    /// [`ReleaseError::Untagged`] when `origin` doesn't have a stable build's tag
+    /// on its commit, [`ReleaseError::Unreviewed`] when `notes` still have
+    /// [`Release::save_notes`]'s warning, and when a file, git or `gh` fails.
     pub fn publish(
         self,
         build: &Build,
@@ -252,6 +254,9 @@ impl Release<'_> {
         notes: &str,
         files: &[PathBuf],
     ) -> Result<(), ReleaseError> {
+        if notes.contains(Gaps::ALERT) {
+            return Err(ReleaseError::Unreviewed);
+        }
         let tags = self.tags()?;
         let tag = build.version.tag();
         let nightly = build.version.channel() == Channel::Nightly;

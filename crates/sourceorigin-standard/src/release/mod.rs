@@ -159,6 +159,9 @@ pub enum ReleaseError {
         /// The workspace's version.
         current: Version,
     },
+    /// The notes to publish still have the warning of what to check in them.
+    #[error("the release notes still start with a warning: do what it says, then delete it")]
+    Unreviewed,
     /// The version has its tag on `origin`.
     #[error("{} is already released", .0.tag())]
     Released(Version),

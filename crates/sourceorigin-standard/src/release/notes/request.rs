@@ -10,12 +10,12 @@ use crate::release::{Channel, Release, ReleaseError, Version};
 use crate::workspace::CommandExt as _;
 
 impl Release<'_> {
-    /// The notes of the commits after `previous` through `HEAD`, which must be
-    /// on `origin`'s `main`, drafted by a run of the repository's
-    /// `release-notes.yml` that this starts, prints the URL of and waits for.
+    /// The notes of the commits after `previous` through `HEAD`, drafted by a
+    /// run of the repository's `release-notes.yml` on `main`, which this starts,
+    /// prints the URL of and waits for. `HEAD` must be on `origin`'s `main`.
     /// The crate's docs show the workflow, which calls [`Release::save_notes`].
     /// Notes the model didn't write in full start with a warning that says
-    /// why, also printed. A dry run starts nothing and returns `None`.
+    /// why, also printed. A dry run only prints the request, and returns `None`.
     ///
     /// # Errors
     ///
@@ -68,8 +68,9 @@ impl Release<'_> {
     ///
     /// # Errors
     ///
-    /// When git can't list the commits, there are none to describe, or the
-    /// file can't be written.
+    /// When the workspace's version or target directory can't be read, git can't
+    /// list the commits, there are none to describe, or the file can't be
+    /// written.
     pub fn save_notes(
         self,
         notes: &Notes<'_>,

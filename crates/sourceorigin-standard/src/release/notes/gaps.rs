@@ -7,11 +7,12 @@ use super::summary::Summary;
 
 /// The ways a draft falls short of what the model should have written.
 #[derive(Default)]
-pub(super) struct Gaps(Vec<String>);
+pub(in crate::release) struct Gaps(Vec<String>);
 
 impl Gaps {
-    /// How notes with gaps start.
-    pub(super) const ALERT: &'static str = "> [!WARNING]\n";
+    /// How the alert of notes with gaps starts.
+    pub(in crate::release) const ALERT: &'static str =
+        "> [!WARNING]\n> Fix these by hand, or draft the notes again, then delete this warning.";
 
     /// Adds `gap`, and prints it as a warning with `error` and its sources.
     pub(super) fn add(&mut self, gap: &str, error: Option<&(dyn Error + 'static)>) {
@@ -26,7 +27,7 @@ impl Gaps {
         }
         let gaps: Vec<_> = self.0.iter().map(|gap| Summary::escape(gap)).collect();
         format!(
-            "{}> Fix these by hand, or draft the notes again, then delete this warning. The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
+            "{} The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
             Self::ALERT,
             gaps.join("\n> - ")
         )

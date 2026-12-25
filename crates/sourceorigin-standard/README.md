@@ -952,12 +952,13 @@ const NOTES: Notes<'static> = Notes {
     first_release: FirstRelease::History,
 };
 
-/// `cargo xtask draft-notes <previous tag>`, which the workflow runs. The tag
-/// is empty for a first release.
-fn draft_notes(previous: &str) -> Result<(), Box<dyn std::error::Error>> {
+/// `cargo xtask draft-notes`, which the workflow runs with the key and the
+/// previous tag, empty for a first release, in its environment.
+fn draft_notes() -> Result<(), Box<dyn std::error::Error>> {
     let key = std::env::var("OPENAI_API_KEY").ok();
-    let previous = Some(previous).filter(|previous| !previous.is_empty());
-    Release::new(workspace!(), false).save_notes(&NOTES, previous, key.as_deref())?;
+    let previous = std::env::var("PREVIOUS").ok().filter(|tag| !tag.is_empty());
+    let release = Release::new(workspace!(), false);
+    release.save_notes(&NOTES, previous.as_deref(), key.as_deref())?;
     Ok(())
 }
 
@@ -1023,11 +1024,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # Only reviewed code gets the key.
-      - run: git merge-base --is-ancestor HEAD origin/main
+      - run: git merge-base --is-ancestor HEAD origin/main || { echo "::error::the commit isn't on main"; exit 1; }
       - uses: taiki-e/install-action@<hash> # v<version>
         with:
           tool: just
-      - run: just draft-notes "$PREVIOUS"
+      - run: just draft-notes
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           PREVIOUS: ${{ inputs.previous }}
@@ -1040,8 +1041,9 @@ jobs:
 
 To adopt it:
 
-1. Add the workflow, and `draft-notes` to the xtask and the justfile. Both
-   must be on `main` before the first release that uses them.
+1. Add the workflow, `draft-notes` to the xtask, and a recipe that runs `cargo
+   xtask draft-notes` to the justfile. They must be on `main` before the first
+   release that uses them.
 2. Set the Actions secret `OPENAI_API_KEY` on the repository.
 3. Call [`Release::request_notes`] where the release drafted its notes itself.
    It needs a `gh` that is logged in and may start workflows. `gh run watch`
@@ -1057,8 +1059,8 @@ To adopt it:
 - When the key is missing or the model fails, the run still passes, with the
   notes a release has without a model. Those notes, and any the model leaves
   something out of, start with a warning that says what to check, so the pull
-  request shows it, and the release prints one too. Delete it once the notes are right: [`Release::publish`] publishes what
-  it is given.
+  request shows it, and the release prints one too. Delete it once the notes
+  are right: [`Release::publish`] refuses notes that still have it.
 
 ### Nightly and stable builds
 
