@@ -15,12 +15,12 @@ impl Release<'_> {
     /// prints the URL of and waits for. `HEAD` must be on `origin`'s `main`.
     /// The crate's docs show the workflow, which calls [`Release::save_notes`].
     /// Notes the model didn't write in full start with a warning that says
-    /// why, also printed. A dry run only prints the request, and returns `None`.
+    /// why, also printed. A dry run only prints the request: its notes are empty.
     ///
     /// # Errors
     ///
     /// When the run can't start or fails, or when it has no notes of `HEAD`.
-    pub fn request_notes(self, previous: Option<Version>) -> Result<Option<String>, ReleaseError> {
+    pub fn request_notes(self, previous: Option<Version>) -> Result<String, ReleaseError> {
         let commit = self.build(Channel::Stable)?.commit;
         let previous = previous.map_or_default(Version::tag);
         let mut dispatch = self.workspace.command("gh");
@@ -34,7 +34,7 @@ impl Release<'_> {
             .args(["--jq", r#""\(.workflow_run_id) \(.html_url)""#]);
         if self.dry_run {
             self.step(&mut dispatch)?;
-            return Ok(None);
+            return Ok(String::new());
         }
         let started = dispatch.read()?;
         let (run, url) = started.split_once(' ').unwrap_or((&started, ""));
@@ -57,7 +57,7 @@ impl Release<'_> {
                 None,
             );
         }
-        Ok(Some(notes))
+        Ok(notes)
     }
 
     /// Drafts `notes` of the commits after `previous`, a tag, through `HEAD`,

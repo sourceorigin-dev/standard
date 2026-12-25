@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::notes::Gaps;
 use super::{Notes, Release, ReleaseError, Version};
 use crate::CommandError;
 use crate::workspace::CommandExt as _;
@@ -155,7 +154,7 @@ impl Tags {
 }
 
 /// A release on GitHub.
-struct GitHubRelease {
+pub(super) struct GitHubRelease {
     tag: String,
     id: String,
     state: State,
@@ -171,6 +170,33 @@ enum State {
     Published,
     /// A prerelease published over [`NIGHTLY_DAYS`] ago.
     OldPrerelease,
+}
+
+impl GitHubRelease {
+    /// Whether `releases` has a published one newer than `version`, on its
+    /// channel.
+    fn supersede(releases: &[Self], version: &BuildVersion) -> bool {
+        releases.iter().any(|release| {
+            release.state != State::Draft
+                && BuildVersion::from_tag(&release.tag)
+                    .is_some_and(|other| version.precedes(&other))
+        })
+    }
+
+    /// Whether `releases` has a published one of `tag`.
+    pub(super) fn published(releases: &[Self], tag: &str) -> bool {
+        releases
+            .iter()
+            .any(|release| release.tag == tag && release.state != State::Draft)
+    }
+
+    /// The drafts of `tag` in `releases`.
+    pub(super) fn drafts<'a>(releases: &'a [Self], tag: &str) -> Vec<&'a Self> {
+        releases
+            .iter()
+            .filter(|release| release.tag == tag && release.state == State::Draft)
+            .collect()
+    }
 }
 
 impl Release<'_> {
@@ -235,79 +261,105 @@ impl Release<'_> {
                     .any(|(other, _)| build.version.precedes(&other)))
     }
 
-    /// Publishes `build` on its channel with `gh`, as steps: creates its GitHub
-    /// release, titled `title`, with `files` and `notes`, then points the
-    /// channel's tag at its commit. A nightly also deletes the older
-    /// ones published over 14 days ago or left as drafts. Once the channel has a
-    /// newer version, a nightly changes nothing, and a stable build only gets
-    /// its release. After a failure, run it again: it replaces a draft.
+    /// Publishes `HEAD` as a nightly with `gh`, as steps: creates its GitHub
+    /// release, titled `title`, with `files` and `notes`, points the `nightly`
+    /// tag at it, then deletes the older nightlies published over 14 days ago or
+    /// left as drafts. Once there is a newer nightly, it changes nothing. After
+    /// a failure, run it again: it replaces a draft of the nightly.
     ///
     /// # Errors
     ///
-    /// [`ReleaseError::Untagged`] when `origin` doesn't have a stable build's tag
-    /// on its commit, [`ReleaseError::Unreviewed`] when `notes` still have
-    /// [`Release::save_notes`]'s warning, and when a file, git or `gh` fails.
-    pub fn publish(
+    /// When the version can't be read, the notes can't be written, or git or
+    /// `gh` fails.
+    pub fn publish_nightly(
         self,
-        build: &Build,
         title: &str,
         notes: &str,
         files: &[PathBuf],
     ) -> Result<(), ReleaseError> {
-        if notes.contains(Gaps::ALERT) {
-            return Err(ReleaseError::Unreviewed);
-        }
+        let build = self.build(Channel::Nightly)?;
         let tags = self.tags()?;
         let tag = build.version.tag();
-        let nightly = build.version.channel() == Channel::Nightly;
-        let untagged = match tags.0.get(&tag) {
-            Some(commit) => *commit != build.commit,
-            None => !nightly,
-        };
-        if untagged {
+        if tags.0.contains_key(&tag) && !tags.names(&tag, &build.commit) {
             return Err(ReleaseError::Untagged {
                 tag,
-                commit: build.commit.clone(),
+                commit: build.commit,
             });
         }
         let releases = self.github_releases()?;
-        let superseded = releases.iter().any(|release| {
-            release.state != State::Draft
-                && BuildVersion::from_tag(&release.tag)
-                    .is_some_and(|other| build.version.precedes(&other))
-        });
-        if nightly && superseded {
+        if GitHubRelease::supersede(&releases, &build.version) {
             println!("the nightly channel has a newer build than {tag}");
             return Ok(());
         }
-        let mut published = false;
-        for release in releases.iter().filter(|release| release.tag == tag) {
-            if release.state == State::Draft {
-                self.delete(&format!("releases/{}", release.id))?;
-            } else {
-                println!("{tag} is already published");
-                published = true;
+        if GitHubRelease::published(&releases, &tag) {
+            println!("{tag} is already published");
+        } else {
+            for draft in GitHubRelease::drafts(&releases, &tag) {
+                self.delete(&format!("releases/{}", draft.id))?;
             }
+            let body = self.body(&build, notes, tags.previous(&build).as_deref())?;
+            self.step(
+                self.workspace
+                    .command("gh")
+                    .args(["release", "create", &tag, "--title", title])
+                    .args(["--target", &build.commit, "--prerelease", "--latest=false"])
+                    .arg("--notes-file")
+                    .arg(body)
+                    .args(files),
+            )?;
         }
-        if !published {
-            let body = self.body(build, notes, tags.previous(build).as_deref())?;
-            let mut create = self.workspace.command("gh");
-            create.args(["release", "create", &tag, "--title", title]);
-            if nightly {
-                create.args(["--target", &build.commit, "--prerelease", "--latest=false"]);
-            } else {
-                create.arg("--verify-tag");
-                if superseded {
-                    create.arg("--latest=false");
-                }
+        self.move_channel(&build, &tags)?;
+        self.delete_old_nightlies(&build.version, &releases);
+        Ok(())
+    }
+
+    /// Publishes the draft release of the workspace's version, which
+    /// [`Release::draft`] made, with `gh`, as steps: uploads `files` to it,
+    /// publishes it with GitHub's changelog under its notes, then points the
+    /// `stable` tag at `HEAD`, unless a newer version is published. After a
+    /// failure, run it again: the draft keeps its notes until it is published.
+    ///
+    /// # Errors
+    ///
+    /// [`ReleaseError::Untagged`] when `origin` doesn't have the version's tag
+    /// on `HEAD`, as [`Release::check_notes`], and when a file, git or `gh`
+    /// fails.
+    pub fn publish_stable(self, files: &[PathBuf]) -> Result<(), ReleaseError> {
+        let build = self.build(Channel::Stable)?;
+        let tags = self.tags()?;
+        let tag = build.version.tag();
+        if !tags.names(&tag, &build.commit) {
+            return Err(ReleaseError::Untagged {
+                tag,
+                commit: build.commit,
+            });
+        }
+        let releases = self.github_releases()?;
+        let superseded = GitHubRelease::supersede(&releases, &build.version);
+        if GitHubRelease::published(&releases, &tag) {
+            println!("{tag} is already published");
+        } else {
+            let notes = self.reviewed_notes(&releases, &tag)?;
+            let body = self.body(&build, &notes, tags.previous(&build).as_deref())?;
+            if !files.is_empty() {
+                self.step(
+                    self.workspace
+                        .command("gh")
+                        .args(["release", "upload", &tag, "--clobber"])
+                        .args(files),
+                )?;
             }
-            self.step(create.arg("--notes-file").arg(body).args(files))?;
+            self.step(
+                self.workspace
+                    .command("gh")
+                    .args(["release", "edit", &tag, "--draft=false"])
+                    .arg(format!("--latest={}", !superseded))
+                    .arg("--notes-file")
+                    .arg(body),
+            )?;
         }
         if !superseded {
-            self.move_channel(build, &tags)?;
-        }
-        if nightly {
-            self.delete_old_nightlies(&build.version, &releases);
+            self.move_channel(&build, &tags)?;
         }
         Ok(())
     }
@@ -345,11 +397,17 @@ impl Release<'_> {
             let link = changelog.lines().next_back().unwrap_or_default();
             body = format!("{notes}\n\n{link}\n");
         }
+        self.write_notes(&tag, &body)
+    }
+
+    /// Writes `text`, for `tag`'s release, to a file in Cargo's target
+    /// directory, and returns its path.
+    pub(super) fn write_notes(self, tag: &str, text: &str) -> Result<PathBuf, ReleaseError> {
         let directory = self.workspace.target_dir()?;
         let path = directory.join(format!("release-notes-{tag}.md"));
         let write = |path: &Path| {
             std::fs::create_dir_all(&directory)?;
-            std::fs::write(path, body)
+            std::fs::write(path, text)
         };
         write(&path).map_err(|source| ReleaseError::Write {
             path: path.clone(),
@@ -410,9 +468,23 @@ impl Release<'_> {
         )
     }
 
+    /// What `query`, in `jq`'s language, reads in `release` on GitHub.
+    pub(super) fn release_field(
+        self,
+        release: &GitHubRelease,
+        query: &str,
+    ) -> Result<String, CommandError> {
+        self.workspace
+            .command("gh")
+            .arg("api")
+            .arg(format!("repos/{{owner}}/{{repo}}/releases/{}", release.id))
+            .args(["--jq", query])
+            .read()
+    }
+
     /// The repository's releases on GitHub, drafts included when the token can
     /// write them.
-    fn github_releases(self) -> Result<Vec<GitHubRelease>, CommandError> {
+    pub(super) fn github_releases(self) -> Result<Vec<GitHubRelease>, CommandError> {
         let query = format!(
             r#"(now - {NIGHTLY_DAYS} * 86400 | floor | todate) as $old
             | .[] | [.tag_name, .id, if .draft then "draft" elif .prerelease and .published_at < $old then "old" else "published" end]

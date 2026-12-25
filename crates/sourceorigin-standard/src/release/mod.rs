@@ -5,6 +5,7 @@
 //! and adds its own, in its xtask.
 
 mod channel;
+mod draft;
 mod manifest;
 mod notes;
 #[cfg(test)]
@@ -159,9 +160,37 @@ pub enum ReleaseError {
         /// The workspace's version.
         current: Version,
     },
-    /// The notes to publish still have the warning of what to check in them.
-    #[error("the release notes still start with a warning: do what it says, then delete it")]
-    Unreviewed,
+    /// GitHub has no draft release of the version to publish, or several.
+    #[error("GitHub has {count} draft releases of {tag}: it takes one, with the reviewed notes")]
+    Drafts {
+        /// The version's tag.
+        tag: String,
+        /// How many there are.
+        count: usize,
+    },
+    /// The draft release's notes still have the warning of what to check.
+    #[error(
+        "the notes of {0}'s draft release still have a warning: do what it says, then delete it"
+    )]
+    Unreviewed(String),
+    /// The draft release's notes don't start with the commit they were reviewed
+    /// through.
+    #[error(
+        "the notes of {0}'s draft release don't start with `<!-- through <commit> -->`: restore the line, with the commit they were reviewed through"
+    )]
+    Through(String),
+    /// Breaking changes landed after the notes were reviewed.
+    #[error(
+        "breaking changes landed after the notes of {tag}'s draft release were reviewed: cover them, then put {commit} on its first line:\n{changes}"
+    )]
+    Breaking {
+        /// The version's tag.
+        tag: String,
+        /// The commit to publish.
+        commit: String,
+        /// Their subjects, one per line.
+        changes: String,
+    },
     /// The version has its tag on `origin`.
     #[error("{} is already released", .0.tag())]
     Released(Version),

@@ -1,0 +1,111 @@
+//! A version's draft release on GitHub, which holds its notes for review until
+//! it is published.
+
+use super::channel::{Channel, GitHubRelease};
+use super::notes::{Gaps, Notes};
+use super::{Release, ReleaseError, Version};
+use crate::workspace::CommandExt as _;
+
+impl Release<'_> {
+    /// The URL of `version`'s draft release on GitHub, where a person reviews and
+    /// edits its notes. Without one, creates it, as a step, titled `title`, with
+    /// what `notes` returns, such as [`Release::request_notes`]'s, under a line
+    /// naming `HEAD`, the commit they go through. One that exists keeps its
+    /// notes: delete it on GitHub to start over. A dry run that has none returns
+    /// a placeholder.
+    ///
+    /// # Errors
+    ///
+    /// [`ReleaseError::Drafts`] when there are several, and when `notes`, git
+    /// or `gh` fails.
+    pub fn draft(
+        self,
+        version: Version,
+        title: &str,
+        notes: impl FnOnce() -> Result<String, ReleaseError>,
+    ) -> Result<String, ReleaseError> {
+        let tag = version.tag();
+        let releases = self.github_releases()?;
+        match GitHubRelease::drafts(&releases, &tag)[..] {
+            [] => {}
+            [draft] => {
+                println!("{tag} has a draft release already, which keeps its notes");
+                return Ok(self.release_field(draft, ".html_url")?);
+            }
+            ref drafts => {
+                return Err(ReleaseError::Drafts {
+                    tag,
+                    count: drafts.len(),
+                });
+            }
+        }
+        let commit = self.build(Channel::Stable)?.commit;
+        let notes = format!("<!-- through {commit} -->\n{}", notes()?);
+        let file = self.write_notes(&tag, &notes)?;
+        let mut create = self.workspace.command("gh");
+        create
+            .args(["release", "create", &tag, "--draft", "--title", title])
+            .arg("--notes-file")
+            .arg(file);
+        if self.dry_run {
+            self.step(&mut create)?;
+            return Ok(format!("<the draft release of {tag}>"));
+        }
+        let url = create.read()?;
+        println!("created the draft release {url}");
+        Ok(url)
+    }
+
+    /// Checks that `version` has a draft release on GitHub whose notes are ready
+    /// to publish at `HEAD`: call it before anything that can't be undone, such
+    /// as publishing crates. [`Release::publish_stable`] checks again.
+    ///
+    /// # Errors
+    ///
+    /// [`ReleaseError::Drafts`] unless there is one draft,
+    /// [`ReleaseError::Through`] without the commit its notes go through,
+    /// [`ReleaseError::Unreviewed`] when they still have a warning,
+    /// [`ReleaseError::Breaking`] when a breaking change landed after that
+    /// commit, and when git or `gh` fails.
+    pub fn check_notes(self, version: Version) -> Result<(), ReleaseError> {
+        self.reviewed_notes(&self.github_releases()?, &version.tag())?;
+        Ok(())
+    }
+
+    /// The notes of `tag`'s draft in `releases`, without the line naming their
+    /// commit. Errors as [`Release::check_notes`] does.
+    pub(super) fn reviewed_notes(
+        self,
+        releases: &[GitHubRelease],
+        tag: &str,
+    ) -> Result<String, ReleaseError> {
+        let drafts = GitHubRelease::drafts(releases, tag);
+        let [draft] = drafts[..] else {
+            return Err(ReleaseError::Drafts {
+                tag: tag.to_owned(),
+                count: drafts.len(),
+            });
+        };
+        let body = self.release_field(draft, ".body")?.replace("\r\n", "\n");
+        let (commit, notes) = body
+            .trim_start()
+            .strip_prefix("<!-- through ")
+            .and_then(|body| body.split_once(" -->"))
+            .filter(|(commit, _)| {
+                commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            .ok_or_else(|| ReleaseError::Through(tag.to_owned()))?;
+        if notes.contains(Gaps::ALERT) {
+            return Err(ReleaseError::Unreviewed(tag.to_owned()));
+        }
+        let changes = Notes::breaking_since(self.workspace, commit)?;
+        if !changes.is_empty() {
+            return Err(ReleaseError::Breaking {
+                tag: tag.to_owned(),
+                commit: self.build(Channel::Stable)?.commit,
+                changes: changes.join("\n"),
+            });
+        }
+        Ok(notes.trim().to_owned())
+    }
+}
