@@ -26,7 +26,7 @@ impl Gaps {
         }
         let gaps: Vec<_> = self.0.iter().map(|gap| Summary::escape(gap)).collect();
         format!(
-            "> [!WARNING]\n> Fix these by hand, or draft the notes again, then delete this warning. {} The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
+            "> [!WARNING]\n> Fix these by hand, then delete this warning, or delete this draft release and run the release again. {} The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
             Self::MARKER,
             gaps.join("\n> - ")
         )

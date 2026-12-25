@@ -44,8 +44,8 @@ impl Release<'_> {
     /// # Errors
     ///
     /// [`ReleaseError::Released`] when it is published, [`ReleaseError::Drafts`]
-    /// when there are several, and when `notes`, git
-    /// or `gh` fails.
+    /// when there are several, and when the workspace's version can't be read,
+    /// the notes can't be written, or `notes`, git or `gh` fails.
     pub fn draft(
         self,
         version: Version,
