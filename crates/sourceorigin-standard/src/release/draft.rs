@@ -72,13 +72,13 @@ impl Release<'_> {
         Ok(())
     }
 
-    /// The notes of `tag`'s draft in `releases`, without the line naming their
+    /// `tag`'s draft in `releases` and its notes, without the line naming their
     /// commit. Errors as [`Release::check_notes`] does.
-    pub(super) fn reviewed_notes(
+    pub(super) fn reviewed_notes<'a>(
         self,
-        releases: &[GitHubRelease],
+        releases: &'a [GitHubRelease],
         tag: &str,
-    ) -> Result<String, ReleaseError> {
+    ) -> Result<(&'a GitHubRelease, String), ReleaseError> {
         let drafts = GitHubRelease::drafts(releases, tag);
         let [draft] = drafts[..] else {
             return Err(ReleaseError::Drafts {
@@ -95,7 +95,7 @@ impl Release<'_> {
                 commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
             .ok_or_else(|| ReleaseError::Through(tag.to_owned()))?;
-        if notes.contains(Gaps::ALERT) {
+        if notes.contains(Gaps::MARKER) {
             return Err(ReleaseError::Unreviewed(tag.to_owned()));
         }
         let changes = Notes::breaking_since(self.workspace, commit)?;
@@ -106,6 +106,6 @@ impl Release<'_> {
                 changes: changes.join("\n"),
             });
         }
-        Ok(notes.trim().to_owned())
+        Ok((draft, notes.trim().to_owned()))
     }
 }

@@ -322,7 +322,8 @@ impl Release<'_> {
     /// # Errors
     ///
     /// [`ReleaseError::Untagged`] when `origin` doesn't have the version's tag
-    /// on `HEAD`, as [`Release::check_notes`], and when a file, git or `gh`
+    /// on `HEAD`, [`ReleaseError::Replaced`] when the draft is another one after
+    /// the upload, as [`Release::check_notes`], and when a file, git or `gh`
     /// fails.
     pub fn publish_stable(self, files: &[PathBuf]) -> Result<(), ReleaseError> {
         let build = self.build(Channel::Stable)?;
@@ -339,8 +340,7 @@ impl Release<'_> {
         if GitHubRelease::published(&releases, &tag) {
             println!("{tag} is already published");
         } else {
-            let notes = self.reviewed_notes(&releases, &tag)?;
-            let body = self.body(&build, &notes, tags.previous(&build).as_deref())?;
+            let (draft, _) = self.reviewed_notes(&releases, &tag)?;
             if !files.is_empty() {
                 self.step(
                     self.workspace
@@ -349,13 +349,21 @@ impl Release<'_> {
                         .args(files),
                 )?;
             }
+            let current = self.github_releases()?;
+            let (uploaded, notes) = self.reviewed_notes(&current, &tag)?;
+            if uploaded.id != draft.id {
+                return Err(ReleaseError::Replaced(tag));
+            }
+            let body = self.body(&build, &notes, tags.previous(&build).as_deref())?;
             self.step(
                 self.workspace
                     .command("gh")
-                    .args(["release", "edit", &tag, "--draft=false"])
-                    .arg(format!("--latest={}", !superseded))
-                    .arg("--notes-file")
-                    .arg(body),
+                    .args(["api", "--silent", "--method", "PATCH"])
+                    .arg(format!("repos/{{owner}}/{{repo}}/releases/{}", draft.id))
+                    .args(["--field", "draft=false"])
+                    .args(["--raw-field", &format!("make_latest={}", !superseded)])
+                    .arg("--field")
+                    .arg(format!("body=@{}", body.display())),
             )?;
         }
         if !superseded {

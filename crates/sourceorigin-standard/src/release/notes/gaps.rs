@@ -10,9 +10,8 @@ use super::summary::Summary;
 pub(in crate::release) struct Gaps(Vec<String>);
 
 impl Gaps {
-    /// How the alert of notes with gaps starts.
-    pub(in crate::release) const ALERT: &'static str =
-        "> [!WARNING]\n> Fix these by hand, or draft the notes again, then delete this warning.";
+    /// What only the warning of notes with gaps has.
+    pub(in crate::release) const MARKER: &'static str = "<!-- unfinished -->";
 
     /// Adds `gap`, and prints it as a warning with `error` and its sources.
     pub(super) fn add(&mut self, gap: &str, error: Option<&(dyn Error + 'static)>) {
@@ -27,8 +26,8 @@ impl Gaps {
         }
         let gaps: Vec<_> = self.0.iter().map(|gap| Summary::escape(gap)).collect();
         format!(
-            "{} The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
-            Self::ALERT,
+            "> [!WARNING]\n> Fix these by hand, or draft the notes again, then delete this warning. {} The log of the run that drafted them has the details.\n>\n> - {}\n\n{notes}",
+            Self::MARKER,
             gaps.join("\n> - ")
         )
     }

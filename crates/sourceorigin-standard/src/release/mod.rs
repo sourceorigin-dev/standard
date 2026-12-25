@@ -170,7 +170,7 @@ pub enum ReleaseError {
     },
     /// The draft release's notes still have the warning of what to check.
     #[error(
-        "the notes of {0}'s draft release still have a warning: do what it says, then delete it"
+        "the notes of {0}'s draft release still have a warning, with `<!-- unfinished -->`: do what it says, then delete it"
     )]
     Unreviewed(String),
     /// The draft release's notes don't start with the commit they were reviewed
@@ -179,6 +179,11 @@ pub enum ReleaseError {
         "the notes of {0}'s draft release don't start with `<!-- through <commit> -->`: restore the line, with the commit they were reviewed through"
     )]
     Through(String),
+    /// The draft release was deleted and made again while its files uploaded.
+    #[error(
+        "{0}'s draft release was replaced during the upload: review the new one, then publish again"
+    )]
+    Replaced(String),
     /// Breaking changes landed after the notes were reviewed.
     #[error(
         "breaking changes landed after the notes of {tag}'s draft release were reviewed: cover them, then put {commit} on its first line:\n{changes}"

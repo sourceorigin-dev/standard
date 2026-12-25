@@ -51,7 +51,7 @@ impl Release<'_> {
             .arg(&directory)
             .run()?;
         let notes = File(&directory.join(format!("{commit}.md"))).required_text()?;
-        if notes.starts_with(Gaps::ALERT) {
+        if notes.contains(Gaps::MARKER) {
             Notes::warn(
                 "the model didn't write all of the notes: they start with why",
                 None,

@@ -271,7 +271,7 @@ impl Draft<'_> {
             for (batch, first) in input.chunks(BATCH).zip((1..).step_by(BATCH)) {
                 let answer = model.ask(&self.instructions(EXTRACT), batch)?;
                 let batch_ids = (first..first + batch.len()).collect();
-                let extracted = Item::list(&answer["items"], &batch_ids, gaps);
+                let extracted = Item::list(Some(&answer["items"]), &batch_ids, gaps);
                 if extracted.is_empty() && answer["items"].as_array().is_none_or(|a| !a.is_empty())
                 {
                     gaps.add(

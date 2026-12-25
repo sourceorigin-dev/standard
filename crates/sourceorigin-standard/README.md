@@ -1031,6 +1031,8 @@ fn publish_stable(files: &[PathBuf]) -> Result<(), Box<dyn std::error::Error>> {
    adds GitHub's list of pull requests to the notes and publishes them at once,
    so the list is there once, and a run that fails before it leaves the notes
    as they were reviewed. Run again after it, it only moves the `stable` tag.
+   It publishes edits saved while the files upload, and fails when the draft
+   was replaced meanwhile.
 
 The first line of the draft's notes, `<!-- through <commit> -->`, is the commit
 they cover, and isn't published. `check_notes` fails when a breaking change
