@@ -138,6 +138,6 @@ impl Release<'_> {
                 changes: changes.join("\n"),
             });
         }
-        Ok((draft, notes.trim().to_owned()))
+        Ok((draft, notes.to_owned()))
     }
 }

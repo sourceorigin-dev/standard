@@ -393,7 +393,7 @@ impl Release<'_> {
             generate.args(["--raw-field", &format!("previous_tag_name={previous}")]);
         }
         let changelog = generate.read()?;
-        let notes = notes.trim();
+        let notes = notes.trim_end().trim_start_matches('\n');
         let mut body = if notes.is_empty() {
             changelog.clone()
         } else {

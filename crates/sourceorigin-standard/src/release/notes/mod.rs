@@ -311,6 +311,14 @@ impl Draft<'_> {
                 None,
             );
         }
+        if self.notes.style == Style::Full && !self.first {
+            let covered = summary.commits();
+            for (_, commit) in (1..).zip(&self.commits).filter(|(id, commit)| {
+                ids.contains(id) && !covered.contains(id) && !commit.breaking && !commit.is_fix()
+            }) {
+                gaps.add(&format!("the model left out {}", commit.subject), None);
+            }
+        }
         Ok(summary)
     }
 
