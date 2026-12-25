@@ -146,7 +146,9 @@ fn a_draft_keeps_the_breaking_change_the_model_leaves_out() {
             json!({
                 "highlights": [{"text": "**Lists** <b>all</b> from https://example.com", "commits": [1]}],
                 "upgrades": [{"text": "Not extracted", "commits": [2]}],
-                "sections": {"CLI": [{"text": "`example list <kind>`", "commits": [1]}]},
+                "sections": {
+                    "": [],
+                    "CLI": [{"text": "`example list <kind>`", "commits": [1]}]},
             }),
         ),
     ]);
@@ -158,7 +160,9 @@ fn a_draft_keeps_the_breaking_change_the_model_leaves_out() {
     let (notes, gaps) = NOTES
         .draft_with(workspace, Some("v0.1.0"), Some(&model))
         .expect("the commits are read");
-    assert_eq!(gaps.mark("").matches("> - skipped a ").count(), 3);
+    let marked = gaps.mark("");
+    assert_eq!(marked.matches("> - skipped a ").count(), 4);
+    assert_eq!(marked.matches("> - the model left out ").count(), 2);
     assert_eq!(
         notes,
         format!(

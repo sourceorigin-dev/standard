@@ -971,13 +971,14 @@ fn release_pr(requested: Option<Version>, dry_run: bool) -> Result<(), Box<dyn s
     let Some(notes) = release.request_notes(release.previous(version)?)? else {
         return Ok(());
     };
+    release.check_clean()?;
     let (tag, title) = (version.tag(), format!("chore: release {version}"));
     let (branch, path) = (format!("release/{tag}"), format!("releases/{tag}.md"));
     release.step(workspace.command("git").args(["switch", "--create", &branch]))?;
     release.set_version(version)?;
     std::fs::create_dir_all(workspace.root().join("releases"))?;
     std::fs::write(workspace.root().join(&path), notes)?;
-    release.step(workspace.command("git").args(["add", "--all"]))?;
+    release.step(workspace.command("git").args(["add", "Cargo.toml", "Cargo.lock", &path]))?;
     release.step(workspace.command("git").args(["commit", "--message", &title]))?;
     release.step(workspace.command("git").args(["push", "--set-upstream", "origin", &branch]))?;
     release.step(
@@ -989,6 +990,9 @@ fn release_pr(requested: Option<Version>, dry_run: bool) -> Result<(), Box<dyn s
     Ok(())
 }
 ```
+
+Give the pull request the headings of the repository's template, or its
+`pr-body` check fails.
 
 The workflow is `.github/workflows/release-notes.yml`:
 
@@ -1051,9 +1055,9 @@ To adopt it:
   it changes anything, with the run's URL printed. Running it again starts a
   new run.
 - When the key is missing or the model fails, the run still passes, with the
-  notes a release has without a model. They start with a warning that says
-  what is missing, so the pull request shows it, and the release prints one
-  too. Delete it once the notes are right: [`Release::publish`] publishes what
+  notes a release has without a model. Those notes, and any the model leaves
+  something out of, start with a warning that says what to check, so the pull
+  request shows it, and the release prints one too. Delete it once the notes are right: [`Release::publish`] publishes what
   it is given.
 
 ### Nightly and stable builds

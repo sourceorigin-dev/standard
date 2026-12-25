@@ -305,17 +305,31 @@ impl Draft<'_> {
         if summary.is_empty() {
             return Err(ModelError::Empty);
         }
+        for (_, commit) in self.omitted(&summary) {
+            gaps.add(
+                &format!(
+                    "the model left out how to upgrade past `{}`",
+                    commit.subject
+                ),
+                None,
+            );
+        }
         Ok(summary)
+    }
+
+    /// The breaking changes `summary`'s upgrades leave out, each with its ID.
+    fn omitted(&self, summary: &Summary) -> impl Iterator<Item = (usize, &Commit<'_>)> {
+        let upgrades: BTreeSet<usize> = Item::commits(&summary.upgrades).collect();
+        self.breaking()
+            .filter(move |(id, _)| !upgrades.contains(id))
     }
 
     /// `summary` as Markdown, adding the breaking changes its upgrades leave
     /// out and a count of the fixes it doesn't cover.
     fn markdown(&self, summary: Summary) -> String {
         let covered = summary.commits();
-        let upgrades: BTreeSet<usize> = Item::commits(&summary.upgrades).collect();
         let omitted: Vec<_> = self
-            .breaking()
-            .filter(|(id, _)| !upgrades.contains(id))
+            .omitted(&summary)
             .map(|(_, commit)| commit.upgrade_note())
             .collect();
         let fixes = (1..)

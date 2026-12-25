@@ -19,8 +19,12 @@ pub(super) struct Item {
 
 impl Item {
     /// The items of the array `field` that have one line of text and cite at
-    /// least one commit, all in `ids`, adding any other to `gaps`.
+    /// least one commit, all in `ids`, adding any other to `gaps`. An absent
+    /// array has none.
     pub(super) fn list(field: &Value, ids: &BTreeSet<usize>, gaps: &mut Gaps) -> Vec<Self> {
+        if !field.is_array() && !field.is_null() {
+            gaps.add("skipped a malformed list of release notes", None);
+        }
         field
             .as_array()
             .into_iter()
@@ -67,17 +71,24 @@ impl Summary {
     /// The usable notes of `answer`, whose items cite `ids`, adding the others
     /// to `gaps`.
     pub(super) fn read(answer: &Value, ids: &BTreeSet<usize>, gaps: &mut Gaps) -> Self {
+        let sections = &answer["sections"];
+        if !sections.is_object() && !sections.is_null() {
+            gaps.add("skipped malformed sections of release notes", None);
+        }
         Self {
             highlights: Item::list(&answer["highlights"], ids, gaps),
             upgrades: Item::list(&answer["upgrades"], ids, gaps),
-            sections: answer["sections"]
+            sections: sections
                 .as_object()
                 .into_iter()
                 .flatten()
-                .filter(|(heading, _)| {
-                    !heading.trim().is_empty() && !heading.contains(['\n', '\r'])
+                .filter_map(|(heading, items)| {
+                    if heading.trim().is_empty() || heading.contains(['\n', '\r']) {
+                        gaps.add("skipped a section with an invalid heading", None);
+                        return None;
+                    }
+                    Some((heading.clone(), Item::list(items, ids, gaps)))
                 })
-                .map(|(heading, items)| (heading.clone(), Item::list(items, ids, gaps)))
                 .filter(|(_, items)| !items.is_empty())
                 .collect(),
         }
