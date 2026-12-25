@@ -926,12 +926,135 @@ description has one of these:
 The notes list every breaking change. One the model leaves out is added with
 its subject, its pull request, and the instructions under the footer, heading
 or label. One it covers has the steps it wrote, so check them against the
-pull request. Without a key, or when a request fails, which prints a warning, the
-notes are those breaking changes and a count of the fixes, or empty when
-nothing breaks. So a release never needs the model.
+pull request. Without a key, or when a request fails, the notes are those
+breaking changes and a count of the fixes, or empty when nothing breaks. So a
+release never needs the model. It prints a warning of whatever the model
+didn't write.
 
 [`Notes::breaking_since`] lists the breaking changes that landed after a
 commit, to stop a release whose notes were reviewed before them.
+
+### Release notes from GitHub Actions
+
+A release run from a person's machine can have GitHub Actions draft its notes,
+so the key stays an Actions secret and no machine needs one. The release
+starts a workflow for the commit it releases from, waits for it, and puts the
+notes in the draft pull request that sets the version, for review:
+
+```rust,no_run
+use sourceorigin_standard::release::{FirstRelease, Notes, Release, Style, Version};
+use sourceorigin_standard::workspace;
+
+const NOTES: Notes<'static> = Notes {
+    project: "my-project",
+    audience: "developers who use its CLI",
+    style: Style::Full,
+    first_release: FirstRelease::History,
+};
+
+/// `cargo xtask draft-notes <previous tag>`, which the workflow runs. The tag
+/// is empty for a first release.
+fn draft_notes(previous: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let key = std::env::var("OPENAI_API_KEY").ok();
+    let previous = Some(previous).filter(|previous| !previous.is_empty());
+    Release::new(workspace!(), false).save_notes(&NOTES, previous, key.as_deref())?;
+    Ok(())
+}
+
+/// `cargo xtask release-pr [version] [--dry-run]`, from the latest `main`:
+/// opens the draft pull request that sets the version, with its notes.
+fn release_pr(requested: Option<Version>, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let workspace = workspace!();
+    let release = Release::new(workspace, dry_run);
+    release.check_clean()?;
+    let version = release.next_version(requested)?;
+    let Some(notes) = release.request_notes(release.previous(version)?)? else {
+        return Ok(());
+    };
+    let (tag, title) = (version.tag(), format!("chore: release {version}"));
+    let (branch, path) = (format!("release/{tag}"), format!("releases/{tag}.md"));
+    release.step(workspace.command("git").args(["switch", "--create", &branch]))?;
+    release.set_version(version)?;
+    std::fs::create_dir_all(workspace.root().join("releases"))?;
+    std::fs::write(workspace.root().join(&path), notes)?;
+    release.step(workspace.command("git").args(["add", "--all"]))?;
+    release.step(workspace.command("git").args(["commit", "--message", &title]))?;
+    release.step(workspace.command("git").args(["push", "--set-upstream", "origin", &branch]))?;
+    release.step(
+        workspace
+            .command("gh")
+            .args(["pr", "create", "--draft", "--head", &branch, "--title", &title])
+            .args(["--body", &format!("Review and edit `{path}`, then merge.")]),
+    )?;
+    Ok(())
+}
+```
+
+The workflow is `.github/workflows/release-notes.yml`:
+
+```yaml
+name: Release notes
+run-name: Release notes of ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit to release, on main
+        required: true
+      previous:
+        description: The previous stable release's tag, empty for a first release
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@<hash> # v<version>
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Only reviewed code gets the key.
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - uses: taiki-e/install-action@<hash> # v<version>
+        with:
+          tool: just
+      - run: just draft-notes "$PREVIOUS"
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PREVIOUS: ${{ inputs.previous }}
+      - uses: actions/upload-artifact@<hash> # v<version>
+        with:
+          name: release-notes
+          path: target/release-notes
+          if-no-files-found: error
+```
+
+To adopt it:
+
+1. Add the workflow, and `draft-notes` to the xtask and the justfile. Both
+   must be on `main` before the first release that uses them.
+2. Set the Actions secret `OPENAI_API_KEY` on the repository.
+3. Call [`Release::request_notes`] where the release drafted its notes itself.
+   It needs a `gh` that is logged in and may start workflows. `gh run watch`
+   doesn't take a fine-grained token.
+
+- [`Release::request_notes`] asks GitHub for the run it starts, so it never
+  picks up another one. It takes only that run's notes, and only of the commit
+  it asked for: [`Release::save_notes`] names their file after the commit it
+  drafted them from.
+- When the run fails, or has no notes of that commit, the release stops before
+  it changes anything, with the run's URL printed. Running it again starts a
+  new run.
+- When the key is missing or the model fails, the run still passes, with the
+  notes a release has without a model. They start with a warning that says
+  what is missing, so the pull request shows it, and the release prints one
+  too. Delete it once the notes are right: [`Release::publish`] publishes what
+  it is given.
 
 ### Nightly and stable builds
 
@@ -1089,6 +1212,8 @@ the version's tag with [`Release::tag`] starts it.
 
 [`Notes::draft`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.draft
 [`Notes::breaking_since`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Notes.html#method.breaking_since
+[`Release::request_notes`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.request_notes
+[`Release::save_notes`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/struct.Release.html#method.save_notes
 [`Style::Full`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Full
 [`Style::Brief`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.Style.html#variant.Brief
 [`FirstRelease::Text`]: https://docs.rs/sourceorigin-standard/latest/sourceorigin_standard/release/enum.FirstRelease.html#variant.Text

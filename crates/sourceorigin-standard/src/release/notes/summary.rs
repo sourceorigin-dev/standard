@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::Notes;
 use super::commit::Fence;
+use super::gaps::Gaps;
 
 /// One release note and the commits it covers.
 #[derive(Deserialize, Serialize)]
@@ -19,8 +19,8 @@ pub(super) struct Item {
 
 impl Item {
     /// The items of the array `field` that have one line of text and cite at
-    /// least one commit, all in `ids`, warning of any other.
-    pub(super) fn list(field: &Value, ids: &BTreeSet<usize>) -> Vec<Self> {
+    /// least one commit, all in `ids`, adding any other to `gaps`.
+    pub(super) fn list(field: &Value, ids: &BTreeSet<usize>, gaps: &mut Gaps) -> Vec<Self> {
         field
             .as_array()
             .into_iter()
@@ -28,11 +28,11 @@ impl Item {
             .filter_map(|value| match Self::deserialize(value) {
                 Ok(item) if item.is_valid(ids) => Some(item),
                 Ok(_) => {
-                    Notes::warn("skipping a release note with invalid text or commits", None);
+                    gaps.add("skipped a release note with invalid text or commits", None);
                     None
                 }
                 Err(error) => {
-                    Notes::warn("skipping a malformed release note", Some(&error));
+                    gaps.add("skipped a malformed release note", Some(&error));
                     None
                 }
             })
@@ -64,11 +64,12 @@ pub(super) struct Summary {
 }
 
 impl Summary {
-    /// The usable notes of `answer`, whose items cite `ids`.
-    pub(super) fn read(answer: &Value, ids: &BTreeSet<usize>) -> Self {
+    /// The usable notes of `answer`, whose items cite `ids`, adding the others
+    /// to `gaps`.
+    pub(super) fn read(answer: &Value, ids: &BTreeSet<usize>, gaps: &mut Gaps) -> Self {
         Self {
-            highlights: Item::list(&answer["highlights"], ids),
-            upgrades: Item::list(&answer["upgrades"], ids),
+            highlights: Item::list(&answer["highlights"], ids, gaps),
+            upgrades: Item::list(&answer["upgrades"], ids, gaps),
             sections: answer["sections"]
                 .as_object()
                 .into_iter()
@@ -76,7 +77,7 @@ impl Summary {
                 .filter(|(heading, _)| {
                     !heading.trim().is_empty() && !heading.contains(['\n', '\r'])
                 })
-                .map(|(heading, items)| (heading.clone(), Item::list(items, ids)))
+                .map(|(heading, items)| (heading.clone(), Item::list(items, ids, gaps)))
                 .filter(|(_, items)| !items.is_empty())
                 .collect(),
         }
@@ -165,7 +166,7 @@ impl Summary {
 
     /// `text` with HTML, backslashes, mentions, links and URLs escaped outside
     /// its code spans.
-    fn escape(text: &str) -> String {
+    pub(super) fn escape(text: &str) -> String {
         let escape = |part: &str| {
             part.replace('&', "&amp;")
                 .replace('\\', "&#92;")

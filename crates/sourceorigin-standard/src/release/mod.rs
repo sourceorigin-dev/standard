@@ -103,6 +103,9 @@ pub enum ReleaseError {
     /// A command failed.
     #[error(transparent)]
     Command(#[from] CommandError),
+    /// The notes couldn't be drafted.
+    #[error(transparent)]
+    Notes(#[from] NotesError),
     /// The working tree has uncommitted changes, which `git status` lists.
     #[error("the working tree has uncommitted changes:\n{0}")]
     Dirty(String),
@@ -124,7 +127,8 @@ pub enum ReleaseError {
         #[source]
         source: Box<toml_edit::TomlError>,
     },
-    /// The root manifest or a release's description couldn't be written.
+    /// The root manifest, a release's description or its notes couldn't be
+    /// written.
     #[error("write {}", path.display())]
     Write {
         /// The file.
