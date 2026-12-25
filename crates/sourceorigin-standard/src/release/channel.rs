@@ -360,7 +360,7 @@ impl Release<'_> {
                     .command("gh")
                     .args(["api", "--silent", "--method", "PATCH"])
                     .arg(format!("repos/{{owner}}/{{repo}}/releases/{}", draft.id))
-                    .args(["--field", "draft=false"])
+                    .args(["--field", "draft=false", "--field", "prerelease=false"])
                     .args(["--raw-field", &format!("make_latest={}", !superseded)])
                     .arg("--field")
                     .arg(format!("body=@{}", body.display())),

@@ -170,7 +170,8 @@ pub enum ReleaseError {
     },
     /// The draft release's notes still have the warning of what to check.
     #[error(
-        "the notes of {0}'s draft release still have a warning, with `<!-- unfinished -->`: do what it says, then delete it"
+        "the notes of {0}'s draft release still have a warning, with `{marker}`: do what it says, then delete it",
+        marker = notes::Gaps::MARKER
     )]
     Unreviewed(String),
     /// The draft release's notes don't start with the commit they were reviewed
